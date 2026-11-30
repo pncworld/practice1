@@ -89,9 +89,17 @@
 
             <!-- 합계만 있는 결과: 숫자 카드 (매출 합계는 아래에 매출세부내역 영역이 함께 온다) -->
             <div v-if="isKpiResult(msg)" class="sac-kpis">
-              <div v-for="col in valueColumns(msg)" :key="col.KEY" class="sac-kpi">
+              <!-- 기간 비교 질문이면 카드마다 이번·비교·차액을 나란히 (2026-11-30 요청: 비교는 두 기간을 같은 항목으로). 비교가 아니면 값 하나 -->
+              <div v-for="col in valueColumns(msg)" :key="col.KEY" class="sac-kpi" :class="{ 'sac-kpi--cmp': hasPrevCard(msg, col) }">
                 <span>{{ col.TITLE }}</span>
-                <b>{{ cellText(col, msg.total) }}</b>
+                <template v-if="hasPrevCard(msg, col)">
+                  <div class="sac-kpi-line"><em>이번</em><b>{{ cellText(col, msg.total) }}</b></div>
+                  <div class="sac-kpi-line"><em>비교</em><b>{{ cellText(col, msg.prevTotal) }}</b></div>
+                  <div class="sac-kpi-line">
+                    <em>차액</em><b :class="rateClass(cardDiff(msg, col))">{{ cardDiffText(msg, col) }}</b>
+                  </div>
+                </template>
+                <b v-else>{{ cellText(col, msg.total) }}</b>
               </div>
               <div v-if="msg.prevTotal && msg.total.DIFF_RATE !== undefined" class="sac-kpi">
                 <span>비교 기간 대비</span>
@@ -810,6 +818,32 @@ function fmt(v) {
   return Number.isFinite(n) ? n.toLocaleString("ko-KR") : String(v);
 }
 
+/** 숫자 카드: 기간 비교 결과이고 두 기간 값이 모두 있으면 이번·비교·차액을 함께 보여 준다 */
+function hasPrevCard(msg, col) {
+  if (!msg.prevTotal || !msg.total) return false;
+  const a = msg.total[col.KEY];
+  const b = msg.prevTotal[col.KEY];
+  return a !== undefined && a !== "" && a != null && b !== undefined && b !== "" && b != null;
+}
+
+/** 카드 차액 (이번 - 비교). 값이 숫자가 아니면 빈 값 */
+function cardDiff(msg, col) {
+  const a = Number(msg.total[col.KEY]);
+  const b = Number(msg.prevTotal[col.KEY]);
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return "";
+  return a - b;
+}
+
+/** 카드 차액 글자: '-213,600 (-5.9%)'. 비교 값이 0 이면 증감률은 쓰지 않는다 */
+function cardDiffText(msg, col) {
+  const d = cardDiff(msg, col);
+  if (d === "") return "-";
+  const b = Number(msg.prevTotal[col.KEY]);
+  const sign = d > 0 ? "+" : "";
+  const rate = b !== 0 ? " (" + rateText(((d / Math.abs(b)) * 100).toFixed(1)) + ")" : "";
+  return sign + fmt(d) + rate;
+}
+
 function rateText(v) {
   if (v === "" || v == null) return "-";
   const n = Number(v);
@@ -1404,6 +1438,28 @@ async function downloadExcel(msg) {
 .sac-kpi b {
   font-size: 0.95rem;
   color: #0f172a;
+}
+
+/* 기간 비교 카드: 이번·비교·차액 세 줄 (2026-11-30) */
+.sac-kpi--cmp {
+  min-width: 10.5rem;
+}
+
+.sac-kpi-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.sac-kpi-line em {
+  font-style: normal;
+  font-size: 0.7rem;
+  color: #64748b;
+}
+
+.sac-kpi-line b {
+  font-size: 0.85rem;
 }
 
 .sac-up {
