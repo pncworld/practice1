@@ -347,9 +347,10 @@
         :inputmode="menuMode && menuInfo.numeric ? 'numeric' : 'text'"
         @pointerdown="onInputTouch"
         @keydown="onKeydown"></textarea>
-      <!-- ★ 즐겨찾기: 메뉴 관리 중에는 입력을 메뉴 관리 도우미가 받으므로 숨긴다 -->
+      <!-- ★ 즐겨찾기: 메뉴 관리 중에는 입력을 메뉴 관리 도우미가 받으므로 숨긴다.
+           말하기 버튼이 있는 화면(모바일)은 질문창이 좁아지지 않게 아래 말하기 옆에 작게 둔다 (2026-12-01 요청) -->
       <button
-        v-if="!menuMode"
+        v-if="!menuMode && !voice.supported"
         type="button"
         class="sac-fav-toggle"
         :class="{ 'sac-fav-toggle--on': favOpen }"
@@ -373,9 +374,22 @@
         </svg>
         보내기
       </button>
-      <!-- 음성 대화 (모바일, 브라우저가 음성 인식을 지원할 때만): 보내기 아래 (2026-11-27 요청) -->
+      <!-- 음성 대화 (모바일, 브라우저가 음성 인식을 지원할 때만): 보내기 아래 (2026-11-27 요청), 그 왼쪽에 ★ 즐겨찾기 -->
+      <div v-if="voice.supported" class="sac-btn-row">
       <button
-        v-if="voice.supported"
+        v-if="!menuMode"
+        type="button"
+        class="sac-fav-toggle sac-fav-toggle--small"
+        :class="{ 'sac-fav-toggle--on': favOpen }"
+        title="즐겨찾기"
+        aria-label="즐겨찾기 불러오기"
+        :aria-expanded="favOpen ? 'true' : 'false'"
+        @click="favOpen = !favOpen">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        </svg>
+      </button>
+      <button
         type="button"
         class="sac-mic"
         :class="{ 'sac-mic--on': voice.on }"
@@ -387,6 +401,7 @@
         </svg>
         {{ voice.on ? "멈춤" : "말하기" }}
       </button>
+      </div>
       </div>
     </div>
 
@@ -1499,7 +1514,17 @@ async function downloadExcel(msg) {
   border-color: #a78bfa;
 }
 
-/* 즐겨찾기 버튼 색 (2026-12-01 요청: 8가지 중 선택). blue = 공통 pnc-sub-btn 그대로, lime·violet = 위 등록·고객 색 */
+/* 즐겨찾기 버튼 색 (2026-12-01 요청: 8가지 중 선택). lime·violet = 위 등록·고객 색
+   blue 도 색을 적어 둔다: 모바일 어두운 테마가 공통 pnc-sub-btn 만 남색으로 바꿔 파랑만 다른 색처럼 보임 (2026-12-01) */
+.pnc-sub-btn.sac-col-blue {
+  color: rgb(30 64 175);
+  border-color: rgb(147 197 253);
+  background-color: rgb(239 246 255);
+}
+.pnc-sub-btn.sac-col-blue:hover:not(:disabled) {
+  background-color: rgb(219 234 254);
+  border-color: rgb(96 165 250);
+}
 .pnc-sub-btn.sac-col-sky {
   color: #0369a1;
   border-color: #7dd3fc;
@@ -2061,6 +2086,24 @@ async function downloadExcel(msg) {
   min-height: 2.3rem;
   font-size: 0.85rem;
   justify-content: center;
+}
+/* 말하기 줄: [★][말하기] (2026-12-01: ★ 를 질문창 옆에서 이리로 옮겨 질문창을 넓게) */
+.sac-btn-row {
+  flex: 1 1 0;
+  display: flex;
+  gap: 0.3rem;
+}
+.sac-btn-row .sac-mic {
+  flex: 1 1 auto;
+}
+.sac-fav-toggle--small {
+  width: 2rem;
+  padding: 0;
+  border-width: 1px;
+}
+.sac-fav-toggle--small svg {
+  width: 0.95rem;
+  height: 0.95rem;
 }
 /* 음성 대화 (모바일, 2026-11-27): 말하기 버튼은 청록 (주황 입력·파랑 조회·연두 등록·보라 고객과 구분), 켜지면 청록으로 채움 */
 .sac-mic {
