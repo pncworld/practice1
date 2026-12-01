@@ -20,6 +20,27 @@ import {
 export const FAV_QST_SLOTS = 8;
 /** 즐겨찾기 문구 최대 길이 (서버·DB 도 100자) */
 export const FAV_QST_MAX_LEN = 100;
+/**
+ * 즐겨찾기 버튼 색 8가지 (2026-12-01 요청: 색 네모를 누르면 대표 색 8가지 중 선택). 서버 FAV_QST_COLORS 와 같은 이름
+ * 고르지 않은 칸('')은 자동 색: 조회 = blue, 고객 = violet, 등록 = lime
+ */
+export const FAV_QST_COLORS = [
+  { key: "blue", name: "파랑" },
+  { key: "sky", name: "하늘" },
+  { key: "teal", name: "청록" },
+  { key: "lime", name: "연두" },
+  { key: "violet", name: "보라" },
+  { key: "orange", name: "주황" },
+  { key: "amber", name: "노랑" },
+  { key: "slate", name: "회색" },
+];
+const FAV_QST_COLOR_KEYS = FAV_QST_COLORS.map((c) => c.key);
+/** 자동 색: 문구 종류(kind) → 색 이름 */
+export function favKindColor(kind) {
+  if (kind === "menu") return "lime";
+  if (kind === "crm") return "violet";
+  return "blue";
+}
 
 /** 공급사 계정 (서버도 차단하지만 화면에서 먼저 호출하지 않는다) */
 const USER_ADMIN_ID_SUPPLIER_ACCOUNT = 60;
@@ -47,6 +68,8 @@ const state = reactive({
   aiVer: "",
   /** 즐겨찾기 질문: 계정이 바꾼 칸 문구 (8칸, 빈 문자열 = 그 칸은 기본 문구). 서버 getAiFavQst (2026-12-01) */
   favQst: ["", "", "", "", "", "", "", ""],
+  /** 즐겨찾기 칸별로 고른 색 ('' = 자동) */
+  favColor: ["", "", "", "", "", "", "", ""],
   loading: false,
   /** 로딩 말풍선 안내 종류 ("customer" = 고객 조회, 그 외 빈 값) */
   loadingKind: "",
@@ -106,6 +129,7 @@ function resetAll() {
   state.useTool = false;
   state.aiVer = "";
   state.favQst = ["", "", "", "", "", "", "", ""];
+  state.favColor = ["", "", "", "", "", "", "", ""];
   state.testMode = false;
   state.popupOpen = false;
   state.messages = [];
@@ -165,36 +189,52 @@ export function loadSalesAiScope(userOverride) {
 /** 즐겨찾기 질문 읽기. 실패해도(테이블 미등록 등) 기본 문구로 보이게 조용히 넘어간다 */
 async function loadFavQst() {
   const list = ["", "", "", "", "", "", "", ""];
+  const colors = ["", "", "", "", "", "", "", ""];
   try {
     const res = await getAiFavQst();
     const data = res?.data || {};
     if (data.RESULT_CD === "00" && Array.isArray(data.List)) {
       data.List.forEach((row) => {
         const slot = Number(row.SLOT);
-        if (slot >= 1 && slot <= FAV_QST_SLOTS) list[slot - 1] = String(row.QUESTION || "").trim();
+        if (slot >= 1 && slot <= FAV_QST_SLOTS) {
+          list[slot - 1] = String(row.QUESTION || "").trim();
+          colors[slot - 1] = normFavColor(row.COLOR);
+        }
       });
     }
   } catch (e) {
     console.error("[salesAi] favQst", e);
   }
   state.favQst = list;
+  state.favColor = colors;
+}
+
+/** 8가지 색 이름이 아니면 '' (= 자동) */
+function normFavColor(c) {
+  const k = String(c || "").trim().toLowerCase();
+  return FAV_QST_COLOR_KEYS.includes(k) ? k : "";
 }
 
 /**
- * 즐겨찾기 질문 저장 (8칸, 빈 문구 = 기본 문구로)
+ * 즐겨찾기 질문 저장 (8칸, 빈 문구 = 기본 문구로, 빈 색 = 자동 색)
  * @param {string[]} questions
+ * @param {string[]} [colors] 칸별 색 이름 (FAV_QST_COLORS key, '' = 자동)
  * @returns {Promise<{ok: boolean, message: string}>}
  */
-export async function saveSalesAiFavQst(questions) {
+export async function saveSalesAiFavQst(questions, colors) {
   const list = [];
+  const colorList = [];
   for (let i = 0; i < FAV_QST_SLOTS; i++) {
     list.push(String((questions && questions[i]) || "").replace(/\s+/g, " ").trim().slice(0, FAV_QST_MAX_LEN));
+    colorList.push(normFavColor(colors && colors[i]));
   }
   try {
-    const res = await saveAiFavQst(list);
+    // 칸마다 { Q: 문구, C: 색 } (서버 saveAiFavQst 는 문자열·객체 둘 다 받는다, SQL 18)
+    const res = await saveAiFavQst(list.map((q, i) => ({ Q: q, C: colorList[i] })));
     const data = res?.data || {};
     if (data.RESULT_CD === "00") {
       state.favQst = list;
+      state.favColor = colorList;
       return { ok: true, message: "" };
     }
     // 98 = 입력 안내(칸 수 등)만 그대로 보여 주고, 서버 오류(99) 원문은 보여 주지 않는다
@@ -660,7 +700,8 @@ export function useSalesAi() {
 
   /**
    * 즐겨찾기 8칸: 바꾼 문구가 있으면 그 문구(색 자동), 없으면 계정 기본 문구(정해진 색)
-   * { slot, text, defaultText, defaultKind, custom, kind } — text 가 빈 칸은 버튼으로 보이지 않는다
+   * { slot, text, defaultText, defaultKind, custom, kind, pickedColor, color } — text 가 빈 칸은 버튼으로 보이지 않는다
+   * color = 고른 색(pickedColor), 없으면 kind 에 따른 자동 색
    */
   const favSlots = computed(() => {
     const defs = defaultExamples.value;
@@ -676,6 +717,8 @@ export function useSalesAi() {
         defaultKind: def.kind,
         custom,
         kind: custom ? favQstKind(own) : def.kind,
+        pickedColor: state.favColor[i] || "",
+        color: state.favColor[i] || favKindColor(custom ? favQstKind(own) : def.kind),
       });
     }
     return slots;

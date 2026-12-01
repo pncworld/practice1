@@ -56,7 +56,7 @@ export const getAiFavQst = () => {
 
 /**
  * 즐겨찾기 질문 저장 — 2026-12-01
- * @param {string[]} questions 8칸 문구 (빈 문구 칸은 기본 문구로 돌아간다)
+ * @param {Array<string|{Q: string, C: string}>} questions 8칸 문구 또는 { Q: 문구, C: 색 이름 } (빈 문구 칸은 기본 문구, 빈 색은 자동 색)
  */
 export const saveAiFavQst = (questions) => {
   return api2.post("/MISALES/SLS00_002AI.asmx/saveAiFavQst", {

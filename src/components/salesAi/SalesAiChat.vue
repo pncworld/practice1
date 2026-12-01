@@ -17,13 +17,13 @@
       </slot>
 
       <div v-if="state.messages.length === 0" class="sac-chips">
-        <!-- 매출 조회 = 파란 서브 버튼, 고객(CRM) 조회 = 보라 버튼, 등록 = 연두 버튼 (등록 연두·조회 파랑 규칙) -->
+        <!-- 버튼 색 = 계정이 고른 색, 고르지 않으면 자동 (매출 조회 = 파랑, 고객(CRM) = 보라, 등록 = 연두) -->
         <button
           v-for="ex in examples"
           :key="ex.slot"
           type="button"
           class="pnc-sub-btn"
-          :class="{ 'sac-reg-btn': ex.kind === 'menu', 'sac-crm-btn': ex.kind === 'crm' }"
+          :class="'sac-col-' + ex.color"
           :disabled="state.loading"
           @click="send(ex.text)">
           {{ ex.text }}
@@ -328,7 +328,7 @@
             :key="'fav-' + ex.slot"
             type="button"
             class="pnc-sub-btn"
-            :class="{ 'sac-reg-btn': ex.kind === 'menu', 'sac-crm-btn': ex.kind === 'crm' }"
+            :class="'sac-col-' + ex.color"
             :disabled="inputBusy"
             @click="sendFav(ex.text)">
             {{ ex.text }}
@@ -396,11 +396,20 @@
         <div class="sac-fav-modal" role="dialog" aria-modal="true" aria-label="즐겨찾기 수정">
           <div class="sac-fav-modal-title">즐겨찾기 수정</div>
           <p class="sac-fav-modal-desc">
-            문구만 바꿀 수 있어요 ({{ FAV_QST_SLOTS }}칸). ⨂ 로 지우고 비워 둔 채 저장하면 기본 문구로 돌아갑니다. 버튼 색은 문구에 맞춰 정해집니다.
+            자주사용하는 질문내용을 등록해 주세요.
           </p>
-          <div v-for="(row, i) in favEdit.rows" :key="'fe-' + i" class="sac-fav-row">
+          <template v-for="(row, i) in favEdit.rows" :key="'fe-' + i">
+          <div class="sac-fav-row">
             <span class="sac-fav-no">{{ i + 1 }}</span>
-            <span class="sac-fav-kind" :class="'sac-fav-kind--' + favRowKind(row, i)">{{ favKindName(favRowKind(row, i)) }}</span>
+            <!-- 버튼 색 (2026-12-01 요청: 색 네모를 누르면 대표 색 8가지 중 선택) -->
+            <button
+              type="button"
+              class="sac-fav-swatch"
+              :class="['sac-sw-' + favRowColor(i), { 'is-open': favEdit.pick === i }]"
+              :title="'버튼 색 고르기 (' + favColorName(i) + ')'"
+              :aria-label="'버튼 색 고르기 (' + favColorName(i) + ')'"
+              :aria-expanded="favEdit.pick === i"
+              @click="favEdit.pick = favEdit.pick === i ? -1 : i"></button>
             <input
               v-model="favEdit.rows[i]"
               type="text"
@@ -414,6 +423,19 @@
               </svg>
             </button>
           </div>
+          <div v-if="favEdit.pick === i" class="sac-fav-palette" role="group" aria-label="버튼 색">
+            <button
+              v-for="c in FAV_QST_COLORS"
+              :key="c.key"
+              type="button"
+              class="sac-fav-swatch"
+              :class="['sac-sw-' + c.key, { 'is-on': favEdit.colors[i] === c.key }]"
+              :title="c.name"
+              :aria-label="c.name"
+              @click="pickFavColor(i, c.key)"></button>
+            <button type="button" class="sac-fav-auto" :class="{ 'is-on': !favEdit.colors[i] }" @click="pickFavColor(i, '')">자동</button>
+          </div>
+          </template>
           <div class="sac-fav-modal-btns">
             <button type="button" class="pnc-sub-btn" :disabled="favEdit.saving" @click="resetFavEdit">
               <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -451,8 +473,9 @@ import DashboardAiChart from "@/components/DashboardAiChart.vue";
 import { getCustomerExportRows, requestCustomerExport } from "@/api/dashboardAi";
 import {
   FAV_QST_MAX_LEN,
-  FAV_QST_SLOTS,
+  FAV_QST_COLORS,
   SALES_AI_TOPIC_TEXT,
+  favKindColor,
   favQstKind,
   openMenuScreen,
   openMenuScreenAt,
@@ -482,7 +505,8 @@ const { state, examples, favSlots, saveFavQst, sendText, cancelMenu, handoffMenu
 const favOpen = ref(false);
 const inputBoxRef = ref(null);
 /** 수정 팝업: rows = 8칸 입력값 (지금 보이는 문구를 채워 두고 고치게 한다. ⨂ 로 지운 칸은 기본 문구로 돌아간다) */
-const favEdit = ref({ open: false, saving: false, rows: [] });
+/** colors = 8칸 고른 색('' = 자동), pick = 색 고르기를 펼친 칸 번호(-1 = 닫힘) */
+const favEdit = ref({ open: false, saving: false, rows: [], colors: [], pick: -1 });
 
 function openFavEdit() {
   favOpen.value = false;
@@ -490,7 +514,25 @@ function openFavEdit() {
     open: true,
     saving: false,
     rows: favSlots.value.map((s) => s.text),
+    colors: favSlots.value.map((s) => s.pickedColor),
+    pick: -1,
   };
+}
+/** 칸의 버튼 색: 고른 색, 없으면 자동 (글이 비었거나 기본 문구면 기본 색, 바꾼 글은 문구에 맞춰) */
+function favRowColor(i) {
+  const picked = favEdit.value.colors[i];
+  if (picked) return picked;
+  const t = String(favEdit.value.rows[i] || "").trim();
+  const s = favSlots.value[i];
+  return favKindColor(!t || t === s.defaultText ? s.defaultKind : favQstKind(t));
+}
+function favColorName(i) {
+  const c = FAV_QST_COLORS.find((x) => x.key === favEdit.value.colors[i]);
+  return c ? c.name : "자동";
+}
+function pickFavColor(i, key) {
+  favEdit.value.colors[i] = key;
+  favEdit.value.pick = -1;
 }
 function closeFavEdit() {
   if (favEdit.value.saving) return;
@@ -499,18 +541,8 @@ function closeFavEdit() {
 /** 모든 칸을 기본 문구로 (저장해야 반영) */
 function resetFavEdit() {
   favEdit.value.rows = favSlots.value.map((s) => s.defaultText);
-}
-/** 칸의 색 종류: 글이 있으면 자동, 비어 있으면 기본 문구의 색 */
-function favRowKind(row, i) {
-  const t = String(row || "").trim();
-  const s = favSlots.value[i];
-  if (!t || t === s.defaultText) return s.defaultKind;
-  return favQstKind(t);
-}
-function favKindName(kind) {
-  if (kind === "menu") return "등록";
-  if (kind === "crm") return "고객";
-  return "조회";
+  favEdit.value.colors = favSlots.value.map(() => "");
+  favEdit.value.pick = -1;
 }
 async function saveFavEdit() {
   if (favEdit.value.saving) return;
@@ -520,7 +552,7 @@ async function saveFavEdit() {
     const t = String(r || "").replace(/\s+/g, " ").trim();
     return t === favSlots.value[i].defaultText ? "" : t;
   });
-  const res = await saveFavQst(rows);
+  const res = await saveFavQst(rows, favEdit.value.colors);
   favEdit.value.saving = false;
   if (res.ok) {
     favEdit.value.open = false;
@@ -541,7 +573,8 @@ function onDocPointerDown(e) {
 }
 function onFavKeydown(e) {
   if (e.key === "Escape") {
-    if (favEdit.value.open) closeFavEdit();
+    if (favEdit.value.open && favEdit.value.pick >= 0) favEdit.value.pick = -1;
+    else if (favEdit.value.open) closeFavEdit();
     else favOpen.value = false;
   }
 }
@@ -1437,29 +1470,80 @@ async function downloadExcel(msg) {
 }
 
 /* 등록 계열 = 연두 (조회 = 파랑과 구분). 공통 pnc-sub-btn 의 색만 이 화면에서 바꾼다 */
-.pnc-sub-btn.sac-reg-btn {
+.pnc-sub-btn.sac-reg-btn,
+.pnc-sub-btn.sac-col-lime {
   color: #3f6212;
   border-color: #a3e635;
   background-color: #f7fee7;
   box-shadow: 0 1px 2px 0 rgb(101 163 13 / 0.12);
 }
 
-.pnc-sub-btn.sac-reg-btn:hover:not(:disabled) {
+.pnc-sub-btn.sac-reg-btn:hover:not(:disabled),
+.pnc-sub-btn.sac-col-lime:hover:not(:disabled) {
   background-color: #ecfccb;
   border-color: #84cc16;
 }
 
 /* 고객(CRM) 예시: 매출 조회(파랑)·등록(연두)·선택(주황)과 구분되는 보라 (2026-11-25 요청) */
-.pnc-sub-btn.sac-crm-btn {
+.pnc-sub-btn.sac-crm-btn,
+.pnc-sub-btn.sac-col-violet {
   color: #6d28d9;
   border-color: #c4b5fd;
   background-color: #f5f3ff;
   box-shadow: 0 1px 2px 0 rgb(124 58 237 / 0.12);
 }
 
-.pnc-sub-btn.sac-crm-btn:hover:not(:disabled) {
+.pnc-sub-btn.sac-crm-btn:hover:not(:disabled),
+.pnc-sub-btn.sac-col-violet:hover:not(:disabled) {
   background-color: #ede9fe;
   border-color: #a78bfa;
+}
+
+/* 즐겨찾기 버튼 색 (2026-12-01 요청: 8가지 중 선택). blue = 공통 pnc-sub-btn 그대로, lime·violet = 위 등록·고객 색 */
+.pnc-sub-btn.sac-col-sky {
+  color: #0369a1;
+  border-color: #7dd3fc;
+  background-color: #f0f9ff;
+}
+.pnc-sub-btn.sac-col-sky:hover:not(:disabled) {
+  background-color: #e0f2fe;
+  border-color: #38bdf8;
+}
+.pnc-sub-btn.sac-col-teal {
+  color: #0f766e;
+  border-color: #5eead4;
+  background-color: #f0fdfa;
+}
+.pnc-sub-btn.sac-col-teal:hover:not(:disabled) {
+  background-color: #ccfbf1;
+  border-color: #2dd4bf;
+}
+.pnc-sub-btn.sac-col-orange {
+  color: #c2410c;
+  border-color: #fdba74;
+  background-color: #fff7ed;
+}
+.pnc-sub-btn.sac-col-orange:hover:not(:disabled) {
+  background-color: #ffedd5;
+  border-color: #fb923c;
+}
+.pnc-sub-btn.sac-col-amber {
+  color: #92400e;
+  border-color: #fcd34d;
+  background-color: #fffbeb;
+}
+.pnc-sub-btn.sac-col-amber:hover:not(:disabled) {
+  background-color: #fef3c7;
+  border-color: #fbbf24;
+}
+.pnc-sub-btn.sac-col-slate {
+  color: #334155;
+  border-color: #cbd5e1;
+  background-color: #f8fafc;
+}
+.pnc-sub-btn.sac-col-slate:hover:not(:disabled) {
+  background-color: #f1f5f9;
+  border-color: #94a3b8;
 }
 
 .sac-menu-card {
@@ -1869,28 +1953,57 @@ async function downloadExcel(msg) {
   font-weight: 700;
   color: #64748b;
 }
-/* 색 미리 보기: 버튼 색과 같은 이름표 (자동) */
-.sac-fav-kind {
+/* 색 네모 (누르면 아래에 8가지 색 + 자동) */
+.sac-fav-swatch {
   flex-shrink: 0;
-  width: 2.4rem;
-  padding: 0.1rem 0;
-  border: 1px solid #93c5fd;
+  width: 1.5rem;
+  height: 1.5rem;
+  padding: 0;
+  border: 2px solid #ffffff;
   border-radius: 0.3rem;
-  background: #eff6ff;
-  color: #1d4ed8;
-  text-align: center;
-  font-size: 0.7rem;
+  box-shadow: 0 0 0 1px #cbd5e1;
+  cursor: pointer;
+}
+.sac-fav-swatch:hover,
+.sac-fav-swatch.is-open {
+  box-shadow: 0 0 0 2px #64748b;
+}
+.sac-fav-swatch.is-on {
+  box-shadow: 0 0 0 2px #0f172a;
+}
+.sac-sw-blue { background: #60a5fa; }
+.sac-sw-sky { background: #38bdf8; }
+.sac-sw-teal { background: #2dd4bf; }
+.sac-sw-lime { background: #a3e635; }
+.sac-sw-violet { background: #a78bfa; }
+.sac-sw-orange { background: #fb923c; }
+.sac-sw-amber { background: #fbbf24; }
+.sac-sw-slate { background: #94a3b8; }
+.sac-fav-palette {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+  margin: -0.1rem 0 0.5rem 1.6rem;
+  padding: 0.45rem 0.55rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.45rem;
+  background: #f8fafc;
+}
+.sac-fav-auto {
+  height: 1.5rem;
+  padding: 0 0.55rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.3rem;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.75rem;
   font-weight: 600;
+  cursor: pointer;
 }
-.sac-fav-kind--menu {
-  border-color: #a3e635;
-  background: #f7fee7;
-  color: #3f6212;
-}
-.sac-fav-kind--crm {
-  border-color: #c4b5fd;
-  background: #f5f3ff;
-  color: #6d28d9;
+.sac-fav-auto.is-on {
+  border-color: #0f172a;
+  box-shadow: 0 0 0 1px #0f172a;
 }
 .sac-fav-input {
   flex: 1 1 auto;
