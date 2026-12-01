@@ -3190,7 +3190,7 @@ const isCommonMenuReadOnly = computed(
   () => isStoreAccountUser.value && isStoreImageFeatureEnabled.value
 );
 const COMMON_MENU_READONLY_TEXT =
-  "브랜드 공통 메뉴는 매장 계정에서 조회만 할 수 있습니다. 메뉴 등록·수정은 본사에 요청해 주세요.";
+  "메뉴 등록·수정 권한이 없습니다. 관리자에게 문의해 주세요.";
 // 막아야 하면 안내창을 띄우고 true
 const blockCommonMenuEdit = () => {
   if (!isCommonMenuReadOnly.value) return false;

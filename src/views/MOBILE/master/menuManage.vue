@@ -36,7 +36,7 @@
           </button>
         </div>
         <div v-if="readOnly" class="mm-note">
-          브랜드 공통 메뉴는 매장 계정에서 조회만 할 수 있습니다. 메뉴 등록·수정은 본사에 요청해 주세요.
+          메뉴 등록·수정 권한이 없습니다. 관리자에게 문의해 주세요.
         </div>
         <!-- 메뉴 등록·관리는 AI 페이지에서: 초간단 메뉴등록 / AI 메뉴관리 (하나만 보이면 한 줄 전체) -->
         <div v-if="canQuick || canAi" class="mm-tools" :class="{ 'is-single': !(canQuick && canAi) }">

@@ -1048,7 +1048,7 @@ const isCommonMenuReadOnly = computed(
 const COMMON_MENU_READONLY_TEXT = computed(
   () =>
     props.readOnlyText ||
-    "브랜드 공통 메뉴는 매장 계정에서 조회만 할 수 있습니다. 메뉴 등록·수정은 본사에 요청해 주세요."
+    "메뉴 등록·수정 권한이 없습니다. 관리자에게 문의해 주세요."
 );
 
 // [모바일] 알림창: 웹 Swal.fire 와 같은 모양으로 불러 모바일 확인 시트로 보여 준다
@@ -2938,7 +2938,9 @@ const runAiSales = async (cond) => {
       if (found.length !== 1) {
         const text =
           found.length === 0
-            ? `'${storeWord}' 매장을 찾지 못했습니다. 매장명을 다시 말씀해 주세요.`
+            ? `'${storeWord}' 매장을 찾지 못했습니다. 매장명을 다시 말씀해 주세요.` +
+              // 매장도 메뉴도 아닌 말(사람 이름 등)일 수 있어 본창 안내를 함께 (2026-11-30)
+              (props.bare ? "\n고객·거래처 등 사람 이름의 매출은 하단 [메뉴 관리 끝내기]를 누른 뒤 물어 봐 주세요." : "")
             : `'${storeWord}'(으)로 찾은 매장이 ${found.length}개입니다: ${found
                 .slice(0, 10)
                 .map((s) => s.name)
@@ -3102,8 +3104,16 @@ const runAiSales = async (cond) => {
       }));
     const sumCnt = rows.reduce((sum, r) => sum + Number(String(r.cnt).replace(/,/g, "")), 0);
     const sumAmt = rows.reduce((sum, r) => sum + Number(String(r.amt).replace(/[,원]/g, "")), 0);
+    // 검색어가 메뉴 목록의 어느 이름에도 없고 판매도 없으면 메뉴가 아닌 말(사람 이름 등)로 보고 안내한다 (2026-11-30 요청: '박종민 6월 매출현황')
+    const notMenuWord =
+      rows.length === 0 && terms.length > 0 && !prevScope && !menus.some((r) => aiMenuNameHit(r, terms));
     content =
-      rows.length === 0
+      notMenuWord
+        ? `'${cond.keyword}'은(는) 메뉴 목록에 없는 이름입니다.` +
+          (props.bare
+            ? "\n고객·거래처 등 사람 이름의 매출은 하단 [메뉴 관리 끝내기]를 누른 뒤 물어 봐 주세요."
+            : "\n메뉴 이름을 확인해 주세요.")
+        : rows.length === 0
         ? `${period} ${scope}에서${keywordText} 판매 내역이 없습니다.`
         : `${period} ${scope}${keywordText} 메뉴 매출입니다.\n` +
           // 합계는 앞 N개가 아니라 조건에 맞는 메뉴 전체 기준
@@ -3329,11 +3339,15 @@ const runAiInfoIntent = async (intent, data) => {
   if (intent === "search") return runAiSearch(data.SEARCH || {});
   if (intent === "sales") return runAiSales(data.SALES || {});
   if (intent === "groups") return showAiGroups(data.SEARCH || {});
-  const reply =
+  let reply =
     data.REPLY ||
     (isCommonMenuReadOnly.value
       ? "메뉴 조회·매출과 이 화면 사용법만 도와드릴 수 있어요."
       : "메뉴 등록·조회·수정·매출과 이 화면 사용법만 도와드릴 수 있어요.");
+  // PnC# AI 도우미 창 안(bare)에서 메뉴와 관계없는 질문이면 메뉴 관리를 끝내는 방법을 덧붙인다 (2026-11-30 요청)
+  if (intent === "other" && props.bare) {
+    reply = reply.trim() + "\n\n다른 업무가 필요하시면,\n하단 [메뉴 관리 끝내기] 를 누르고 진행해 주세요.";
+  }
   pushAiChatLocal("assistant", reply, true);
   return reply;
 };

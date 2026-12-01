@@ -37,7 +37,11 @@
         <div
           class="sac-bubble"
           :class="{ 'sac-bubble--error': msg.error, 'sac-bubble--wide': hasResult(msg) }">
-          <div class="sac-text">{{ msg.text }}</div>
+          <!-- 메뉴 관리 시작 안내: '메뉴 관리 도우미가 이어서 처리합니다' 빨강, '[메뉴 관리 끝내기]' 파랑 (2026-11-30 요청) -->
+          <div v-if="msg.role !== 'user' && isMenuNotice(msg.text)" class="sac-text">
+            <span v-for="(part, pIdx) in menuNoticeParts(msg.text)" :key="pIdx" :class="part.cls">{{ part.text }}</span>
+          </div>
+          <div v-else class="sac-text">{{ msg.text }}</div>
           <!-- 메뉴 관리 도우미로 못 하는 요청: 메뉴코드등록 화면 열기 (2026-11-27) -->
           <button
             v-if="msg.menuScreenLink"
@@ -280,8 +284,9 @@
     <!-- 메뉴 관리 중 표시 (2026-11-27): 이때 입력은 메뉴 관리 도우미가 받는다 -->
     <div v-if="menuMode" class="sac-menu-bar">
       <span>메뉴 관리 중 · 입력하신 내용은 메뉴 관리 도우미가 답합니다</span>
-      <button type="button" class="pnc-sub-btn pnc-sub-btn--gray" :disabled="menuInfo.busy" @click="endMenuMode">
-        <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <!-- 파란 버튼 + 빨간 ⨂ 아이콘 (2026-11-30 요청) -->
+      <button type="button" class="pnc-sub-btn" :disabled="menuInfo.busy" @click="endMenuMode">
+        <svg class="pnc-sub-btn__icon sac-icon-red" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="2" />
           <path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
         </svg>
@@ -378,6 +383,28 @@ function liveSurface() {
 }
 
 /** 이 메시지 아래에 메뉴 관리 칸을 펼칠지 (열린 칸의 메시지 + 지금 보이는 곳: 팝업이 열려 있으면 팝업, 아니면 홈 창) */
+// 메뉴 관리 시작·이어서 처리 안내 문장인지 (useSalesAi.openMenuPanel 이 넣는 문장)
+const MENU_NOTICE_HEAD = "메뉴 관리 도우미가 이어서 처리합니다.";
+const MENU_NOTICE_END = "[메뉴 관리 끝내기]";
+function isMenuNotice(text) {
+  return String(text || "").startsWith(MENU_NOTICE_HEAD);
+}
+/** 안내 문장을 색 조각으로 나눈다: 첫 문장 빨강, [메뉴 관리 끝내기] 파랑, 나머지 기본 */
+function menuNoticeParts(text) {
+  const rest = String(text || "").slice(MENU_NOTICE_HEAD.length);
+  const parts = [{ text: MENU_NOTICE_HEAD, cls: "sac-notice-red" }];
+  const i = rest.indexOf(MENU_NOTICE_END);
+  if (i < 0) {
+    if (rest) parts.push({ text: rest, cls: "" });
+    return parts;
+  }
+  if (i > 0) parts.push({ text: rest.slice(0, i), cls: "" });
+  parts.push({ text: MENU_NOTICE_END, cls: "sac-notice-blue" });
+  const tail = rest.slice(i + MENU_NOTICE_END.length);
+  if (tail) parts.push({ text: tail, cls: "" });
+  return parts;
+}
+
 function isLiveMenuPanel(msg) {
   if (!msg.menuPanelId || !state.menuPanel || state.menuPanel.id !== msg.menuPanelId) return false;
   return liveSurface() === props.surface;
@@ -1155,6 +1182,19 @@ async function downloadExcel(msg) {
   word-break: keep-all;
   overflow-wrap: anywhere;
   line-height: 1.7;
+}
+
+/* 메뉴 관리 안내 강조 (2026-11-30 요청) */
+.sac-notice-red {
+  color: #dc2626;
+  font-weight: 600;
+}
+.sac-notice-blue {
+  color: #2563eb;
+  font-weight: 600;
+}
+.sac-icon-red {
+  color: #dc2626;
 }
 
 .sac-screen-btn {
