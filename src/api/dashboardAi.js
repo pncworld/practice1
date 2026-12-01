@@ -49,6 +49,21 @@ export const getDashboardAiScope = () => {
   return api2.post("/MISALES/SLS00_002AI.asmx/getAiScope", {});
 };
 
+/** 로그인 계정의 즐겨찾기 질문 (바꾼 칸만, List: [{ SLOT, QUESTION }]) — 2026-12-01 */
+export const getAiFavQst = () => {
+  return api2.post("/MISALES/SLS00_002AI.asmx/getAiFavQst", {});
+};
+
+/**
+ * 즐겨찾기 질문 저장 — 2026-12-01
+ * @param {string[]} questions 8칸 문구 (빈 문구 칸은 기본 문구로 돌아간다)
+ */
+export const saveAiFavQst = (questions) => {
+  return api2.post("/MISALES/SLS00_002AI.asmx/saveAiFavQst", {
+    QUESTIONS: JSON.stringify(questions),
+  });
+};
+
 /**
  * 매출 질문
  * @param {Array<{role: "user"|"assistant", content: string}>} messages 대화 기록 (user 로 시작·끝)

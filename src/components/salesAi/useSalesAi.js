@@ -11,8 +11,15 @@ import {
   chatDashboardMenuRegister,
   chatDashboardSales,
   chatDashboardSalesTool,
+  getAiFavQst,
   getDashboardAiScope,
+  saveAiFavQst,
 } from "@/api/dashboardAi";
+
+/** 즐겨찾기 질문 칸 수 (2026-12-01 요청: 8칸, 문구만 수정) */
+export const FAV_QST_SLOTS = 8;
+/** 즐겨찾기 문구 최대 길이 (서버·DB 도 100자) */
+export const FAV_QST_MAX_LEN = 100;
 
 /** 공급사 계정 (서버도 차단하지만 화면에서 먼저 호출하지 않는다) */
 const USER_ADMIN_ID_SUPPLIER_ACCOUNT = 60;
@@ -38,6 +45,8 @@ const state = reactive({
   useTool: false,
   /** 서버 AI 버전 번호 (getAiScope AI_VER, 예: 1.2). 제목 옆에 v1.2 로 보인다 (2026-11-27) */
   aiVer: "",
+  /** 즐겨찾기 질문: 계정이 바꾼 칸 문구 (8칸, 빈 문자열 = 그 칸은 기본 문구). 서버 getAiFavQst (2026-12-01) */
+  favQst: ["", "", "", "", "", "", "", ""],
   loading: false,
   /** 로딩 말풍선 안내 종류 ("customer" = 고객 조회, 그 외 빈 값) */
   loadingKind: "",
@@ -96,6 +105,7 @@ function resetAll() {
   state.useCrm = false;
   state.useTool = false;
   state.aiVer = "";
+  state.favQst = ["", "", "", "", "", "", "", ""];
   state.testMode = false;
   state.popupOpen = false;
   state.messages = [];
@@ -139,6 +149,7 @@ export function loadSalesAiScope(userOverride) {
         state.useTool = data.TOOL_YN === "Y";
         state.aiVer = data.AI_VER || "";
         state.enabled = true;
+        await loadFavQst();
       }
     } catch (e) {
       // 범위 조회 실패(프로시저 미등록 등)면 AI 창을 띄우지 않는다
@@ -149,6 +160,62 @@ export function loadSalesAiScope(userOverride) {
     }
   })();
   return scopePromise;
+}
+
+/** 즐겨찾기 질문 읽기. 실패해도(테이블 미등록 등) 기본 문구로 보이게 조용히 넘어간다 */
+async function loadFavQst() {
+  const list = ["", "", "", "", "", "", "", ""];
+  try {
+    const res = await getAiFavQst();
+    const data = res?.data || {};
+    if (data.RESULT_CD === "00" && Array.isArray(data.List)) {
+      data.List.forEach((row) => {
+        const slot = Number(row.SLOT);
+        if (slot >= 1 && slot <= FAV_QST_SLOTS) list[slot - 1] = String(row.QUESTION || "").trim();
+      });
+    }
+  } catch (e) {
+    console.error("[salesAi] favQst", e);
+  }
+  state.favQst = list;
+}
+
+/**
+ * 즐겨찾기 질문 저장 (8칸, 빈 문구 = 기본 문구로)
+ * @param {string[]} questions
+ * @returns {Promise<{ok: boolean, message: string}>}
+ */
+export async function saveSalesAiFavQst(questions) {
+  const list = [];
+  for (let i = 0; i < FAV_QST_SLOTS; i++) {
+    list.push(String((questions && questions[i]) || "").replace(/\s+/g, " ").trim().slice(0, FAV_QST_MAX_LEN));
+  }
+  try {
+    const res = await saveAiFavQst(list);
+    const data = res?.data || {};
+    if (data.RESULT_CD === "00") {
+      state.favQst = list;
+      return { ok: true, message: "" };
+    }
+    // 98 = 입력 안내(칸 수 등)만 그대로 보여 주고, 서버 오류(99) 원문은 보여 주지 않는다
+    if (data.RESULT_CD === "98" && data.RESULT_NM) return { ok: false, message: data.RESULT_NM };
+    console.error("[salesAi] saveFavQst", data.RESULT_NM);
+    return { ok: false, message: "저장하지 못했습니다. 잠시 후 다시 시도해 주세요." };
+  } catch (e) {
+    console.error("[salesAi] saveFavQst", e);
+    return { ok: false, message: "저장하지 못했습니다. 잠시 후 다시 시도해 주세요." };
+  }
+}
+
+/**
+ * 바꾼 문구의 버튼 색 (2026-12-01 요청: 색은 자동, 기본 문구는 정해진 색)
+ * 등록·추가·가격 변경 등 = 등록(연두) / 고객·회원 = 고객(보라) / 나머지 = 조회(파랑)
+ */
+export function favQstKind(text) {
+  const t = String(text || "");
+  if (/(등록|추가|가격|판매가|바꿔|바꾸기|변경|수정|삭제|품절)/.test(t)) return "menu";
+  if (/(고객|회원|멤버십|포인트|휴면|가입)/.test(t)) return "crm";
+  return "sales";
 }
 
 export function resetSalesAiChat() {
@@ -562,7 +629,8 @@ export function useSalesAi() {
     return brand + "매장 " + state.storeCnt + "곳 조회";
   });
 
-  const examples = computed(() => {
+  /** 계정 기본 문구 (8칸 이하) */
+  const defaultExamples = computed(() => {
     // 멤버십 사용 브랜드는 매출 예시를 2개 줄이고 그 뒤에 고객 예시 2개를 붙인다 (2026-11-25 요청)
     // 2026-11-30 요청: '어제 매출취소 내역' 대신 전년 비교 예시 (합계는 12개월까지 비교 가능), '어제 시간대별 매출' 뺌
     const common = state.useCrm
@@ -578,17 +646,50 @@ export function useSalesAi() {
     const menu = ["새 메뉴 등록", "아이스 아메리카노 4500원 메뉴 추가", "커피에 바닐라라떼 등록"];
     // kind: sales = 조회(파란 서브 버튼) / menu = 등록(연두 버튼). 등록 연두·조회 파랑 규칙
     // kind crm = 고객(CRM) 조회(보라 버튼)
-    return [
+    let list = [
       ...sales.map((text) => ({ text, kind: "sales" })),
       ...customer.map((text) => ({ text, kind: "crm" })),
       ...menu.map((text) => ({ text, kind: "menu" })),
     ];
+    // 즐겨찾기는 8칸 (2026-12-01): 매장 계정은 9~10개라 '우리 매장 정보', '커피에 바닐라라떼 등록' 순으로 뺀다
+    for (const drop of ["우리 매장 정보", "커피에 바닐라라떼 등록"]) {
+      if (list.length > FAV_QST_SLOTS) list = list.filter((x) => x.text !== drop);
+    }
+    return list.slice(0, FAV_QST_SLOTS);
   });
+
+  /**
+   * 즐겨찾기 8칸: 바꾼 문구가 있으면 그 문구(색 자동), 없으면 계정 기본 문구(정해진 색)
+   * { slot, text, defaultText, defaultKind, custom, kind } — text 가 빈 칸은 버튼으로 보이지 않는다
+   */
+  const favSlots = computed(() => {
+    const defs = defaultExamples.value;
+    const slots = [];
+    for (let i = 0; i < FAV_QST_SLOTS; i++) {
+      const def = defs[i] || { text: "", kind: "sales" };
+      const own = String(state.favQst[i] || "").trim();
+      const custom = own.length > 0 && own !== def.text;
+      slots.push({
+        slot: i + 1,
+        text: custom ? own : def.text,
+        defaultText: def.text,
+        defaultKind: def.kind,
+        custom,
+        kind: custom ? favQstKind(own) : def.kind,
+      });
+    }
+    return slots;
+  });
+
+  /** 버튼으로 보이는 즐겨찾기 (빈 칸 제외) */
+  const examples = computed(() => favSlots.value.filter((s) => s.text));
 
   return {
     state,
     scopeText,
     examples,
+    favSlots,
+    saveFavQst: saveSalesAiFavQst,
     loadScope: loadSalesAiScope,
     sendText: sendSalesAiText,
     resetChat: resetSalesAiChat,

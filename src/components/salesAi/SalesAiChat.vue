@@ -20,13 +20,21 @@
         <!-- 매출 조회 = 파란 서브 버튼, 고객(CRM) 조회 = 보라 버튼, 등록 = 연두 버튼 (등록 연두·조회 파랑 규칙) -->
         <button
           v-for="ex in examples"
-          :key="ex.text"
+          :key="ex.slot"
           type="button"
           class="pnc-sub-btn"
           :class="{ 'sac-reg-btn': ex.kind === 'menu', 'sac-crm-btn': ex.kind === 'crm' }"
           :disabled="state.loading"
           @click="send(ex.text)">
           {{ ex.text }}
+        </button>
+        <!-- 즐겨찾기 수정 (2026-12-01 요청: 8칸 문구만 수정) -->
+        <button type="button" class="sac-fav-edit" title="즐겨찾기 수정" aria-label="즐겨찾기 수정" @click="openFavEdit">
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            <path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" />
+          </svg>
+          수정
         </button>
       </div>
 
@@ -301,7 +309,32 @@
       <button type="button" class="sac-voice-stop" @click.stop="toggleVoice">멈춤</button>
     </div>
 
-    <div class="sac-input">
+    <div ref="inputBoxRef" class="sac-input">
+      <!-- 즐겨찾기 불러오기 (2026-12-01): 질문을 하면 첫 화면 버튼이 사라지므로 입력창 위에 목록을 펼친다 -->
+      <div v-if="favOpen && !menuMode" class="sac-fav-pop" role="menu">
+        <div class="sac-fav-pop-head">
+          <span>즐겨찾기</span>
+          <button type="button" class="sac-fav-edit" title="즐겨찾기 수정" @click="openFavEdit">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+              <path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" />
+            </svg>
+            수정
+          </button>
+        </div>
+        <div class="sac-chips">
+          <button
+            v-for="ex in examples"
+            :key="'fav-' + ex.slot"
+            type="button"
+            class="pnc-sub-btn"
+            :class="{ 'sac-reg-btn': ex.kind === 'menu', 'sac-crm-btn': ex.kind === 'crm' }"
+            :disabled="inputBusy"
+            @click="sendFav(ex.text)">
+            {{ ex.text }}
+          </button>
+        </div>
+      </div>
       <textarea
         ref="inputRef"
         v-model="inputText"
@@ -314,6 +347,21 @@
         :inputmode="menuMode && menuInfo.numeric ? 'numeric' : 'text'"
         @pointerdown="onInputTouch"
         @keydown="onKeydown"></textarea>
+      <!-- ★ 즐겨찾기: 메뉴 관리 중에는 입력을 메뉴 관리 도우미가 받으므로 숨긴다 -->
+      <button
+        v-if="!menuMode"
+        type="button"
+        class="sac-fav-toggle"
+        :class="{ 'sac-fav-toggle--on': favOpen }"
+        title="즐겨찾기"
+        aria-label="즐겨찾기 불러오기"
+        :aria-expanded="favOpen ? 'true' : 'false'"
+        @click="favOpen = !favOpen">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M12 3.5l2.6 5.3 5.9.9-4.25 4.1 1 5.8L12 16.9l-5.25 2.7 1-5.8L3.5 9.7l5.9-.9z" fill="currentColor" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+        </svg>
+        <span>즐겨찾기</span>
+      </button>
       <div class="sac-btns" :class="{ 'sac-btns--voice': voice.supported }">
       <button
         type="button"
@@ -341,6 +389,56 @@
       </button>
       </div>
     </div>
+
+    <!-- 즐겨찾기 수정 팝업 (2026-12-01): 8칸 문구만 수정, ⨂ = 글 지우기(비워 저장하면 기본 문구), 색은 문구에 맞춰 자동 -->
+    <Teleport to="body">
+      <div v-if="favEdit.open" class="sac-fav-dim" @click.self="closeFavEdit">
+        <div class="sac-fav-modal" role="dialog" aria-modal="true" aria-label="즐겨찾기 수정">
+          <div class="sac-fav-modal-title">즐겨찾기 수정</div>
+          <p class="sac-fav-modal-desc">
+            문구만 바꿀 수 있어요 ({{ FAV_QST_SLOTS }}칸). ⨂ 로 지우고 비워 둔 채 저장하면 기본 문구로 돌아갑니다. 버튼 색은 문구에 맞춰 정해집니다.
+          </p>
+          <div v-for="(row, i) in favEdit.rows" :key="'fe-' + i" class="sac-fav-row">
+            <span class="sac-fav-no">{{ i + 1 }}</span>
+            <span class="sac-fav-kind" :class="'sac-fav-kind--' + favRowKind(row, i)">{{ favKindName(favRowKind(row, i)) }}</span>
+            <input
+              v-model="favEdit.rows[i]"
+              type="text"
+              class="sac-fav-input"
+              :maxlength="FAV_QST_MAX_LEN"
+              :placeholder="favSlots[i].defaultText ? '기본: ' + favSlots[i].defaultText : '비어 있음'" />
+            <button type="button" class="sac-fav-clear" title="글 지우기" aria-label="글 지우기" @click="favEdit.rows[i] = ''">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="2" />
+                <path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+            </button>
+          </div>
+          <div class="sac-fav-modal-btns">
+            <button type="button" class="pnc-sub-btn" :disabled="favEdit.saving" @click="resetFavEdit">
+              <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 12a8 8 0 1 0 2.4-5.7M4 4v4.5h4.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              기본값으로 되돌리기
+            </button>
+            <span class="sac-fav-gap"></span>
+            <button type="button" class="pnc-sub-btn" :disabled="favEdit.saving" @click="closeFavEdit">
+              <svg class="pnc-sub-btn__icon sac-icon-red" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="2" />
+                <path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              취소
+            </button>
+            <button type="button" class="pnc-sub-btn sac-reg-btn" :disabled="favEdit.saving" @click="saveFavEdit">
+              <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+              {{ favEdit.saving ? "저장 중…" : "저장" }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -352,7 +450,10 @@ import Swal from "sweetalert2";
 import DashboardAiChart from "@/components/DashboardAiChart.vue";
 import { getCustomerExportRows, requestCustomerExport } from "@/api/dashboardAi";
 import {
+  FAV_QST_MAX_LEN,
+  FAV_QST_SLOTS,
   SALES_AI_TOPIC_TEXT,
+  favQstKind,
   openMenuScreen,
   openMenuScreenAt,
   pushMenuScreenGuide,
@@ -374,7 +475,84 @@ const props = defineProps({
 // open-mobile-menu: 모바일에서 메뉴를 누름 → 모바일 메뉴 목록에서 그 메뉴 보기 { code, name, storeCd } (화면 이동은 모바일 화면이 한다)
 const emit = defineEmits(["open-mobile-menu"]);
 
-const { state, examples, sendText, cancelMenu, handoffMenu, markMenuPanelSent, closeMenuPanel } = useSalesAi();
+const { state, examples, favSlots, saveFavQst, sendText, cancelMenu, handoffMenu, markMenuPanelSent, closeMenuPanel } = useSalesAi();
+
+// ===== 즐겨찾기 (2026-12-01) =====
+/** 입력창 위 즐겨찾기 목록 펼침 */
+const favOpen = ref(false);
+const inputBoxRef = ref(null);
+/** 수정 팝업: rows = 8칸 입력값 (지금 보이는 문구를 채워 두고 고치게 한다. ⨂ 로 지운 칸은 기본 문구로 돌아간다) */
+const favEdit = ref({ open: false, saving: false, rows: [] });
+
+function openFavEdit() {
+  favOpen.value = false;
+  favEdit.value = {
+    open: true,
+    saving: false,
+    rows: favSlots.value.map((s) => s.text),
+  };
+}
+function closeFavEdit() {
+  if (favEdit.value.saving) return;
+  favEdit.value.open = false;
+}
+/** 모든 칸을 기본 문구로 (저장해야 반영) */
+function resetFavEdit() {
+  favEdit.value.rows = favSlots.value.map((s) => s.defaultText);
+}
+/** 칸의 색 종류: 글이 있으면 자동, 비어 있으면 기본 문구의 색 */
+function favRowKind(row, i) {
+  const t = String(row || "").trim();
+  const s = favSlots.value[i];
+  if (!t || t === s.defaultText) return s.defaultKind;
+  return favQstKind(t);
+}
+function favKindName(kind) {
+  if (kind === "menu") return "등록";
+  if (kind === "crm") return "고객";
+  return "조회";
+}
+async function saveFavEdit() {
+  if (favEdit.value.saving) return;
+  favEdit.value.saving = true;
+  // 기본 문구와 같은 글은 비운 것으로 저장한다 (기본 문구가 바뀌면 따라가게)
+  const rows = favEdit.value.rows.map((r, i) => {
+    const t = String(r || "").replace(/\s+/g, " ").trim();
+    return t === favSlots.value[i].defaultText ? "" : t;
+  });
+  const res = await saveFavQst(rows);
+  favEdit.value.saving = false;
+  if (res.ok) {
+    favEdit.value.open = false;
+  } else {
+    Swal.fire({ icon: "warning", text: res.message, confirmButtonText: "확인" });
+  }
+}
+/** 즐겨찾기 목록에서 질문 보내기: 목록을 닫고 보낸다 */
+function sendFav(text) {
+  favOpen.value = false;
+  send(text);
+}
+/** 목록 밖을 누르면 닫는다 */
+function onDocPointerDown(e) {
+  if (!favOpen.value) return;
+  const box = inputBoxRef.value;
+  if (box && !box.contains(e.target)) favOpen.value = false;
+}
+function onFavKeydown(e) {
+  if (e.key === "Escape") {
+    if (favEdit.value.open) closeFavEdit();
+    else favOpen.value = false;
+  }
+}
+onMounted(() => {
+  document.addEventListener("pointerdown", onDocPointerDown, true);
+  document.addEventListener("keydown", onFavKeydown);
+});
+onBeforeUnmount(() => {
+  document.removeEventListener("pointerdown", onDocPointerDown, true);
+  document.removeEventListener("keydown", onFavKeydown);
+});
 
 /** 지금 대화가 보이는 곳: 모바일 통합 AI 화면 / 상단 팝업 / 홈 AI 창 */
 function liveSurface() {
@@ -1530,6 +1708,229 @@ async function downloadExcel(msg) {
   padding: 0.75rem 1rem;
   border-top: 1px solid #e2e8f0;
   background: #ffffff;
+}
+
+/* ===== 즐겨찾기 (2026-12-01) ===== */
+.sac-input {
+  position: relative;
+}
+/* ★ 즐겨찾기 불러오기: 보내기 옆, 질문창 높이. 노랑 별 (파랑 조회·연두 등록·보라 고객·주황 입력과 구분) */
+.sac-fav-toggle {
+  flex-shrink: 0;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0 0.45rem;
+  border: 2px solid #fcd34d;
+  border-radius: 0.5rem;
+  background: #fffbeb;
+  color: #b45309;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.sac-fav-toggle svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  color: #f59e0b;
+}
+.sac-fav-toggle:hover,
+.sac-fav-toggle--on {
+  background: #fef3c7;
+  border-color: #f59e0b;
+}
+/* 입력창 위로 펼치는 즐겨찾기 목록 */
+.sac-fav-pop {
+  position: absolute;
+  left: 1rem;
+  right: 1rem;
+  bottom: calc(100% + 0.35rem);
+  z-index: 5;
+  max-height: 16rem;
+  overflow-y: auto;
+  padding: 0.6rem 0.7rem 0.7rem;
+  border: 1px solid #fcd34d;
+  border-radius: 0.6rem;
+  background: #ffffff;
+  box-shadow: 0 8px 20px rgb(15 23 42 / 0.15);
+}
+/* 긴 문구는 줄을 바꿔 목록 안에 보이게 (좁은 화면에서 잘리지 않게) */
+.sac-fav-pop .pnc-sub-btn {
+  max-width: 100%;
+  height: auto;
+  min-height: 2rem;
+  padding-top: 0.25rem;
+  padding-bottom: 0.25rem;
+  white-space: normal;
+  text-align: left;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+/* 좁은 화면: ★ 아래 글자를 빼서 질문창을 넓게 */
+@media (max-width: 480px) {
+  .sac-fav-toggle span {
+    display: none;
+  }
+  .sac-fav-pop {
+    left: 0.5rem;
+    right: 0.5rem;
+  }
+}
+.sac-fav-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.45rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #b45309;
+}
+/* 즐겨찾기 수정 버튼 (첫 화면 버튼 끝·목록 머리) */
+.sac-fav-edit {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  height: 2rem;
+  padding: 0 0.6rem;
+  border: 1px dashed #94a3b8;
+  border-radius: 0.375rem;
+  background: #ffffff;
+  color: #475569;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.sac-fav-pop-head .sac-fav-edit {
+  height: 1.6rem;
+  font-weight: 500;
+}
+.sac-fav-edit svg {
+  width: 0.95rem;
+  height: 0.95rem;
+}
+.sac-fav-edit:hover {
+  border-color: #64748b;
+  color: #1e293b;
+  background: #f8fafc;
+}
+/* 수정 팝업 (body 에 띄움, 공통 팝업 규칙: z-index 10050 이상) */
+.sac-fav-dim {
+  position: fixed;
+  inset: 0;
+  z-index: 10060;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 0.45);
+}
+.sac-fav-modal {
+  width: min(34rem, 100%);
+  max-height: calc(100vh - 2rem);
+  overflow-y: auto;
+  padding: 1rem 1.1rem;
+  border-radius: 0.75rem;
+  background: #ffffff;
+  box-shadow: 0 20px 40px rgb(15 23 42 / 0.25);
+}
+.sac-fav-modal-title {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.sac-fav-modal-title::before {
+  content: "";
+  width: 4px;
+  height: 1rem;
+  border-radius: 2px;
+  background: #2563eb;
+}
+.sac-fav-modal-desc {
+  margin: 0.35rem 0 0.75rem;
+  font-size: 0.8rem;
+  color: #64748b;
+}
+.sac-fav-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+}
+.sac-fav-no {
+  width: 1.2rem;
+  flex-shrink: 0;
+  text-align: center;
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #64748b;
+}
+/* 색 미리 보기: 버튼 색과 같은 이름표 (자동) */
+.sac-fav-kind {
+  flex-shrink: 0;
+  width: 2.4rem;
+  padding: 0.1rem 0;
+  border: 1px solid #93c5fd;
+  border-radius: 0.3rem;
+  background: #eff6ff;
+  color: #1d4ed8;
+  text-align: center;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.sac-fav-kind--menu {
+  border-color: #a3e635;
+  background: #f7fee7;
+  color: #3f6212;
+}
+.sac-fav-kind--crm {
+  border-color: #c4b5fd;
+  background: #f5f3ff;
+  color: #6d28d9;
+}
+.sac-fav-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 2rem;
+  padding: 0 0.55rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.375rem;
+  font-size: 0.85rem;
+}
+.sac-fav-input:focus {
+  outline: none;
+  border-color: #f97316;
+  box-shadow: 0 0 0 2px rgb(249 115 22 / 0.15);
+}
+.sac-fav-clear {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.9rem;
+  height: 1.9rem;
+  border: none;
+  background: transparent;
+  color: #dc2626;
+  cursor: pointer;
+}
+.sac-fav-clear svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+.sac-fav-modal-btns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.8rem;
+}
+.sac-fav-gap {
+  flex: 1 1 auto;
 }
 
 /* 보내기·말하기 버튼 묶음: 음성이 없는 화면(웹)은 묶음 없이 기존 배치 그대로 */
