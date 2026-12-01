@@ -781,6 +781,12 @@ const normalizePur803GridDate = (val) => {
     if (!Number.isNaN(d.getTime())) return formatLocalDate(d);
   }
 
+  /* "2026-12-01 오후 3:36:42" 같은 날짜+시간 문자열 — 앞의 날짜만 사용 (시간 숫자가 붙어 13자리 ms로 오인되는 것 방지) */
+  const ymdHead = raw.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})(?!\d)/);
+  if (ymdHead) {
+    return `${ymdHead[1]}-${ymdHead[2].padStart(2, "0")}-${ymdHead[3].padStart(2, "0")}`;
+  }
+
   const digits = raw.replace(/\D/g, "");
   if (digits.length === 8) {
     return `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`;
