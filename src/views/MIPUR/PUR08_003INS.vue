@@ -1291,6 +1291,7 @@ const pur803PickerRowToFields = (snap) => {
       strSupplierName: "",
       strUnitName: "",
       lngTaxType: "01",
+      lngSupplierID: "",
     };
   if (Array.isArray(snap)) {
     return {
@@ -1299,6 +1300,7 @@ const pur803PickerRowToFields = (snap) => {
       strSupplierName: snap[2],
       strUnitName: snap[3],
       lngTaxType: snap[5],
+      lngSupplierID: "",
     };
   }
   const o = snap;
@@ -1309,6 +1311,8 @@ const pur803PickerRowToFields = (snap) => {
     strSupplierName: o.strSupplierName ?? o.StrSupplierName ?? "",
     strUnitName: o.strUnitName ?? o.strUnit ?? "",
     lngTaxType: o.lngTaxType ?? o.LngTaxType ?? "01",
+    /** 자재 조회 결과(USP_VUE_STK_STORE_MOVE_GETITEM_PART)의 자재별 거래처 */
+    lngSupplierID: o.lngSupplierID ?? o.LngSupplierID ?? "",
   };
 };
 
@@ -1375,6 +1379,7 @@ const addRowData3 = async (e) => {
     strStockName: pick.strStockName,
     lngTaxType: pick.lngTaxType,
     strSupplierName: pick.strSupplierName,
+    lngSupplierID: pick.lngSupplierID,
     strUnitName: pick.strUnitName,
     curUnitPrice: pur803ParseFloat(scond7.value),
     dblQty: pur803ParseFloat(scond8.value),
@@ -1420,6 +1425,13 @@ const pur803OnAmountEnter = (e) => {
 };
 
 /** 저단 상세 그리드 행에서 자재키 추출(저장·병합 공통) */
+/** 저장용 거래처 ID — 자재 행의 거래처 우선, 없으면 조회 조건 거래처 (거래처 '전체'일 때 0 저장 방지) */
+const pur803SupplierIdForSave = (item) => {
+  const v = String(item?.lngSupplierID ?? item?.LngSupplierID ?? "").trim();
+  if (v !== "" && v !== "0") return v;
+  return supplierid.value;
+};
+
 const pur803StockId = (item) => {
   if (!item || typeof item !== "object") return "";
   const v =
@@ -1602,7 +1614,7 @@ const saveButton = async (e) => {
         storeCode4.value,
         scond2.value,
         scond3.value.replaceAll("-", ""),
-        supplierid.value,
+        pur803SupplierIdForSave(row),
         pur803StockId(row),
         pur803SaveFieldStr(row.curUnitPrice),
         pur803SaveFieldStr(row.dblQty),
