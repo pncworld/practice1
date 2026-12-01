@@ -28,8 +28,8 @@
           @click="send(ex.text)">
           {{ ex.text }}
         </button>
-        <!-- 즐겨찾기 수정 (2026-12-01 요청: 8칸 문구만 수정) -->
-        <button type="button" class="sac-fav-edit" title="즐겨찾기 수정" aria-label="즐겨찾기 수정" @click="openFavEdit">
+        <!-- 즐겨찾기 수정 (2026-12-01 요청: 8칸 문구·색 수정). 모바일은 불러오기만 (수정은 웹에서) -->
+        <button v-if="!isMobile" type="button" class="sac-fav-edit" title="즐겨찾기 수정" aria-label="즐겨찾기 수정" @click="openFavEdit">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
             <path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" />
@@ -314,7 +314,7 @@
       <div v-if="favOpen && !menuMode" class="sac-fav-pop" role="menu">
         <div class="sac-fav-pop-head">
           <span>즐겨찾기</span>
-          <button type="button" class="sac-fav-edit" title="즐겨찾기 수정" @click="openFavEdit">
+          <button v-if="!isMobile" type="button" class="sac-fav-edit" title="즐겨찾기 수정" @click="openFavEdit">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
               <path d="M13.5 6.5l4 4" fill="none" stroke="currentColor" stroke-width="2" />
