@@ -4787,3 +4787,82 @@ export const saveMst90StoreInfo = (lngStoreGroup, userId, rows) => {
     rows: rows ?? [],
   });
 };
+/* =========================================================
+   마스터관리 > 뱃지 관리 (MST01_034INS) · 메뉴별 맵기/뱃지
+   ========================================================= */
+export const getBadgeList = (groupCd, name, dispYn) => {
+  return api2.post("/MIMASTER/MST01_034INS.asmx/getBadgeList", {
+    GROUP_CD: String(groupCd ?? ""),
+    NAME: name ?? "",
+    DISP_YN: dispYn ?? "",
+  });
+};
+
+export const checkBadgeName = (groupCd, badgeCd, name) => {
+  return api2.post("/MIMASTER/MST01_034INS.asmx/checkBadgeName", {
+    GROUP_CD: String(groupCd ?? ""),
+    BADGE_CD: String(badgeCd ?? 0),
+    NAME: name ?? "",
+  });
+};
+
+export const saveBadge = (groupCd, badge, userId) => {
+  return api2.post("/MIMASTER/MST01_034INS.asmx/saveBadge", {
+    GROUP_CD: String(groupCd ?? ""),
+    BADGE_CD: String(badge.lngBadgeCode ?? 0),
+    NAME: badge.strName ?? "",
+    NAME_E: badge.strNameE ?? "",
+    COLOR: badge.strColor ?? "BRAND",
+    DISP_YN: badge.strDispYN ?? "Y",
+    DISP_TYPE: badge.strDispType ?? "N",
+    DISP_ST_DATE: badge.strDispStDate ?? "",
+    DISP_EN_DATE: badge.strDispEnDate ?? "",
+    DAY_NUMS: badge.strDayNums ?? "",
+    DISP_ST_TIME: badge.strDispStTime ?? "",
+    DISP_EN_TIME: badge.strDispEnTime ?? "",
+    USER_ID: String(userId ?? 0),
+  });
+};
+
+export const deleteBadge = (groupCd, badgeCd) => {
+  return api2.post("/MIMASTER/MST01_034INS.asmx/deleteBadge", {
+    GROUP_CD: String(groupCd ?? ""),
+    BADGE_CD: String(badgeCd ?? ""),
+  });
+};
+
+export const getBadgeMenuList = (groupCd, badgeCd) => {
+  return api2.post("/MIMASTER/MST01_034INS.asmx/getBadgeMenuList", {
+    GROUP_CD: String(groupCd ?? ""),
+    BADGE_CD: String(badgeCd ?? ""),
+  });
+};
+
+export const deleteBadgeMenu = (groupCd, badgeCd, storeCd, menuCd) => {
+  return api2.post("/MIMASTER/MST01_034INS.asmx/deleteBadgeMenu", {
+    GROUP_CD: String(groupCd ?? ""),
+    BADGE_CD: String(badgeCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    MENU_CD: String(menuCd ?? ""),
+  });
+};
+
+// 메뉴코드관리에서 사용 예정: 메뉴 1개의 맵기·뱃지
+export const getMenuAttr = (groupCd, storeCd, menuCd) => {
+  return api2.post("/MIMASTER/MST01_034INS.asmx/getMenuAttr", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    MENU_CD: String(menuCd ?? ""),
+  });
+};
+
+export const saveMenuAttr = (groupCd, storeCd, menuCd, spicy, badgeCodes, userId) => {
+  return api2.post("/MIMASTER/MST01_034INS.asmx/saveMenuAttr", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    MENU_CD: String(menuCd ?? ""),
+    SPICY: String(spicy ?? 0),
+    BADGES: (badgeCodes ?? []).join(","),
+    USER_ID: String(userId ?? 0),
+  });
+};

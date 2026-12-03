@@ -153,131 +153,137 @@
       </Realgrid>
     </div>
   </div>
+  <!-- 신규등록 팝업 -->
   <div
     v-if="openPopUp"
     class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-    <div
-      class="bg-white rounded-lg shadow-lg w-[30vw] h-[40vh] pt-6 pr-10 grid grid-rows-6 gap-2">
-      <div class="flex justify-end space-x-2">
-        <div>
-          <button class="whitebutton" @click="addNewSpecial">저장</button>
-        </div>
-        <div>
-          <button @click="closePopUp2" class="whitebutton">닫기</button>
-        </div>
+    <div class="mst069-modal">
+      <div class="mst069-modal__header">
+        <h2 class="mst069-modal__title">특별단가 신규등록</h2>
+        <button type="button" class="mst069-modal__close" title="닫기" @click="closePopUp2">
+          <svg viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          </svg>
+        </button>
       </div>
-      <div>
-        <Datepicker2
-          :mainName="'적용일'"
-          class="!pr-40"
-          :initToday="1"
-          @endDate="endDate2"
-          @startDate="startDate2"></Datepicker2>
-      </div>
-      <div class="flex pl-7 items-center -mt-10">
-        <div class="text-base font-semibold text-nowrap">적용매장 :</div>
-        <div class="pl-5 flex">
-          <select
-            name=""
-            id=""
-            class="border w-32 h-10 rounded-lg"
-            v-model="selectedType"
-            :disabled="disableStoreSection">
-            <option value="0">매장별 메뉴</option>
-            <option value="1">공통 메뉴</option>
-          </select>
+
+      <div class="mst069-modal__body">
+        <!-- 적용일 -->
+        <div class="mst069-field">
+          <div class="mst069-field__label">적용일 <span class="mst069-req">*</span></div>
+          <div class="mst069-field__value">
+            <Datepicker2
+              :mainName="'적용일'"
+              :omitMainLabel="true"
+              :filterBarAlign="true"
+              :initToday="1"
+              @endDate="endDate2"
+              @startDate="startDate2"></Datepicker2>
+          </div>
         </div>
-        <div class="flex space-x-3 ml-2">
-          <input
-            type="text"
-            :disabled="disableStoreSection"
-            class="border disabled:bg-white w-28 rounded-lg h-10"
-            v-model="cond6" />
-          <input
-            type="text"
-            class="border disabled:bg-white w-28 rounded-lg h-10"
-            v-model="cond7"
-            :disabled="disableStoreSection" />
+
+        <!-- 적용매장 -->
+        <div class="mst069-field">
+          <div class="mst069-field__label">적용매장 <span class="mst069-req">*</span></div>
+          <div class="mst069-field__value">
+            <select
+              class="mst069-input w-32"
+              v-model="selectedType"
+              :disabled="disableStoreSection">
+              <option value="0">매장별 메뉴</option>
+              <option value="1">공통 메뉴</option>
+            </select>
+            <input
+              type="text"
+              class="mst069-input w-28"
+              placeholder="매장코드"
+              v-model="cond6"
+              :disabled="disableStoreSection" />
+            <input
+              type="text"
+              class="mst069-input flex-1 min-w-0"
+              placeholder="매장명"
+              v-model="cond7"
+              :disabled="disableStoreSection" />
+            <button
+              type="button"
+              class="mst069-find"
+              @click="openStore"
+              :disabled="disableStoreSection">
+              매장선택
+            </button>
+          </div>
         </div>
-        <div class="w-10 h-8 z-50">
-          <button
-            class="border bg-slate-300 w-full h-full rounded-lg shadow-lg"
-            @click="openStore"
-            :disabled="disableStoreSection">
-            ...
-          </button>
+
+        <!-- 메뉴 -->
+        <div class="mst069-field">
+          <div class="mst069-field__label">메뉴 <span class="mst069-req">*</span></div>
+          <div class="mst069-field__value">
+            <input
+              type="text"
+              class="mst069-input w-28"
+              placeholder="메뉴코드"
+              v-model="cond11"
+              disabled />
+            <input
+              type="text"
+              class="mst069-input flex-1 min-w-0"
+              placeholder="메뉴명"
+              v-model="cond12"
+              disabled />
+            <button type="button" class="mst069-find" @click="openMenu">메뉴선택</button>
+          </div>
         </div>
-      </div>
-      <div class="flex pl-14 items-center -mt-14 w-8">
-        <div class="text-base font-semibold text-nowrap">메뉴 :</div>
-        <div class="flex space-x-3 ml-2 pl-3">
-          <input
-            type="text"
-            disabled
-            class="border disabled:bg-white w-28 rounded-lg h-10"
-            v-model="cond11" />
-          <input
-            type="text"
-            class="border disabled:bg-white w-28 rounded-lg h-10"
-            v-model="cond12"
-            disabled />
-        </div>
-        <div class="w-32 h-8 z-50">
-          <button
-            class="border bg-slate-300 w-10 h-full rounded-lg shadow-lg"
-            @click="openMenu">
-            ...
-          </button>
-        </div>
-      </div>
-      <div class="-mt-5 flex pl-6">
-        <div class="text-base font-semibold text-nowrap">특별단가 :</div>
-        <div class="flex flex-col ml-5 space-y-3">
-          <div class="flex items-center">
-            <label for="cond5">
-              <input
-                type="radio"
-                id="cond5"
-                v-model="cond5"
-                value="0" />
-            </label>
+
+        <!-- 특별단가 -->
+        <div class="mst069-field mst069-field--top">
+          <div class="mst069-field__label">특별단가 <span class="mst069-req">*</span></div>
+          <div class="mst069-field__value mst069-field__value--col">
+            <label class="mst069-option" :class="{ 'is-on': cond5 == '0' }">
+              <input type="radio" v-model="cond5" value="0" />
+              <span class="mst069-option__name">금액 입력</span>
               <input
                 type="number"
-                class="border h-8 ml-2"
+                class="mst069-input w-40 text-right"
+                placeholder="0"
                 :disabled="cond5 == '1'"
                 v-model="cond13" />
-          </div>
-          <div class="flex items-center">
-            <label for="cond6">
-              <input type="radio" id="cond6" v-model="cond5" value="1"/>
+              <span>원</span>
             </label>
-            <div class="flex justify-center items-center">
-              <div>기준단가 :</div>
+            <label class="mst069-option" :class="{ 'is-on': cond5 == '1' }">
+              <input type="radio" v-model="cond5" value="1" />
+              <span class="mst069-option__name">기준단가의</span>
               <input
                 type="number"
-                class="border w-20 h-8"
+                class="mst069-input w-20 text-right"
                 v-model="cond14"
                 :disabled="cond5 == '0'" />
-              %
+              <span>%,</span>
               <input
                 type="number"
-                class="border w-20 h-8"
+                class="mst069-input w-16 text-right"
                 v-model="cond15"
                 :disabled="cond5 == '0'" />
-              자리에서
+              <span>자리에서</span>
               <select
-                name=""
-                id=""
-                class="border w-16 h-8"
+                class="mst069-input w-24"
                 v-model="cond16"
                 :disabled="cond5 == '0'">
                 <option value="1">절사</option>
                 <option value="2">반올림</option>
                 <option value="3">올림</option>
               </select>
-            </div>
+              <span class="mst069-hint">
+                자리 0 = 원 단위, 1 = 일의 자리에서(10원 단위), 2 = 십의 자리에서(100원 단위)
+              </span>
+            </label>
           </div>
         </div>
+      </div>
+
+      <div class="mst069-modal__footer">
+        <button type="button" class="mst069-btn" @click="closePopUp2">닫기</button>
+        <button type="button" class="mst069-btn mst069-btn--primary" @click="addNewSpecial">저장</button>
       </div>
     </div>
   </div>
@@ -656,148 +662,172 @@ const setMenu = (e) => {
   confirmPopUp2.value = false;
 };
 
-const addNewSpecial = async (e) => {
-  ////console.log(checkedDatas3.value);
-  ////console.log(checkedDatas2.value);
+/**
+ * 신규등록 팝업에서 고른 매장 목록.
+ * 매장 계정(lngPositionType '0')은 매장 선택 팝업을 거치지 않고 cond6 에 자기 매장만 들어오므로 그 값을 쓴다.
+ */
+const getPopupStores = () => {
+  if (checkedDatas2.value.length > 0) {
+    return checkedDatas2.value.map((s) => String(s.lngStoreCode));
+  }
+  if (cond6.value !== "" && cond6.value != null) {
+    return [String(cond6.value)];
+  }
+  return [];
+};
 
-  if (cond6.value == "") {
-    Swal.fire({
-      title: "경고",
-      text: "매장을 선택해주세요",
-      icon: "warning",
-      confirmButtonText: "확인",
-    });
-    return;
-  }
-  if (cond11.value == "") {
-    Swal.fire({
-      title: "경고",
-      text: "메뉴를 선택해주세요",
-      icon: "warning",
-      confirmButtonText: "확인",
-    });
-    return;
-  }
-  if (cond5.value == "0" && (cond13.value === "" || cond13.value == null || cond13.value === undefined)) {
-    Swal.fire({
-      title: "경고",
-      text: "특별단가를 입력해주세요.",
-      icon: "warning",
-      confirmButtonText: "확인",
-    });
-    return;
-  }
-  let menucodes = "";
-  for (let i = 0; i < checkedDatas2.value.length; i++) {
-    for (let j = 0; j < checkedDatas3.value.length; j++) {
-      menucodes += checkedDatas3.value[j].lngCode + ",";
-    }
-  }
-  menucodes = menucodes.slice(0, menucodes.length - 1);
-  let storecodes = "";
+/**
+ * 기준단가 × % 를 "N자리에서 절사/반올림/올림" 으로 맞춤.
+ * 자리: 0 = 원 단위(소수점만 정리), 1 = 일의 자리에서(→ 10원 단위), 2 = 십의 자리에서(→ 100원 단위) …
+ * 방식: 1 절사, 2 반올림, 3 올림
+ */
+const calcRatePrice = (basePrice, rate, digit, mode) => {
+  const raw = (Number(basePrice) * Number(rate)) / 100;
+  const d = Math.max(0, Math.floor(Number(digit) || 0));
+  const unit = Math.pow(10, d);
+  // 부동소수 오차 제거 (예: 0.1 * 3 = 0.30000000000000004)
+  const v = Math.round((raw / unit) * 1e6) / 1e6;
+  let r;
+  if (String(mode) === "1") r = Math.floor(v);
+  else if (String(mode) === "3") r = Math.ceil(v);
+  else r = Math.round(v);
+  return r * unit;
+};
 
-  if (checkedDatas2.value.length == 1) {
-    for (let i = 0; i < checkedDatas3.value.length; i++) {
-      storecodes += checkedDatas2.value[0].lngStoreCode + ",";
-    }
-    storecodes = storecodes.slice(0, storecodes.length - 1);
-  } else {
-    for (let i = 0; i < checkedDatas2.value.length; i++) {
-      for (let j = 0; j < checkedDatas3.value.length; j++) {
-        storecodes += checkedDatas2.value[i].lngStoreCode + ",";
-      }
-    }
-    storecodes = storecodes.slice(0, storecodes.length - 1);
-  }
+/**
+ * 저장할 (매장, 메뉴, 단가) 목록. 매장 바깥 · 메뉴 안쪽 순서.
+ * 실패 시 { error } 를 돌려준다.
+ */
+const buildSpecialRows = () => {
+  const stores = getPopupStores();
+  const menus = checkedDatas3.value;
+  if (stores.length === 0) return { error: "매장을 선택해주세요." };
+  if (menus.length === 0) return { error: "메뉴를 선택해주세요." };
 
-  const res = await overLapCheck(
-    selectedGroup.value,
-    menucodes,
-    storecodes,
-    startdate2.value,
-    enddate2.value
-  );
-  ////console.log(res);
-  const dupliarr = res.data.List;
-  if (dupliarr.length > 0) {
-    Swal.fire({
-      title: "경고",
-      text: "중복된 특별단가 목록이 존재합니다.",
-      icon: "warning",
-      confirmButtonText: "확인",
-    });
-    rowData4.value = dupliarr;
-    openPopUp2.value = true;
-    return;
-  } else {
-    let specialPrice = [];
-
-    if (cond5.value == 0) {
-      for (let i = 0; i < checkedDatas2.value.length; i++) {
-        for (let j = 0; j < checkedDatas3.value.length; j++) {
-          specialPrice.push(cond13.value);
+  const rows = [];
+  for (let s = 0; s < stores.length; s++) {
+    for (let m = 0; m < menus.length; m++) {
+      const menu = menus[m];
+      let price;
+      if (String(cond5.value) === "0") {
+        price = Number(cond13.value);
+      } else {
+        const found = rowData3.value.find((item) => String(item.lngCode) === String(menu.lngCode));
+        const base = found ? found.lngPrice : menu.lngPrice;
+        if (base === undefined || base === null || base === "") {
+          return { error: `기준단가를 찾을 수 없는 메뉴가 있습니다. (${menu.strName || menu.lngCode})` };
         }
+        price = calcRatePrice(base, cond14.value, cond15.value, cond16.value);
       }
-    } else if (cond5.value == 1) {
-      for (let j = 0; j < checkedDatas2.value.length; j++) {
-        for (let i = 0; i < checkedDatas3.value.length; i++) {
-          let initPrice = rowData3.value.filter(
-            (item) => item.lngCode == checkedDatas3.value[i]
-          )[0].lngPrice;
-          initPrice =
-            cond16.value == "1"
-              ? Math.round(initPrice * (cond14.value / 100), cond15.value)
-              : cond16.value == "0"
-              ? Math.floor(initPrice * (cond14.value / 100), cond15.value)
-              : Math.ceil(initPrice * (cond14.value / 100), cond15.value);
-          specialPrice.push(initPrice);
-        }
-      }
+      rows.push({ store: stores[s], menu: String(menu.lngCode), price });
     }
+  }
+  return { rows };
+};
 
-    try {
-      store.state.loading = true;
-      const res = await saveExceptionSpecialPrice(
-        selectedGroup.value,
-        storecodes,
-        menucodes,
-        specialPrice.join(","),
-        startdate2.value,
-        enddate2.value,
-        "",
-        ""
-      );
-      console.log(res);
-      Swal.fire({
-        title: "완료",
-        text: "저장이 완료되었습니다.",
-        icon: "success",
-        confirmButtonText: "확인",
-      });
+const validateSpecialInput = () => {
+  if (cond6.value === "" || cond6.value == null) return "매장을 선택해주세요.";
+  if (cond11.value === "" || cond11.value == null) return "메뉴를 선택해주세요.";
+  if (!startdate2.value || !enddate2.value) return "적용일을 선택해주세요.";
+  if (startdate2.value > enddate2.value) return "적용 종료일이 시작일보다 빠릅니다.";
+  if (String(cond5.value) === "0") {
+    if (cond13.value === "" || cond13.value == null) return "특별단가를 입력해주세요.";
+    if (isNaN(Number(cond13.value)) || Number(cond13.value) < 0) return "특별단가는 0 이상 숫자로 입력해주세요.";
+  } else {
+    if (cond14.value === "" || isNaN(Number(cond14.value)) || Number(cond14.value) <= 0) {
+      return "기준단가 % 를 0보다 큰 숫자로 입력해주세요.";
+    }
+    if (cond15.value !== "" && (isNaN(Number(cond15.value)) || Number(cond15.value) < 0)) {
+      return "자리 수는 0 이상 숫자로 입력해주세요.";
+    }
+  }
+  return "";
+};
 
+const warn = (text) =>
+  Swal.fire({ title: "경고", text, icon: "warning", confirmButtonText: "확인" });
+
+const resetNewPopup = () => {
+  openPopUp.value = false;
+  confirmPopUp.value = false;
+  confirmPopUp2.value = false;
+  openPopUp2.value = false;
+
+  selectedType.value = "0";
+  cond6.value = "";
+  cond7.value = "";
+  cond11.value = "";
+  cond12.value = "";
+  cond13.value = "";
+  cond5.value = "0";
+  cond14.value = "0";
+  cond15.value = "0";
+  cond16.value = "2";
+};
+
+const addNewSpecial = async () => {
+  const msg = validateSpecialInput();
+  if (msg) {
+    warn(msg);
+    return;
+  }
+  const built = buildSpecialRows();
+  if (built.error) {
+    warn(built.error);
+    return;
+  }
+  const rows = built.rows;
+
+  try {
+    store.state.loading = true;
+
+    const chk = await overLapCheck(
+      selectedGroup.value,
+      rows.map((r) => r.menu).join(","),
+      rows.map((r) => r.store).join(","),
+      startdate2.value,
+      enddate2.value
+    );
+    if (chk.data.RESULT_CD !== "00") {
+      throw new Error("중복 확인 실패: " + (chk.data.RESULT_NM || ""));
+    }
+    const dupliarr = chk.data.List || [];
+    if (dupliarr.length > 0) {
       store.state.loading = false;
+      warn("중복된 특별단가 목록이 존재합니다.");
+      rowData4.value = dupliarr;
+      openPopUp2.value = true;
       return;
-    } catch (error) {
-    } finally {
-      openPopUp.value = false;
-      confirmPopUp.value = false;
-      confirmPopUp2.value = false;
-      openPopUp2.value = false;
-      store.state.loading = false;
-
-      selectedType.value = "0";
-      cond6.value = "";
-      cond7.value = "";
-      cond11.value = "";
-      cond12.value = "";
-      cond5.value = "0";
-      cond14.value = "0";
-      cond15.value = "";
-      cond16.value = "";
-      searchButton();
     }
+
+    const res = await saveExceptionSpecialPrice(
+      selectedGroup.value,
+      rows.map((r) => r.store).join(","),
+      rows.map((r) => r.menu).join(","),
+      rows.map((r) => r.price).join(","),
+      startdate2.value,
+      enddate2.value,
+      "",
+      ""
+    );
+    if (res.data.RESULT_CD !== "00") {
+      throw new Error(res.data.RESULT_NM || "저장 실패");
+    }
+
+    store.state.loading = false;
+    Swal.fire({ title: "완료", text: "저장이 완료되었습니다.", icon: "success", confirmButtonText: "확인" });
+    resetNewPopup();
+    searchButton();
+  } catch (error) {
+    store.state.loading = false;
+    // 실패하면 팝업과 입력값을 그대로 두어 다시 저장할 수 있게 함
+    Swal.fire({
+      title: "저장 실패",
+      text: error && error.message ? error.message : String(error),
+      icon: "error",
+      confirmButtonText: "확인",
+    });
   }
-  //const res = await saveAddSpecialPrice();
 };
 
 const startdate = ref("");
@@ -1023,170 +1053,62 @@ const saveButton2 = async () => {
     (item) => item.checkbox2 == true
   ).length;
 
-  ////console.log(checkedDatas2.value, checkedDatas3.value);
   if (filtered + filtered2 !== updateRowData2.value.length) {
-    Swal.fire({
-      title: "경고",
-      text: "예외처리 되지 않은 중복내용이 있어서 적용할 수 없습니다.",
-      icon: "warning",
-      confirmButtonText: "확인",
-    });
+    warn("예외처리 되지 않은 중복내용이 있어서 적용할 수 없습니다.");
     return;
   }
+
+  // 신규 입력한 매장/메뉴/가격 조합 (addNewSpecial 과 같은 계산)
+  const built = buildSpecialRows();
+  if (built.error) {
+    warn(built.error);
+    return;
+  }
+
+  // 중복 목록에서 '적용'(checkbox1) · '무시'(checkbox2) 고른 매장/메뉴
+  const applyRows = updateRowData2.value.filter((item) => item.checkbox1 == true);
+  const ignoreRows = updateRowData2.value.filter((item) => item.checkbox2 == true);
+  const keyOf = (store, menu) => String(store) + "," + String(menu);
+  const applySet = new Set(applyRows.map((item) => keyOf(item.lngStoreCode, item.MenuCode)));
+  const ignoreSet = new Set(ignoreRows.map((item) => keyOf(item.lngStoreCode, item.MenuCode)));
+
+  // 적용·무시에 들어간 조합은 신규 입력에서 빼고 나머지만 새로 넣음 (기존 로직 유지)
+  const rows = built.rows.filter((r) => {
+    const key = keyOf(r.store, r.menu);
+    return !applySet.has(key) && !ignoreSet.has(key);
+  });
+
+  const cond1 = applyRows.map((item) => item.lngStoreCode + "," + item.MenuCode + "|");
+  const Cond2 = ignoreRows.map((item) => item.lngStoreCode + "," + item.MenuCode + "|");
+
   try {
     store.state.loading = true;
-    
-    // 신규 입력한 매장/메뉴/가격 조합을 생성 (addNewSpecial과 동일한 로직)
-    let stores = "";
-    let menuCodes = [];
-    let specialPrice = [];
-    
-    // 매장코드와 메뉴코드 조합 생성
-    if (checkedDatas2.value.length == 1) {
-      for (let i = 0; i < checkedDatas3.value.length; i++) {
-        stores += checkedDatas2.value[0].lngStoreCode + ",";
-        menuCodes.push(checkedDatas3.value[i].lngCode);
-      }
-      stores = stores.slice(0, stores.length - 1);
-    } else {
-      for (let i = 0; i < checkedDatas2.value.length; i++) {
-        for (let j = 0; j < checkedDatas3.value.length; j++) {
-          stores += checkedDatas2.value[i].lngStoreCode + ",";
-          menuCodes.push(checkedDatas3.value[j].lngCode);
-        }
-      }
-      stores = stores.slice(0, stores.length - 1);
-    }
-    
-    // 특별단가 계산 (addNewSpecial과 동일한 로직)
-    if (cond5.value == 0) {
-      for (let i = 0; i < checkedDatas2.value.length; i++) {
-        for (let j = 0; j < checkedDatas3.value.length; j++) {
-          specialPrice.push(cond13.value);
-        }
-      }
-    } else if (cond5.value == 1) {
-      for (let j = 0; j < checkedDatas2.value.length; j++) {
-        for (let i = 0; i < checkedDatas3.value.length; i++) {
-          let initPrice = rowData3.value.filter(
-            (item) => item.lngCode == checkedDatas3.value[i]
-          )[0].lngPrice;
-          initPrice =
-            cond16.value == "1"
-              ? Math.round(initPrice * (cond14.value / 100), cond15.value)
-              : cond16.value == "0"
-              ? Math.floor(initPrice * (cond14.value / 100), cond15.value)
-              : Math.ceil(initPrice * (cond14.value / 100), cond15.value);
-          specialPrice.push(initPrice);
-        }
-      }
-    }
-
-    // 매장코드 배열 생성 (필터링을 위해)
-    let storeArray = [];
-    if (checkedDatas2.value.length == 1) {
-      for (let i = 0; i < checkedDatas3.value.length; i++) {
-        storeArray.push(checkedDatas2.value[0].lngStoreCode);
-      }
-    } else {
-      for (let i = 0; i < checkedDatas2.value.length; i++) {
-        for (let j = 0; j < checkedDatas3.value.length; j++) {
-          storeArray.push(checkedDatas2.value[i].lngStoreCode);
-        }
-      }
-    }
-
-    // IGNORE(checkbox2)에 포함된 항목 추출 (기존 로직 유지)
-    const ignoreApply = updateRowData2.value
-      .filter((item) => item.checkbox2 == true)
-      .map((item) => item.lngStoreCode);
-    const ignoreApply2 = updateRowData2.value
-      .filter((item) => item.checkbox2 == true)
-      .map((item) => item.MenuCode);
-
-    // APPLY(checkbox1)에 포함된 항목 추출
-    const editApply = updateRowData2.value
-      .filter((item) => item.checkbox1 == true)
-      .map((item) => item.lngStoreCode);
-    const editApply2 = updateRowData2.value
-      .filter((item) => item.checkbox1 == true)
-      .map((item) => item.MenuCode);
-
-    // IGNORE에 포함된 매장코드/메뉴코드 조합을 Set으로 생성 (기존 로직 유지)
-    const ignoreSet = new Set();
-    for (let i = 0; i < ignoreApply.length; i++) {
-      ignoreSet.add(String(ignoreApply[i]) + "," + String(ignoreApply2[i]));
-    }
-
-    // APPLY에 포함된 매장코드/메뉴코드 조합을 Set으로 생성
-    const applySet = new Set();
-    for (let i = 0; i < editApply.length; i++) {
-      applySet.add(String(editApply[i]) + "," + String(editApply2[i]));
-    }
-
-    // 신규 입력 데이터에서 IGNORE 또는 APPLY에 포함된 항목 제외
-    const filteredStores = [];
-    const filteredMenuCodes = [];
-    const filteredSpecialPrice = [];
-    
-    // 필터링: IGNORE 또는 APPLY에 포함되지 않은 항목만 유지
-    for (let i = 0; i < menuCodes.length; i++) {
-      const key = String(storeArray[i]) + "," + String(menuCodes[i]);
-      // IGNORE 또는 APPLY에 포함되지 않은 항목만 포함
-      if (!ignoreSet.has(key) && !applySet.has(key)) {
-        filteredStores.push(storeArray[i]);
-        filteredMenuCodes.push(menuCodes[i]);
-        filteredSpecialPrice.push(specialPrice[i]);
-      }
-    }
-
-    // 필터링된 데이터를 문자열로 변환
-    const finalStores = filteredStores.join(",");
-    const finalMenuCodes = filteredMenuCodes.join(",");
-    const finalSpecialPrice = filteredSpecialPrice.join(",");
-
-    console.log("filtered stores:", finalStores);
-    console.log("filtered menuCodes:", finalMenuCodes);
-    console.log("filtered specialPrice:", finalSpecialPrice);
-
-    let cond1 = [];
-    let Cond2 = [];
-
-    for (let i = 0; i < ignoreApply.length; i++) {
-      Cond2.push(ignoreApply[i] + "," + ignoreApply2[i] + "|");
-    }
-    for (let i = 0; i < editApply.length; i++) {
-      cond1.push(editApply[i] + "," + editApply2[i] + "|");
-    }
-
     const res = await saveExceptionSpecialPrice(
       selectedGroup.value,
-      finalStores,
-      finalMenuCodes,
-      finalSpecialPrice,
+      rows.map((r) => r.store).join(","),
+      rows.map((r) => r.menu).join(","),
+      rows.map((r) => r.price).join(","),
       startdate2.value,
       enddate2.value,
       cond1.join(","),
       Cond2.join(",")
     );
-
-    console.log(res);
-
-    Swal.fire({
-      title: "성공",
-      text: "저장이 완료되었습니다.",
-      icon: "success",
-      confirmButtonText: "확인",
-    });
-  } catch (error) {
-  } finally {
-    openPopUp.value = false;
-    confirmPopUp.value = false;
-    confirmPopUp2.value = false;
-    openPopUp2.value = false;
+    if (res.data.RESULT_CD !== "00") {
+      throw new Error(res.data.RESULT_NM || "저장 실패");
+    }
 
     store.state.loading = false;
+    Swal.fire({ title: "성공", text: "저장이 완료되었습니다.", icon: "success", confirmButtonText: "확인" });
+    resetNewPopup();
     searchButton();
+  } catch (error) {
+    store.state.loading = false;
+    Swal.fire({
+      title: "저장 실패",
+      text: error && error.message ? error.message : String(error),
+      icon: "error",
+      confirmButtonText: "확인",
+    });
   }
 };
 
@@ -1302,3 +1224,173 @@ watch(selectedStores, async () => {
   MultiSubList.value = res4.data.List;
 });
 </script>
+
+<style scoped>
+/* 신규등록 팝업 */
+.mst069-modal {
+  width: min(720px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 0.75rem;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+  overflow: hidden;
+}
+.mst069-modal__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e5e7eb;
+}
+.mst069-modal__title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #111827;
+}
+.mst069-modal__close {
+  width: 2rem;
+  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  color: #6b7280;
+}
+.mst069-modal__close:hover {
+  background: #f3f4f6;
+  color: #111827;
+}
+.mst069-modal__close svg {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.mst069-modal__body {
+  padding: 0.5rem 1.25rem;
+  overflow-y: auto;
+}
+.mst069-field {
+  display: grid;
+  grid-template-columns: 6.5rem 1fr;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+.mst069-field:last-child {
+  border-bottom: none;
+}
+.mst069-field--top {
+  align-items: start;
+}
+.mst069-field--top .mst069-field__label {
+  padding-top: 0.55rem;
+}
+.mst069-field__label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #374151;
+  white-space: nowrap;
+}
+.mst069-req {
+  color: #dc2626;
+}
+.mst069-field__value {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.mst069-field__value--col {
+  flex-direction: column;
+  align-items: stretch;
+}
+.mst069-input {
+  height: 2.25rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.375rem;
+  padding: 0 0.6rem;
+  font-size: 0.9rem;
+  background: #fff;
+}
+.mst069-input:focus {
+  outline: none;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25);
+}
+.mst069-input:disabled {
+  background: #f9fafb;
+  color: #6b7280;
+}
+.mst069-find {
+  height: 2.25rem;
+  padding: 0 0.9rem;
+  border: 1px solid #9ca3af;
+  border-radius: 0.375rem;
+  background: #f3f4f6;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.mst069-find:hover:not(:disabled) {
+  background: #e5e7eb;
+}
+.mst069-find:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.mst069-option {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+.mst069-option.is-on {
+  border-color: #93c5fd;
+  background: #eff6ff;
+}
+.mst069-hint {
+  flex-basis: 100%;
+  padding-left: 1.5rem;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+.mst069-option__name {
+  min-width: 4.5rem;
+  font-weight: 600;
+}
+.mst069-modal__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.85rem 1.25rem;
+  border-top: 1px solid #e5e7eb;
+  background: #f9fafb;
+}
+.mst069-btn {
+  min-width: 5rem;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.375rem;
+  background: #fff;
+  font-size: 0.9rem;
+}
+.mst069-btn:hover {
+  background: #f3f4f6;
+}
+.mst069-btn--primary {
+  border-color: #b91c1c;
+  background: #b91c1c;
+  color: #fff;
+  font-weight: 600;
+}
+.mst069-btn--primary:hover {
+  background: #991b1b;
+}
+</style>
