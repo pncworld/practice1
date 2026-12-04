@@ -1,6 +1,7 @@
 import axios from "axios";
 import { commonUrl, commonUrl2 } from "./common";
 import store from "@/store";
+import router from "@/router";
 
 const url = commonUrl;
 const url2 = commonUrl2;
