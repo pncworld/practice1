@@ -164,6 +164,7 @@
                 :reload="reload"
                 :setStateBar="false"
                 :syncGridHeight="true"
+                :dynamicRowHeight="true"
                 :ColCellRedColorColId="crm10RedAmountColIds"
                 :documentTitle="'CRM10_024RPT'"
                 :documentSubTitle="documentSubTitle"
@@ -292,7 +293,10 @@
                 <div class="crm10-rsv-modal__label">{{ field.label }}</div>
                 <div
                   class="crm10-rsv-modal__value"
-                  :class="{ 'crm10-rsv-modal__value--remark': field.wide }">
+                  :class="{
+                    'crm10-rsv-modal__value--remark': field.wide,
+                    'crm10-rsv-modal__value--multiline': field.key === 'strRAmount',
+                  }">
                   {{ field.value || "—" }}
                 </div>
               </div>
@@ -366,6 +370,20 @@ const syncCrm10024FullModeFlag = () => {
   isFullMode.value = document.body.classList.contains("full-mode");
 };
 
+/** 이 화면만 — 비고(strRRemark) 칸은 여러 줄이라 왼쪽 정렬 (예약금은 가운데 유지) */
+const CRM10_LEFT_ALIGN_CLASS = "crm10-024-rpt__cell-left";
+const applyCrm10024RemarkLeftAlign = (gridView) => {
+  try {
+    const col = gridView?.columnByName?.("strRRemark");
+    if (!col) return;
+    const cur = String(col.styleName || "");
+    if (cur.split(/\s+/).includes(CRM10_LEFT_ALIGN_CLASS)) return;
+    col.styleName = `${cur} ${CRM10_LEFT_ALIGN_CLASS}`.trim();
+  } catch (_) {
+    /* ignore */
+  }
+};
+
 const applyCrm10024GridsFitForFullMode = () => {
   syncCrm10024FullModeFlag();
   const fit = isFullMode.value ? "evenFill" : "even";
@@ -374,6 +392,7 @@ const applyCrm10024GridsFitForFullMode = () => {
     try {
       if (inst?.gridView) {
         inst.gridView.displayOptions.fitStyle = fit;
+        applyCrm10024RemarkLeftAlign(inst.gridView);
       }
     } catch (_) {
       /* ignore */
@@ -390,6 +409,7 @@ const applyCrm10024GridsFitForFullMode = () => {
         for (const [id, inst] of rgInstanceRegistry.entries()) {
           if (!String(id).includes("CRM10_024RPT")) continue;
           try {
+            applyCrm10024RemarkLeftAlign(inst?.gridView);
             inst?.gridView?.resetSize?.();
           } catch (_) {
             /* ignore */
@@ -1077,12 +1097,85 @@ function normalizeRsvCellValue(v) {
   return s;
 }
 
+/** 예약금: 앞뒤에 공백이 있는 " / " 에서 줄바꿈 (11/7 같은 날짜·붙어 쓴 a/b 는 그대로)
+ *  여러 줄이 되면 줄마다 앞에 "· " 를 붙임 */
+function formatRsvAmount(v) {
+  const s = normalizeRsvCellValue(v);
+  if (!s) return s;
+  const lines = s
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+\/[ \t]*|[ \t]*\/[ \t]+/g, "\n")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length <= 1) return lines.join("");
+  return lines.map((line) => `· ${line}`).join("\n");
+}
+
+/** 비고: "※" 항목, 쉼표 뒤 "*" 항목마다 줄바꿈 (앞 줄 끝 쉼표는 제거) */
+/** 네이버 예약 비고("※" 없음): "네이버, 상품·금액, 행사, 질문:답, 질문:답 …" 을
+ *  첫 줄(네이버·상품·행사) + "· 질문:답" 한 줄씩으로 나눔
+ *  - 원래 줄바꿈이 있거나(직원이 쓴 메모) "※" 가 있으면 적용하지 않음
+ *  - 괄호 ( ) [ ] 안의 쉼표, 공백 없이 붙은 쉼표(1,106,000원)에서는 나누지 않음
+ *  - "질문:답" 이 하나도 없으면 원문 그대로 */
+function splitNaverRemarkQa(s) {
+  if (!/^네이버\s*,/.test(s) || s.includes("\n") || s.includes("※")) return s;
+  const tokens = [];
+  let depth = 0;
+  let cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "(" || c === "[") depth++;
+    else if ((c === ")" || c === "]") && depth > 0) depth--;
+    if (c === "," && depth === 0 && /\s/.test(s[i + 1] || "")) {
+      tokens.push(cur.trim());
+      cur = "";
+      while (/\s/.test(s[i + 1] || "")) i++;
+      continue;
+    }
+    cur += c;
+  }
+  tokens.push(cur.trim());
+  const first = tokens.findIndex((t) => t.includes(":"));
+  if (first < 1) return s;
+  const lines = [tokens.slice(0, first).join(", ")];
+  let buf = [];
+  for (const t of tokens.slice(first)) {
+    buf.push(t);
+    if (t.includes(":")) {
+      lines.push(`· ${buf.join(", ").replace(/\s{2,}/g, " ")}`);
+      buf = [];
+    }
+  }
+  if (buf.length) lines[lines.length - 1] += `, ${buf.join(", ")}`;
+  return lines.join("\n");
+}
+
+function formatRsvRemark(v) {
+  const s = normalizeRsvCellValue(v);
+  if (!s) return s;
+  const naver = splitNaverRemarkQa(s.replace(/\r\n?/g, "\n"));
+  if (naver.includes("\n· ")) return naver;
+  return s
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]*,?[ \t]*※[ \t]*/g, "\n※ ")
+    .replace(/[ \t]*,[ \t]*\*[ \t]*/g, "\n* ")
+    .replace(/\n{2,}/g, "\n")
+    .trim();
+}
+
 function normalizeRsvDetailRows(list) {
   if (!Array.isArray(list)) return [];
   return list.map((row) => {
     if (!row || typeof row !== "object") return row;
-    if (!Object.prototype.hasOwnProperty.call(row, "strRRemark")) return row;
-    return { ...row, strRRemark: normalizeRsvCellValue(row.strRRemark) };
+    const next = { ...row };
+    if (Object.prototype.hasOwnProperty.call(row, "strRRemark")) {
+      next.strRRemark = formatRsvRemark(row.strRRemark);
+    }
+    if (Object.prototype.hasOwnProperty.call(row, "strRAmount")) {
+      next.strRAmount = formatRsvAmount(row.strRAmount);
+    }
+    return next;
   });
 }
 
@@ -1577,6 +1670,12 @@ function closeRsvDetailPopup() {
   min-height: 5rem;
 }
 
+/* 비고 칸만 왼쪽 정렬 (applyCrm10024RemarkLeftAlign 가 붙이는 class) */
+.crm10-024-rpt__detail-rg-mount :deep(.crm10-024-rpt__cell-left),
+.crm10-024-rpt__detail-rg-mount :deep(.crm10-024-rpt__cell-left *) {
+  text-align: left !important;
+}
+
 
 .crm10-rsv-modal {
   position: fixed;
@@ -1762,6 +1861,11 @@ function closeRsvDetailPopup() {
   line-height: 1.45;
   color: #1e293b;
   word-break: break-word;
+}
+
+/* 예약금: " / " 줄바꿈을 그대로 보여 줌 */
+.crm10-rsv-modal__value--multiline {
+  white-space: pre-wrap;
 }
 
 .crm10-rsv-modal__value--remark {
