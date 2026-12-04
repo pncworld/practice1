@@ -4866,3 +4866,33 @@ export const saveMenuAttr = (groupCd, storeCd, menuCd, spicy, badgeCodes, userId
     USER_ID: String(userId ?? 0),
   });
 };
+
+// MST01_011INS_03 매장별 옵션메뉴 설정
+export const getStoreOptionKeyList = (groupCd, storeCd, posNo) => {
+  return api2.post("/MIMASTER/MST01_011INS_03.asmx/getKeyList", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    POS_NO: posNo,
+  });
+};
+export const getStoreOptionData = (groupCd, storeCd) => {
+  return api2.post("/MIMASTER/MST01_011INS_03.asmx/getOptionData", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+  });
+};
+export const saveStoreOption = (groupCd, storeCd, chainCd, groups) => {
+  return api2.post("/MIMASTER/MST01_011INS_03.asmx/saveStoreOption", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    CHAIN_CD: chainCd,
+    GROUPS_JSON: JSON.stringify(groups ?? []),
+  });
+};
+export const resetStoreOption = (groupCd, storeCd, chainCd) => {
+  return api2.post("/MIMASTER/MST01_011INS_03.asmx/resetStoreOption", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    CHAIN_CD: chainCd,
+  });
+};
