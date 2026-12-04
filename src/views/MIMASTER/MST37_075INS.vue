@@ -1,12 +1,12 @@
 /*--############################################################################
 # Filename : MST37_075INS.vue
-# Description : 마스터관리 > 메뉴별 맵기·뱃지 설정
-#               (탭오더 관리자 '상품 특성 > 맵기', '뱃지' 이식. 뱃지 만들기는 MST37_074INS 뱃지 관리)
-# Date : 2026-12-03
+# Description : 마스터관리 > 테이블POS 메뉴 표시 설정
+#               slsTabletMenuProperty lngType 1 : 01 맵기(0~5) / 02 태그('1-3', 순서대로) / 03 19세('1') / 05 정가
+#               태그 만들기는 MST37_074INS 태그 관리. 테마2 고객 화면에만 보이고 주문·금액에는 영향 없음
+# Date : 2026-12-04
 ################################################################################*/
 <template>
-  <div class="mst375">
-    <!-- 상단: 화면명 + 버튼 -->
+  <div class="tp">
     <div class="flex justify-between items-center w-full overflow-y-hidden">
       <PageName></PageName>
       <div class="flex justify-center mr-9 space-x-2 pr-5">
@@ -15,9 +15,8 @@
       </div>
     </div>
 
-    <!-- 조회 조건 -->
-    <div class="mst375-cond">
-      <div class="mst375-cond__store">
+    <div class="tp-cond">
+      <div class="tp-cond__store">
         <PickStore
           compactSearchBar
           main-name="매장명"
@@ -26,128 +25,135 @@
           :compactStoreComboMaxRem="18"
           :storeDropdownMinWidthRem="18"
           dynamicStoreClass3="!w-[8rem]"
-          @update:storeGroup="onGroup"
+          @update:storeGroup="(e) => (groupCd = e)"
           @update:storeCd="onStore"></PickStore>
       </div>
-      <div class="mst375-cond__item">
-        <span class="mst375-cond__label">대분류</span>
-        <select v-model="filterMain" class="mst375-input w-40" @change="filterSub = ''">
+      <div class="tp-cond__item">
+        <span class="tp-label">대분류</span>
+        <select v-model="filterMain" class="tp-input w-40" @change="filterSub = ''">
           <option value="">전체</option>
           <option v-for="g in mainGroups" :key="g.GroupCd" :value="String(g.GroupCd)">{{ g.majorGroupNm }}</option>
         </select>
       </div>
-      <div class="mst375-cond__item">
-        <span class="mst375-cond__label">중분류</span>
-        <select v-model="filterSub" class="mst375-input w-40">
+      <div class="tp-cond__item">
+        <span class="tp-label">중분류</span>
+        <select v-model="filterSub" class="tp-input w-40">
           <option value="">전체</option>
           <option v-for="g in subGroupsOfMain" :key="g.sublngMajor + '_' + g.GroupCd" :value="String(g.GroupCd)">
             {{ g.subGroupNm }}
           </option>
         </select>
       </div>
-      <div class="mst375-cond__item">
-        <span class="mst375-cond__label">메뉴</span>
-        <input v-model="filterText" type="text" class="mst375-input w-48" placeholder="메뉴코드 / 메뉴명" />
+      <div class="tp-cond__item">
+        <span class="tp-label">메뉴</span>
+        <input v-model="filterText" type="text" class="tp-input w-48" placeholder="메뉴코드 / 메뉴명" />
       </div>
-      <label class="mst375-check">
-        <input type="checkbox" v-model="filterOnlySet" />맵기·뱃지 설정된 메뉴만
-      </label>
+      <label class="tp-check"><input type="checkbox" v-model="filterOnlySet" />설정된 메뉴만</label>
     </div>
 
     <!-- 일괄 적용 -->
-    <div class="mst375-bulk">
-      <span class="mst375-bulk__count">선택 {{ checkedCount }}개</span>
-      <span class="mst375-bulk__sep"></span>
-      <span class="mst375-cond__label">맵기</span>
-      <select v-model="bulkSpicy" class="mst375-input w-28">
-        <option :value="0">없음</option>
-        <option :value="1">1단계</option>
-        <option :value="2">2단계</option>
-        <option :value="3">3단계</option>
+    <div class="tp-bulk">
+      <span class="font-semibold">선택 {{ checkedCount }}개</span>
+      <span class="tp-sep"></span>
+      <span class="tp-label">맵기</span>
+      <select v-model.number="bulkSpicy" class="tp-input w-24">
+        <option v-for="n in SPICY" :key="n" :value="n">{{ n === 0 ? "없음" : n + "단계" }}</option>
       </select>
-      <button type="button" class="mst375-btn" @click="applyBulkSpicy">적용</button>
-      <span class="mst375-bulk__sep"></span>
-      <span class="mst375-cond__label">뱃지</span>
-      <select v-model="bulkBadge" class="mst375-input w-40">
-        <option value="">뱃지 선택</option>
-        <option v-for="b in badges" :key="b.lngBadgeCode" :value="String(b.lngBadgeCode)">
-          {{ b.strName }}{{ b.strDispYN === "N" ? " (비노출)" : "" }}
-        </option>
+      <button type="button" class="tp-btn" @click="applyBulk((r) => (r.spicy = bulkSpicy))">적용</button>
+      <span class="tp-sep"></span>
+      <span class="tp-label">태그</span>
+      <select v-model="bulkTag" class="tp-input w-36">
+        <option value="">태그 선택</option>
+        <option v-for="t in tags" :key="t.code" :value="String(t.code)">{{ t.name }}</option>
       </select>
-      <button type="button" class="mst375-btn" @click="applyBulkBadge(true)">달기</button>
-      <button type="button" class="mst375-btn" @click="applyBulkBadge(false)">빼기</button>
+      <button type="button" class="tp-btn" @click="applyBulkTag(true)">달기</button>
+      <button type="button" class="tp-btn" @click="applyBulkTag(false)">빼기</button>
+      <span class="tp-sep"></span>
+      <span class="tp-label">19세</span>
+      <button type="button" class="tp-btn" @click="applyBulk((r) => (r.adult = true))">표시</button>
+      <button type="button" class="tp-btn" @click="applyBulk((r) => (r.adult = false))">해제</button>
       <span class="flex-1"></span>
-      <span v-if="changedCount > 0" class="mst375-changed">변경 {{ changedCount }}개 (저장 전)</span>
+      <span v-if="changedCount > 0" class="tp-changed">변경 {{ changedCount }}개 (저장 전)</span>
     </div>
 
-    <!-- 메뉴 목록 -->
-    <div class="mst375-table-wrap">
-      <table class="mst375-table">
+    <div class="tp-table-wrap">
+      <table class="tp-table">
         <thead>
           <tr>
-            <th class="w-10">
-              <input type="checkbox" :checked="allChecked" @change="toggleAll($event.target.checked)" />
-            </th>
-            <th class="w-32">대분류</th>
-            <th class="w-32">중분류</th>
-            <th class="w-28">메뉴코드</th>
+            <th class="w-10"><input type="checkbox" :checked="allChecked" @change="toggleAll($event.target.checked)" /></th>
+            <th class="w-28">대분류</th>
+            <th class="w-28">중분류</th>
+            <th class="w-24">메뉴코드</th>
             <th>메뉴명</th>
             <th class="w-24">판매가</th>
-            <th class="w-32">맵기</th>
-            <th>뱃지</th>
+            <th class="w-28">맵기</th>
+            <th class="w-16">19세</th>
+            <th class="w-32">정가</th>
+            <th>태그 (누른 순서대로 표시)</th>
           </tr>
         </thead>
         <tbody>
           <tr v-if="viewRows.length === 0">
-            <td colspan="8" class="mst375-empty">
+            <td colspan="10" class="tp-empty">
               {{ searched ? "조회된 메뉴가 없습니다." : "매장을 고르고 조회 버튼을 눌러 주세요." }}
             </td>
           </tr>
-          <tr
-            v-for="row in viewRows"
-            :key="row.menuCd"
-            :class="{ 'is-changed': isChanged(row), 'is-checked': row.checked }">
+          <tr v-for="row in viewRows" :key="row.menuCd" :class="{ 'is-changed': isChanged(row), 'is-checked': row.checked }">
             <td><input type="checkbox" v-model="row.checked" /></td>
             <td>{{ row.majorGroupNm }}</td>
             <td>{{ row.subGroupNm }}</td>
             <td>{{ row.menuCd }}</td>
             <td class="text-left">
-              {{ row.menuNm }}
-              <span v-if="row.inactive" class="mst375-off">미사용</span>
+              {{ row.menuNm }}<span v-if="row.inactive" class="tp-off">미사용</span>
             </td>
             <td class="text-right">{{ formatPrice(row.lngPrice) }}</td>
             <td>
-              <select v-model.number="row.spicy" class="mst375-input w-24" :class="{ 'is-on': row.spicy > 0 }">
-                <option :value="0">-</option>
-                <option :value="1">1단계</option>
-                <option :value="2">2단계</option>
-                <option :value="3">3단계</option>
+              <select v-model.number="row.spicy" class="tp-input w-24" :class="{ 'is-on': row.spicy > 0 }">
+                <option v-for="n in SPICY" :key="n" :value="n">{{ n === 0 ? "-" : n + "단계" }}</option>
               </select>
             </td>
+            <td><input type="checkbox" v-model="row.adult" /></td>
+            <td>
+              <input
+                v-model.trim="row.listPrice"
+                type="text"
+                inputmode="numeric"
+                class="tp-input w-28 text-right"
+                :class="{ 'is-error': !isTpNumber(row.listPrice) }"
+                placeholder="-" />
+              <div v-if="listPriceHidden(row)" class="text-[0.7rem] text-amber-600">판매가 이하라 안 보임</div>
+            </td>
             <td class="text-left">
-              <div class="mst375-badges">
+              <div class="tp-tags">
                 <button
-                  v-for="b in badges"
-                  :key="b.lngBadgeCode"
+                  v-for="t in tags"
+                  :key="t.code"
                   type="button"
-                  class="mst375-badge"
-                  :class="{ 'is-hidden': b.strDispYN === 'N' }"
-                  :style="badgeStyle(b, row.badges.includes(Number(b.lngBadgeCode)))"
-                  :title="b.strDispYN === 'N' ? '비노출 뱃지' : ''"
-                  @click="toggleBadge(row, b.lngBadgeCode)">
-                  {{ b.strName }}
+                  class="tp-tag"
+                  :class="{ 'is-on': row.tags.includes(t.code) }"
+                  :title="t.storeOnly ? '이 매장 전용 태그' : '공통 태그'"
+                  @click="toggleTag(row, t.code)">
+                  <span v-if="row.tags.includes(t.code)" class="tp-tag__no">{{ row.tags.indexOf(t.code) + 1 }}</span>
+                  {{ t.name }}
                 </button>
-                <span v-if="badges.length === 0" class="text-xs text-gray-400">
-                  등록된 뱃지가 없습니다 (뱃지 관리에서 등록)
-                </span>
+                <button
+                  v-for="c in unknownTags(row)"
+                  :key="'u' + c"
+                  type="button"
+                  class="tp-tag is-unknown"
+                  title="이름이 없는 태그 코드라 태블릿에 보이지 않습니다. 누르면 뺍니다."
+                  @click="toggleTag(row, c)">
+                  #{{ c }} 이름없음 ✕
+                </button>
+                <span v-if="tags.length === 0" class="text-xs text-gray-400">등록된 태그가 없습니다 (태그 관리에서 등록)</span>
               </div>
             </td>
           </tr>
         </tbody>
       </table>
     </div>
-    <div class="mst375-foot">
-      전체 {{ rows.length }}개 중 {{ viewRows.length }}개 표시 · 뱃지를 누르면 달기/빼기가 바뀝니다.
+    <div class="tp-foot">
+      전체 {{ rows.length }}개 중 {{ viewRows.length }}개 표시 · 맵기는 고추 아이콘 수, 정가는 판매가보다 클 때만 취소선으로 보입니다 (테마2 고객 화면).
     </div>
   </div>
 </template>
@@ -160,10 +166,13 @@ import Swal from "sweetalert2";
 import PageName from "@/components/pageName.vue";
 import PickStore from "@/components/pickStore.vue";
 import { insertPageLog } from "@/customFunc/customFunc";
-import { getMenuAttrList, getMenuCodeEnroll, getMenuList, saveMenuAttrList } from "@/api/master";
+import { tpGetDisplay, tpSaveDisplay } from "@/api/master";
+import { filterTpMenus, formatPrice, isRealStore, isTpNumber, loadTpMenus, textStoreOf } from "./MST37_tpCommon";
 
+const SPICY = [0, 1, 2, 3, 4, 5];
 const store = useStore();
 const userData = store.state.userData;
+const warn = (text) => Swal.fire({ title: "경고", text, icon: "warning", confirmButtonText: "확인" });
 
 onMounted(async () => {
   await insertPageLog(store.state.activeTab2);
@@ -172,59 +181,43 @@ onMounted(async () => {
 /* ---------- 매장 ---------- */
 const groupCd = ref(userData.lngStoreGroup);
 const storeCd = ref("-1");
-const loadedStoreCd = ref(null); // 지금 표에 있는 데이터의 매장
+const loadedStoreCd = ref(null);
 
-const onGroup = (e) => {
-  groupCd.value = e;
-};
 const onStore = async (e) => {
   const next = String(e);
   if (next === String(storeCd.value)) return;
+  storeCd.value = next;
   if (changedCount.value > 0) {
     const r = await Swal.fire({
       title: "저장하지 않은 변경이 있습니다.",
-      text: `변경 ${changedCount.value}개를 버리고 매장을 바꿀까요? (매장 선택은 이미 바뀌었습니다. 취소하면 표는 이전 매장 그대로 두고, 저장할 때 이전 매장으로 저장합니다.)`,
+      text: `변경 ${changedCount.value}개를 버릴까요? 취소하면 표는 이전 매장 그대로 두고, 저장도 이전 매장으로 합니다.`,
       icon: "warning",
       showCancelButton: true,
-      confirmButtonText: "버리고 바꾸기",
+      confirmButtonText: "버리기",
       cancelButtonText: "취소",
     });
-    if (!r.isConfirmed) {
-      storeCd.value = next;
-      return;
-    }
+    if (!r.isConfirmed) return;
   }
-  storeCd.value = next;
-  clearTable();
+  rows.value = [];
+  searched.value = false;
+  loadedStoreCd.value = null;
 };
 
 /* ---------- 목록 ---------- */
 const rows = ref([]);
-const badges = ref([]);
+const tags = ref([]);
 const mainGroups = ref([]);
 const subGroups = ref([]);
 const searched = ref(false);
 
-const clearTable = () => {
-  rows.value = [];
-  badges.value = [];
-  mainGroups.value = [];
-  subGroups.value = [];
-  loadedStoreCd.value = null;
-  searched.value = false;
-};
-
-const parseBadges = (s) =>
+const parseTags = (s) =>
   String(s || "")
-    .split(",")
+    .split("-")
     .map((x) => Number(x))
     .filter((x) => x > 0);
 
 const searchButton = async () => {
-  if (storeCd.value === "-1" || storeCd.value === "" || storeCd.value == null) {
-    Swal.fire({ title: "경고", text: "매장을 선택하세요.", icon: "warning", confirmButtonText: "확인" });
-    return;
-  }
+  if (!isRealStore(storeCd.value)) return warn("매장을 선택하세요.");
   if (changedCount.value > 0) {
     const r = await Swal.fire({
       title: "저장하지 않은 변경이 있습니다.",
@@ -236,57 +229,37 @@ const searchButton = async () => {
     });
     if (!r.isConfirmed) return;
   }
-
   try {
     store.state.loading = true;
-    // 메뉴 목록은 메뉴코드관리(MST01_003INS)와 같은 getMenuCodeEnroll, 분류명은 getMenuList
-    const [resCode, resMenu, resAttr] = await Promise.all([
-      getMenuCodeEnroll(groupCd.value, storeCd.value),
-      getMenuList(groupCd.value, storeCd.value),
-      getMenuAttrList(groupCd.value, storeCd.value),
+    const [menu, res] = await Promise.all([
+      loadTpMenus(groupCd.value, storeCd.value),
+      tpGetDisplay(groupCd.value, storeCd.value, textStoreOf(userData, storeCd.value)),
     ]);
-    if (resAttr.data.RESULT_CD !== "00") throw new Error(resAttr.data.RESULT_NM || "맵기·뱃지 조회 실패");
+    if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "메뉴 표시 조회 실패");
 
-    const attrMap = new Map();
-    (resAttr.data.attr || []).forEach((a) => {
-      attrMap.set(String(a.lngMenuCode), { spicy: Number(a.intSpicy) || 0, badges: parseBadges(a.strBadges) });
+    // 공통(그룹) 태그 + 이 매장 태그 (같은 코드면 매장 것)
+    tags.value = (res.data.tag || []).map((t) => ({
+      code: Number(t.lngTagCode),
+      name: t.strName,
+      storeOnly: t.strScope === "STORE",
+    }));
+    mainGroups.value = menu.mainGroups;
+    subGroups.value = menu.subGroups;
+
+    const attr = new Map((res.data.menu || []).map((a) => [String(a.lngMenuCode), a]));
+    rows.value = menu.menus.map((m) => {
+      const a = attr.get(m.menuCd) || {};
+      const row = {
+        ...m,
+        checked: false,
+        spicy: Math.min(5, Math.max(0, parseInt(a.strSpicy, 10) || 0)),
+        tags: parseTags(a.strTags),
+        adult: String(a.strAdult) === "1",
+        listPrice: String(a.strListPrice ?? ""),
+      };
+      row.orig = snapshot(row);
+      return row;
     });
-
-    badges.value = resAttr.data.badge || [];
-    mainGroups.value = resMenu.data.menuGroup || [];
-    subGroups.value = resMenu.data.submenuGroup || [];
-
-    const mainNm = new Map(mainGroups.value.map((g) => [String(g.GroupCd), g.majorGroupNm]));
-    const subNm = new Map(subGroups.value.map((g) => [String(g.sublngMajor) + "_" + String(g.GroupCd), g.subGroupNm]));
-
-    const seen = new Set();
-    rows.value = (resCode.data.MENULIST || [])
-      .filter((m) => {
-        const k = String(m.lngCode ?? "");
-        if (!k || seen.has(k)) return false;
-        seen.add(k);
-        return true;
-      })
-      .map((m) => {
-        const a = attrMap.get(String(m.lngCode)) || { spicy: 0, badges: [] };
-        const main = String(m.lngMainGroup ?? "");
-        const sub = String(m.lngSubGroup ?? "");
-        return {
-          menuCd: String(m.lngCode),
-          menuNm: m.strName,
-          lngPrice: m.lngPrice,
-          inactive: ["1", "true"].includes(String(m.blnInactive).toLowerCase()),
-          majorGroupCd: main,
-          majorGroupNm: mainNm.get(main) ?? main,
-          subGroupCd: sub,
-          subGroupNm: subNm.get(main + "_" + sub) ?? sub,
-          checked: false,
-          spicy: a.spicy,
-          badges: [...a.badges],
-          origSpicy: a.spicy,
-          origBadges: [...a.badges].sort((x, y) => x - y).join(","),
-        };
-      });
     loadedStoreCd.value = storeCd.value;
     searched.value = true;
   } catch (e) {
@@ -301,82 +274,70 @@ const filterMain = ref("");
 const filterSub = ref("");
 const filterText = ref("");
 const filterOnlySet = ref(false);
-
 const subGroupsOfMain = computed(() =>
-  filterMain.value === ""
-    ? subGroups.value
-    : subGroups.value.filter((g) => String(g.sublngMajor) === filterMain.value)
+  filterMain.value === "" ? subGroups.value : subGroups.value.filter((g) => String(g.sublngMajor) === filterMain.value)
+);
+const hasValue = (r) => r.spicy > 0 || r.tags.length > 0 || r.adult || String(r.listPrice).trim() !== "";
+const viewRows = computed(() =>
+  filterTpMenus(rows.value, { main: filterMain.value, sub: filterSub.value, text: filterText.value }).filter(
+    (r) => !filterOnlySet.value || hasValue(r)
+  )
 );
 
-const viewRows = computed(() => {
-  const t = filterText.value.trim().toLowerCase();
-  return rows.value.filter((r) => {
-    if (filterMain.value !== "" && r.majorGroupCd !== filterMain.value) return false;
-    if (filterSub.value !== "" && r.subGroupCd !== filterSub.value) return false;
-    if (t && !r.menuCd.toLowerCase().includes(t) && !String(r.menuNm || "").toLowerCase().includes(t)) return false;
-    if (filterOnlySet.value && r.spicy === 0 && r.badges.length === 0) return false;
-    return true;
-  });
-});
-
 /* ---------- 변경 · 선택 ---------- */
-const badgeKey = (arr) => [...arr].sort((x, y) => x - y).join(",");
-const isChanged = (r) => r.spicy !== r.origSpicy || badgeKey(r.badges) !== r.origBadges;
+const snapshot = (r) => [r.spicy, r.tags.join("-"), r.adult ? 1 : 0, String(r.listPrice).trim()].join("|");
+const isChanged = (r) => snapshot(r) !== r.orig;
 const changedCount = computed(() => rows.value.filter(isChanged).length);
 const checkedCount = computed(() => rows.value.filter((r) => r.checked).length);
 const allChecked = computed(() => viewRows.value.length > 0 && viewRows.value.every((r) => r.checked));
 const toggleAll = (on) => viewRows.value.forEach((r) => (r.checked = on));
 
-const toggleBadge = (row, code) => {
-  const c = Number(code);
-  const i = row.badges.indexOf(c);
-  if (i >= 0) row.badges.splice(i, 1);
-  else row.badges.push(c);
+const tagCodes = computed(() => new Set(tags.value.map((t) => t.code)));
+const unknownTags = (row) => row.tags.filter((c) => !tagCodes.value.has(c));
+const toggleTag = (row, code) => {
+  const i = row.tags.indexOf(code);
+  if (i >= 0) row.tags.splice(i, 1);
+  else row.tags.push(code);
+};
+const listPriceHidden = (r) => {
+  const v = Number(String(r.listPrice).trim());
+  return String(r.listPrice).trim() !== "" && isTpNumber(r.listPrice) && v > 0 && v <= r.lngPrice;
 };
 
 const bulkSpicy = ref(1);
-const bulkBadge = ref("");
-const needChecked = () => {
-  if (checkedCount.value === 0) {
-    Swal.fire({ title: "경고", text: "적용할 메뉴를 먼저 체크하세요.", icon: "warning", confirmButtonText: "확인" });
-    return false;
-  }
-  return true;
+const bulkTag = ref("");
+const applyBulk = (fn) => {
+  const list = rows.value.filter((r) => r.checked);
+  if (list.length === 0) return warn("적용할 메뉴를 먼저 체크하세요.");
+  list.forEach(fn);
 };
-const applyBulkSpicy = () => {
-  if (!needChecked()) return;
-  rows.value.filter((r) => r.checked).forEach((r) => (r.spicy = Number(bulkSpicy.value) || 0));
-};
-const applyBulkBadge = (on) => {
-  if (!needChecked()) return;
-  if (bulkBadge.value === "") {
-    Swal.fire({ title: "경고", text: "뱃지를 선택하세요.", icon: "warning", confirmButtonText: "확인" });
-    return;
-  }
-  const c = Number(bulkBadge.value);
-  rows.value
-    .filter((r) => r.checked)
-    .forEach((r) => {
-      const has = r.badges.includes(c);
-      if (on && !has) r.badges.push(c);
-      if (!on && has) r.badges.splice(r.badges.indexOf(c), 1);
-    });
+const applyBulkTag = (on) => {
+  if (bulkTag.value === "") return warn("태그를 선택하세요.");
+  const c = Number(bulkTag.value);
+  applyBulk((r) => {
+    const has = r.tags.includes(c);
+    if (on && !has) r.tags.push(c);
+    if (!on && has) r.tags.splice(r.tags.indexOf(c), 1);
+  });
 };
 
 /* ---------- 저장 ---------- */
 const saveButton = async () => {
-  if (!searched.value) {
-    Swal.fire({ title: "경고", text: "조회를 먼저 진행해주세요.", icon: "warning", confirmButtonText: "확인" });
-    return;
-  }
+  if (!searched.value) return warn("조회를 먼저 진행해주세요.");
   const changed = rows.value.filter(isChanged);
-  if (changed.length === 0) {
-    Swal.fire({ title: "경고", text: "변경된 사항이 없습니다.", icon: "warning", confirmButtonText: "확인" });
-    return;
-  }
+  if (changed.length === 0) return warn("변경된 사항이 없습니다.");
+
+  const bad = changed.find((r) => !isTpNumber(r.listPrice));
+  if (bad) return warn(`[${bad.menuNm}] 정가는 숫자만 입력하세요. (쉼표·원 없이)`);
+  const hidden = changed.filter(listPriceHidden);
+
   const r = await Swal.fire({
     title: "저장",
-    text: `메뉴 ${changed.length}개의 맵기·뱃지를 저장하시겠습니까?`,
+    html:
+      `메뉴 ${changed.length}개의 표시 설정을 저장하시겠습니까?` +
+      (hidden.length
+        ? `<br><br><span style="color:#b45309">정가가 판매가 이하인 메뉴 ${hidden.length}개는 저장되지만 태블릿에 정가가 보이지 않습니다.</span>`
+        : ""),
     icon: "question",
     showCancelButton: true,
     confirmButtonText: "저장",
@@ -386,19 +347,13 @@ const saveButton = async () => {
 
   try {
     store.state.loading = true;
-    const res = await saveMenuAttrList(
+    const res = await tpSaveDisplay(
       groupCd.value,
       loadedStoreCd.value,
-      changed.map((x) => x.menuCd),
-      changed.map((x) => x.spicy),
-      changed.map((x) => badgeKey(x.badges)),
-      userData.lngSequence
+      changed.map((x) => [x.menuCd, x.spicy || "", x.tags.join("-"), x.adult ? "1" : "", String(x.listPrice).trim()])
     );
     if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "저장 실패");
-    changed.forEach((x) => {
-      x.origSpicy = x.spicy;
-      x.origBadges = badgeKey(x.badges);
-    });
+    changed.forEach((x) => (x.orig = snapshot(x)));
     Swal.fire({ title: "저장 되었습니다.", text: `메뉴 ${changed.length}개`, icon: "success", confirmButtonText: "확인" });
   } catch (e) {
     Swal.fire({ title: "저장이 실패되었습니다.", text: e?.message || String(e), icon: "error", confirmButtonText: "확인" });
@@ -406,170 +361,46 @@ const saveButton = async () => {
     store.state.loading = false;
   }
 };
-
-/* ---------- 표시 ---------- */
-const formatPrice = (v) => String(v ?? "").replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-
-const badgeStyle = (b, on) => {
-  if (!on) return { background: "#ffffff", color: "#9ca3af", border: "1px dashed #d1d5db" };
-  const color = b.strColor;
-  if (!color || color === "BRAND") {
-    return { background: "#374151", color: "#ffffff", border: "1px solid #374151" };
-  }
-  const light = ["#ffe600", "#FFC0CB", "#FFA500"].includes(color);
-  return { background: color, color: light ? "#222222" : "#ffffff", border: "1px solid " + color };
-};
 </script>
 
 <style scoped>
-.mst375-cond {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1.5rem;
-  margin-top: 0.75rem;
-  padding: 0.75rem 1rem;
-  background: #e5e7eb;
-  border-radius: 0.5rem;
-}
-.mst375-cond__store {
-  width: 42rem;
-  max-width: 100%;
-}
-.mst375-cond__item {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-.mst375-cond__label {
-  font-weight: 600;
-  white-space: nowrap;
-}
-.mst375-check {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35rem;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.mst375-input {
-  height: 2rem;
-  border: 1px solid #9ca3af;
-  border-radius: 0.375rem;
-  padding: 0 0.5rem;
-  background: #fff;
-  font-size: 0.875rem;
-}
-.mst375-input.is-on {
-  border-color: #dc2626;
-  color: #b91c1c;
-  font-weight: 600;
-}
-.mst375-bulk {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
-  padding: 0.5rem 1rem;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-}
-.mst375-bulk__count {
-  font-weight: 600;
-}
-.mst375-bulk__sep {
-  width: 1px;
-  height: 1.25rem;
-  background: #d1d5db;
-  margin: 0 0.25rem;
-}
-.mst375-btn {
-  height: 2rem;
-  padding: 0 0.85rem;
-  border: 1px solid #9ca3af;
-  border-radius: 0.375rem;
-  background: #f9fafb;
-  white-space: nowrap;
-}
-.mst375-btn:hover {
-  background: #e5e7eb;
-}
-.mst375-changed {
-  color: #b45309;
-  font-weight: 600;
-}
-.mst375-table-wrap {
-  margin-top: 0.5rem;
-  height: 62vh;
-  overflow: auto;
-  border: 1px solid #e5e7eb;
-  border-radius: 0.375rem;
-}
-.mst375-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-.mst375-table th {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: #f3f4f6;
-  padding: 0.6rem 0.5rem;
-  font-weight: 600;
-  border-bottom: 1px solid #d1d5db;
-  white-space: nowrap;
-}
-.mst375-table td {
-  text-align: center;
-  padding: 0.4rem 0.5rem;
-  border-bottom: 1px solid #f1f5f9;
-}
-.mst375-table tbody tr:hover {
-  background: #f9fafb;
-}
-.mst375-table tr.is-checked {
-  background: #eff6ff;
-}
-.mst375-table tr.is-changed {
-  background: #fffbeb;
-}
-.mst375-table tr.is-changed td:first-child {
-  box-shadow: inset 3px 0 0 #f59e0b;
-}
-.mst375-empty {
-  color: #9ca3af;
-  padding: 2.5rem 0 !important;
-}
-.mst375-badges {
+@import "./MST37_tp.css";
+.tp-tags {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem;
 }
-.mst375-badge {
+.tp-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
   border-radius: 9999px;
   padding: 0.05rem 0.6rem;
   font-size: 0.75rem;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
-  cursor: pointer;
+  background: #fff;
+  color: #9ca3af;
+  border: 1px dashed #d1d5db;
 }
-.mst375-badge.is-hidden {
-  opacity: 0.55;
+.tp-tag.is-on {
+  color: #e4002b;
+  border: 1px solid #e4002b;
 }
-.mst375-off {
-  margin-left: 0.35rem;
-  padding: 0 0.4rem;
-  border-radius: 0.25rem;
-  background: #e5e7eb;
+.tp-tag.is-unknown {
   color: #6b7280;
-  font-size: 0.7rem;
+  border: 1px solid #9ca3af;
+  background: #f3f4f6;
 }
-.mst375-foot {
-  margin-top: 0.35rem;
-  font-size: 0.75rem;
-  color: #6b7280;
+.tp-tag__no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background: #e4002b;
+  color: #fff;
+  font-size: 0.65rem;
 }
 </style>

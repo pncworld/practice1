@@ -4788,106 +4788,106 @@ export const saveMst90StoreInfo = (lngStoreGroup, userId, rows) => {
   });
 };
 /* =========================================================
-   마스터관리 > 뱃지 관리 (MST37_074INS) · 메뉴별 맵기/뱃지
+   테이블POS 메뉴 속성 (MST37_074INS ~ MST37_078INS)
+   여러 행 전송 : 행은 \u001E, 칸은 \u001F 로 구분
    ========================================================= */
-export const getBadgeList = (groupCd, name, dispYn) => {
-  return api2.post("/MIMASTER/MST37_074INS.asmx/getBadgeList", {
-    GROUP_CD: String(groupCd ?? ""),
-    NAME: name ?? "",
-    DISP_YN: dispYn ?? "",
-  });
-};
+const TP_ROW = "\u001E";
+const TP_COL = "\u001F";
+const tpRows = (rows) => (rows ?? []).map((r) => r.map((v) => String(v ?? "")).join(TP_COL)).join(TP_ROW);
 
-export const checkBadgeName = (groupCd, badgeCd, name) => {
-  return api2.post("/MIMASTER/MST37_074INS.asmx/checkBadgeName", {
+// 태그 관리 (mstMultilingual 12)
+export const tpGetTags = (groupCd, textStore) =>
+  api2.post("/MIMASTER/MST37_074INS.asmx/getTags", {
     GROUP_CD: String(groupCd ?? ""),
-    BADGE_CD: String(badgeCd ?? 0),
-    NAME: name ?? "",
+    TEXT_STORE: String(textStore ?? 0),
   });
-};
-
-export const saveBadge = (groupCd, badge, userId) => {
-  return api2.post("/MIMASTER/MST37_074INS.asmx/saveBadge", {
+export const tpSaveTag = (groupCd, textStore, tagCd, names) =>
+  api2.post("/MIMASTER/MST37_074INS.asmx/saveTag", {
     GROUP_CD: String(groupCd ?? ""),
-    BADGE_CD: String(badge.lngBadgeCode ?? 0),
-    NAME: badge.strName ?? "",
-    NAME_E: badge.strNameE ?? "",
-    COLOR: badge.strColor ?? "BRAND",
-    DISP_YN: badge.strDispYN ?? "Y",
-    DISP_TYPE: badge.strDispType ?? "N",
-    DISP_ST_DATE: badge.strDispStDate ?? "",
-    DISP_EN_DATE: badge.strDispEnDate ?? "",
-    DAY_NUMS: badge.strDayNums ?? "",
-    DISP_ST_TIME: badge.strDispStTime ?? "",
-    DISP_EN_TIME: badge.strDispEnTime ?? "",
-    USER_ID: String(userId ?? 0),
+    TEXT_STORE: String(textStore ?? 0),
+    TAG_CD: String(tagCd ?? 0),
+    NAME_KO: names?.ko ?? "",
+    NAME_EN: names?.en ?? "",
+    NAME_ZH: names?.zh ?? "",
+    NAME_JA: names?.ja ?? "",
   });
-};
-
-export const deleteBadge = (groupCd, badgeCd) => {
-  return api2.post("/MIMASTER/MST37_074INS.asmx/deleteBadge", {
+export const tpDeleteTag = (groupCd, textStore, tagCd) =>
+  api2.post("/MIMASTER/MST37_074INS.asmx/deleteTag", {
     GROUP_CD: String(groupCd ?? ""),
-    BADGE_CD: String(badgeCd ?? ""),
+    TEXT_STORE: String(textStore ?? 0),
+    TAG_CD: String(tagCd ?? 0),
   });
-};
 
-export const getBadgeMenuList = (groupCd, badgeCd) => {
-  return api2.post("/MIMASTER/MST37_074INS.asmx/getBadgeMenuList", {
+// 메뉴 표시 (lngType 1). rows : [메뉴코드, 맵기, 태그, 19세, 정가]
+export const tpGetDisplay = (groupCd, storeCd, textStore) =>
+  api2.post("/MIMASTER/MST37_075INS.asmx/getDisplay", {
     GROUP_CD: String(groupCd ?? ""),
-    BADGE_CD: String(badgeCd ?? ""),
-  });
-};
-
-export const deleteBadgeMenu = (groupCd, badgeCd, storeCd, menuCd) => {
-  return api2.post("/MIMASTER/MST37_074INS.asmx/deleteBadgeMenu", {
-    GROUP_CD: String(groupCd ?? ""),
-    BADGE_CD: String(badgeCd ?? ""),
     STORE_CD: String(storeCd ?? ""),
+    TEXT_STORE: String(textStore ?? 0),
+  });
+export const tpSaveDisplay = (groupCd, storeCd, rows) =>
+  api2.post("/MIMASTER/MST37_075INS.asmx/saveDisplay", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    ROWS: tpRows(rows),
+  });
+
+// 주문 조건 (lngType 0, 2). rows : [메뉴코드, 최소수량, 인분, 필요주문금액, 금액제외, 기준범위, 구매조건, 객수기준, 최대수량, 상위메뉴]
+export const tpGetOrder = (storeCd) =>
+  api2.post("/MIMASTER/MST37_076INS.asmx/getOrder", { STORE_CD: String(storeCd ?? "") });
+export const tpSaveOrder = (groupCd, storeCd, rows) =>
+  api2.post("/MIMASTER/MST37_076INS.asmx/saveOrder", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    ROWS: tpRows(rows),
+  });
+
+// 메뉴 설명·원산지 (mstMultilingual 9, 10, 11, 13). rows : [종류, 언어, 글]
+export const tpGetText = (groupCd, textStore) =>
+  api2.post("/MIMASTER/MST37_077INS.asmx/getText", {
+    GROUP_CD: String(groupCd ?? ""),
+    TEXT_STORE: String(textStore ?? 0),
+  });
+export const tpSaveText = (groupCd, textStore, menuCd, rows) =>
+  api2.post("/MIMASTER/MST37_077INS.asmx/saveText", {
+    GROUP_CD: String(groupCd ?? ""),
+    TEXT_STORE: String(textStore ?? 0),
     MENU_CD: String(menuCd ?? ""),
+    ROWS: tpRows(rows),
   });
-};
 
-// 메뉴 1개의 맵기·뱃지
-export const getMenuAttr = (groupCd, storeCd, menuCd) => {
-  return api2.post("/MIMASTER/MST37_074INS.asmx/getMenuAttr", {
+// 추천 그룹 (slsConTable 9001~ + lngType 3)
+export const tpGetGroups = (groupCd, groupStore, storeCd) =>
+  api2.post("/MIMASTER/MST37_078INS.asmx/getGroups", {
     GROUP_CD: String(groupCd ?? ""),
-    STORE_CD: String(storeCd ?? ""),
-    MENU_CD: String(menuCd ?? ""),
-  });
-};
-
-export const saveMenuAttr = (groupCd, storeCd, menuCd, spicy, badgeCodes, userId) => {
-  return api2.post("/MIMASTER/MST37_074INS.asmx/saveMenuAttr", {
-    GROUP_CD: String(groupCd ?? ""),
-    STORE_CD: String(storeCd ?? ""),
-    MENU_CD: String(menuCd ?? ""),
-    SPICY: String(spicy ?? 0),
-    BADGES: (badgeCodes ?? []).join(","),
-    USER_ID: String(userId ?? 0),
-  });
-};
-
-/* ==========================================================================
-   마스터관리 > 메뉴별 맵기·뱃지 설정 (MST37_075INS)
-   ========================================================================== */
-export const getMenuAttrList = (groupCd, storeCd) => {
-  return api2.post("/MIMASTER/MST37_075INS.asmx/getMenuAttrList", {
-    GROUP_CD: String(groupCd ?? ""),
+    GROUP_STORE: String(groupStore ?? 0),
     STORE_CD: String(storeCd ?? ""),
   });
-};
-
-// menuCds, spicys : 메뉴 순서대로 / badgeStrs : 메뉴별 뱃지 "1,3" (없으면 "")
-export const saveMenuAttrList = (groupCd, storeCd, menuCds, spicys, badgeStrs, userId) => {
-  return api2.post("/MIMASTER/MST37_075INS.asmx/saveMenuAttrList", {
+export const tpSaveGroup = (groupCd, groupStore, code, names, menus) =>
+  api2.post("/MIMASTER/MST37_078INS.asmx/saveGroup", {
+    GROUP_CD: String(groupCd ?? ""),
+    GROUP_STORE: String(groupStore ?? 0),
+    CODE: String(code ?? 0),
+    NAME: names?.ko ?? "",
+    NAME_EN: names?.en ?? "",
+    NAME_ZH: names?.zh ?? "",
+    NAME_JA: names?.ja ?? "",
+    MENUS: (menus ?? []).join(","),
+  });
+export const tpDeleteGroup = (groupCd, groupStore, code) =>
+  api2.post("/MIMASTER/MST37_078INS.asmx/deleteGroup", {
+    GROUP_CD: String(groupCd ?? ""),
+    GROUP_STORE: String(groupStore ?? 0),
+    CODE: String(code ?? 0),
+  });
+// rows : [메뉴코드, "9001,9002"]
+export const tpSaveLinks = (groupCd, storeCd, rows) =>
+  api2.post("/MIMASTER/MST37_078INS.asmx/saveLinks", {
     GROUP_CD: String(groupCd ?? ""),
     STORE_CD: String(storeCd ?? ""),
-    MENU_CDS: (menuCds ?? []).join(","),
-    SPICYS: (spicys ?? []).join(","),
-    BADGES: (badgeStrs ?? []).join("|"),
-    USER_ID: String(userId ?? 0),
+    ROWS: tpRows(rows),
   });
-};
+
 
 // MST01_011INS_03 매장별 옵션메뉴 설정
 export const getStoreOptionKeyList = (groupCd, storeCd, posNo) => {
