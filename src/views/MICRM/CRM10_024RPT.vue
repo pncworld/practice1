@@ -1113,9 +1113,49 @@ function formatRsvAmount(v) {
 }
 
 /** 비고: "※" 항목, 쉼표 뒤 "*" 항목마다 줄바꿈 (앞 줄 끝 쉼표는 제거) */
+/** 네이버 예약 비고("※" 없음): "네이버, 상품·금액, 행사, 질문:답, 질문:답 …" 을
+ *  첫 줄(네이버·상품·행사) + "· 질문:답" 한 줄씩으로 나눔
+ *  - 원래 줄바꿈이 있거나(직원이 쓴 메모) "※" 가 있으면 적용하지 않음
+ *  - 괄호 ( ) [ ] 안의 쉼표, 공백 없이 붙은 쉼표(1,106,000원)에서는 나누지 않음
+ *  - "질문:답" 이 하나도 없으면 원문 그대로 */
+function splitNaverRemarkQa(s) {
+  if (!/^네이버\s*,/.test(s) || s.includes("\n") || s.includes("※")) return s;
+  const tokens = [];
+  let depth = 0;
+  let cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "(" || c === "[") depth++;
+    else if ((c === ")" || c === "]") && depth > 0) depth--;
+    if (c === "," && depth === 0 && /\s/.test(s[i + 1] || "")) {
+      tokens.push(cur.trim());
+      cur = "";
+      while (/\s/.test(s[i + 1] || "")) i++;
+      continue;
+    }
+    cur += c;
+  }
+  tokens.push(cur.trim());
+  const first = tokens.findIndex((t) => t.includes(":"));
+  if (first < 1) return s;
+  const lines = [tokens.slice(0, first).join(", ")];
+  let buf = [];
+  for (const t of tokens.slice(first)) {
+    buf.push(t);
+    if (t.includes(":")) {
+      lines.push(`· ${buf.join(", ").replace(/\s{2,}/g, " ")}`);
+      buf = [];
+    }
+  }
+  if (buf.length) lines[lines.length - 1] += `, ${buf.join(", ")}`;
+  return lines.join("\n");
+}
+
 function formatRsvRemark(v) {
   const s = normalizeRsvCellValue(v);
   if (!s) return s;
+  const naver = splitNaverRemarkQa(s.replace(/\r\n?/g, "\n"));
+  if (naver.includes("\n· ")) return naver;
   return s
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]*,?[ \t]*※[ \t]*/g, "\n※ ")
