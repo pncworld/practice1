@@ -4788,10 +4788,10 @@ export const saveMst90StoreInfo = (lngStoreGroup, userId, rows) => {
   });
 };
 /* =========================================================
-   마스터관리 > 뱃지 관리 (MST01_034INS) · 메뉴별 맵기/뱃지
+   마스터관리 > 뱃지 관리 (MST37_074INS) · 메뉴별 맵기/뱃지
    ========================================================= */
 export const getBadgeList = (groupCd, name, dispYn) => {
-  return api2.post("/MIMASTER/MST01_034INS.asmx/getBadgeList", {
+  return api2.post("/MIMASTER/MST37_074INS.asmx/getBadgeList", {
     GROUP_CD: String(groupCd ?? ""),
     NAME: name ?? "",
     DISP_YN: dispYn ?? "",
@@ -4799,7 +4799,7 @@ export const getBadgeList = (groupCd, name, dispYn) => {
 };
 
 export const checkBadgeName = (groupCd, badgeCd, name) => {
-  return api2.post("/MIMASTER/MST01_034INS.asmx/checkBadgeName", {
+  return api2.post("/MIMASTER/MST37_074INS.asmx/checkBadgeName", {
     GROUP_CD: String(groupCd ?? ""),
     BADGE_CD: String(badgeCd ?? 0),
     NAME: name ?? "",
@@ -4807,7 +4807,7 @@ export const checkBadgeName = (groupCd, badgeCd, name) => {
 };
 
 export const saveBadge = (groupCd, badge, userId) => {
-  return api2.post("/MIMASTER/MST01_034INS.asmx/saveBadge", {
+  return api2.post("/MIMASTER/MST37_074INS.asmx/saveBadge", {
     GROUP_CD: String(groupCd ?? ""),
     BADGE_CD: String(badge.lngBadgeCode ?? 0),
     NAME: badge.strName ?? "",
@@ -4825,21 +4825,21 @@ export const saveBadge = (groupCd, badge, userId) => {
 };
 
 export const deleteBadge = (groupCd, badgeCd) => {
-  return api2.post("/MIMASTER/MST01_034INS.asmx/deleteBadge", {
+  return api2.post("/MIMASTER/MST37_074INS.asmx/deleteBadge", {
     GROUP_CD: String(groupCd ?? ""),
     BADGE_CD: String(badgeCd ?? ""),
   });
 };
 
 export const getBadgeMenuList = (groupCd, badgeCd) => {
-  return api2.post("/MIMASTER/MST01_034INS.asmx/getBadgeMenuList", {
+  return api2.post("/MIMASTER/MST37_074INS.asmx/getBadgeMenuList", {
     GROUP_CD: String(groupCd ?? ""),
     BADGE_CD: String(badgeCd ?? ""),
   });
 };
 
 export const deleteBadgeMenu = (groupCd, badgeCd, storeCd, menuCd) => {
-  return api2.post("/MIMASTER/MST01_034INS.asmx/deleteBadgeMenu", {
+  return api2.post("/MIMASTER/MST37_074INS.asmx/deleteBadgeMenu", {
     GROUP_CD: String(groupCd ?? ""),
     BADGE_CD: String(badgeCd ?? ""),
     STORE_CD: String(storeCd ?? ""),
@@ -4847,9 +4847,9 @@ export const deleteBadgeMenu = (groupCd, badgeCd, storeCd, menuCd) => {
   });
 };
 
-// 메뉴코드관리에서 사용 예정: 메뉴 1개의 맵기·뱃지
+// 메뉴 1개의 맵기·뱃지
 export const getMenuAttr = (groupCd, storeCd, menuCd) => {
-  return api2.post("/MIMASTER/MST01_034INS.asmx/getMenuAttr", {
+  return api2.post("/MIMASTER/MST37_074INS.asmx/getMenuAttr", {
     GROUP_CD: String(groupCd ?? ""),
     STORE_CD: String(storeCd ?? ""),
     MENU_CD: String(menuCd ?? ""),
@@ -4857,12 +4857,34 @@ export const getMenuAttr = (groupCd, storeCd, menuCd) => {
 };
 
 export const saveMenuAttr = (groupCd, storeCd, menuCd, spicy, badgeCodes, userId) => {
-  return api2.post("/MIMASTER/MST01_034INS.asmx/saveMenuAttr", {
+  return api2.post("/MIMASTER/MST37_074INS.asmx/saveMenuAttr", {
     GROUP_CD: String(groupCd ?? ""),
     STORE_CD: String(storeCd ?? ""),
     MENU_CD: String(menuCd ?? ""),
     SPICY: String(spicy ?? 0),
     BADGES: (badgeCodes ?? []).join(","),
+    USER_ID: String(userId ?? 0),
+  });
+};
+
+/* ==========================================================================
+   마스터관리 > 메뉴별 맵기·뱃지 설정 (MST37_075INS)
+   ========================================================================== */
+export const getMenuAttrList = (groupCd, storeCd) => {
+  return api2.post("/MIMASTER/MST37_075INS.asmx/getMenuAttrList", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+  });
+};
+
+// menuCds, spicys : 메뉴 순서대로 / badgeStrs : 메뉴별 뱃지 "1,3" (없으면 "")
+export const saveMenuAttrList = (groupCd, storeCd, menuCds, spicys, badgeStrs, userId) => {
+  return api2.post("/MIMASTER/MST37_075INS.asmx/saveMenuAttrList", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    MENU_CDS: (menuCds ?? []).join(","),
+    SPICYS: (spicys ?? []).join(","),
+    BADGES: (badgeStrs ?? []).join("|"),
     USER_ID: String(userId ?? 0),
   });
 };
