@@ -1,5 +1,5 @@
 /*--############################################################################
-# Filename : MST01_034INS.vue
+# Filename : MST37_074INS.vue
 # Description : 마스터관리 > 뱃지 관리 (탭오더 관리자 "뱃지 관리" 이식)
 #               메뉴별 뱃지·맵기 설정은 메뉴코드관리에서 함
 # Date : 2026-12-03
@@ -30,6 +30,7 @@
     <!-- ============ 목록 ============ -->
     <div v-if="mode === 'list'" class="mst034-body">
       <table class="mst034-form">
+        <tbody>
         <tr>
           <th>뱃지명</th>
           <td>
@@ -46,6 +47,7 @@
             <label class="mst034-radio"><input type="radio" v-model="cond.dispYn" value="N" />비노출</label>
           </td>
         </tr>
+        </tbody>
       </table>
 
       <div class="flex justify-between items-end mt-6 mb-2">
@@ -100,6 +102,7 @@
       </div>
 
       <table class="mst034-form">
+        <tbody>
         <tr>
           <th>뱃지 명 (국) <span class="text-red-600">*</span><div class="mst034-hint">10자까지 가능</div></th>
           <td>
@@ -180,6 +183,7 @@
             </div>
           </td>
         </tr>
+        </tbody>
       </table>
 
       <!-- 적용 메뉴 리스트 -->
