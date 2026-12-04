@@ -302,9 +302,26 @@
                       <option :value="1">필수</option>
                       <option :value="0">선택</option>
                     </select>
-                    <select class="so-select" v-model.number="node.multiple" title="선택 개수">
-                      <option v-for="n in multipleOptions(node)" :key="n" :value="n">{{ n }}개</option>
-                    </select>
+                    <input
+                      type="text"
+                      class="so-input so-input--num"
+                      maxlength="2"
+                      inputmode="numeric"
+                      pattern="[0-9]*"
+                      lang="en"
+                      autocomplete="off"
+                      title="선택 개수 (숫자만)"
+                      v-model="node.multiple"
+                      @keydown="multipleDigits(node).onKeydown"
+                      @beforeinput="multipleDigits(node).onBeforeInput"
+                      @paste="multipleDigits(node).onPaste"
+                      @compositionstart="multipleDigits(node).onCompositionStart"
+                      @compositionupdate="multipleDigits(node).onCompositionUpdate"
+                      @compositionend="multipleDigits(node).onCompositionEnd"
+                      @input="multipleDigits(node).onInput"
+                      @focus="$event.target.select()"
+                      @blur="node.multiple = toNum(node.multiple)" />
+                    <span class="so-unit">개</span>
                     <button type="button" class="so-icon-btn so-icon-btn--ok" title="수정 끝" @click="node.editing = false">
                       확인
                     </button>
@@ -312,7 +329,7 @@
                   <template v-else>
                     <span class="so-group-name">{{ node.name }}</span>
                     <span v-if="!node.missing" class="so-group-attr">
-                      {{ node.mustSel ? "필수" : "선택" }}·{{ node.multiple }}개
+                      {{ node.mustSel ? "필수" : "선택" }}·{{ toNum(node.multiple) }}개
                     </span>
                   </template>
 
@@ -364,6 +381,7 @@
                     선택 메뉴가 없는 빈 그룹입니다. POS 에는 이 그룹의 옵션이 나오지 않습니다.
                   </li>
                   <li v-for="(code, mi) in node.menus" :key="node.uid + '_' + mi + '_' + code" class="so-menu-row">
+                    <span class="so-menu-row-code" title="메뉴코드">{{ code }}</span>
                     <span class="so-menu-row-name" :class="{ 'so-menu-row-name--gone': !menuMap.has(code) }">
                       {{ menuName(code) }}
                     </span>
@@ -581,6 +599,7 @@ import PageName from "@/components/pageName.vue";
 import PickStore from "@/components/pickStore.vue";
 import { insertPageLog } from "@/customFunc/customFunc";
 import { matchNameWithChoseong } from "@/utils/choseongFilter";
+import { makeDigitsOnlyHandlers } from "@/utils/inputRestrict";
 import Swal from "sweetalert2";
 import { computed, onMounted, reactive, ref } from "vue";
 import { useStore } from "vuex";
@@ -835,7 +854,7 @@ const snapshotOf = (nodes) =>
       src: n.src,
       name: (n.name || "").trim(),
       mustSel: n.mustSel,
-      multiple: n.multiple,
+      multiple: toNum(n.multiple),
       menus: n.menus,
     }))
   );
@@ -865,7 +884,7 @@ const nodeChanged = (node) => {
   return (
     (node.name || "").trim() != g.strName ||
     node.mustSel != (g.blnMustSel == 1 ? 1 : 0) ||
-    node.multiple != toNum(g.intMultiple) ||
+    toNum(node.multiple) != toNum(g.intMultiple) ||
     node.menus.join(",") != g.menus.join(",")
   );
 };
@@ -880,7 +899,22 @@ const groupOtherUse = (code) => {
   });
   return { chains: chainCount, menus: menuCount };
 };
-const multipleOptions = (node) => Array.from({ length: Math.max(node.menus.length, node.multiple) + 1 }, (_, i) => i);
+// 선택 개수는 선택 메뉴 수와 무관하다 (같은 메뉴를 여러 개 고를 수 있다). 숫자만 입력, 두 자리(0~99)까지.
+// 입력 중에는 문자열로 두고(지우는 도중 0 으로 바뀌지 않게) 입력칸을 벗어날 때 숫자로 바꾼다.
+const MULTIPLE_DIGITS = 2;
+const multipleDigitsMap = new WeakMap();
+const multipleDigits = (node) => {
+  let handlers = multipleDigitsMap.get(node);
+  if (!handlers) {
+    handlers = makeDigitsOnlyHandlers({
+      setValue: (v) => {
+        node.multiple = String(v).slice(0, MULTIPLE_DIGITS);
+      },
+    });
+    multipleDigitsMap.set(node, handlers);
+  }
+  return handlers;
+};
 
 const confirmDiscard = async () => {
   if (!isDirty.value) return true;
@@ -934,7 +968,6 @@ const moveMenu = (node, index, step) => {
 };
 const removeMenu = (node, index) => {
   node.menus.splice(index, 1);
-  if (node.multiple > node.menus.length) node.multiple = node.menus.length;
 };
 const addNewGroup = () => {
   if (draft.value.length >= MAX_GROUPS) return;
@@ -1214,8 +1247,7 @@ const validateDraft = () => {
     if (node.menus.length > MAX_MENUS) return `연결그룹 [${name}] 의 선택 메뉴는 ${MAX_MENUS}개까지만 넣을 수 있습니다.`;
     if (node.menus.some((code) => !menuMap.value.has(code)))
       return `연결그룹 [${name}] 에 본사에서 삭제한 메뉴가 있습니다. ✕ 로 뺀 뒤 저장하세요.`;
-    if (node.multiple < 0 || node.multiple > node.menus.length)
-      return `연결그룹 [${name}] 의 선택 개수가 선택 메뉴 수보다 많습니다.`;
+    if (!(toNum(node.multiple) >= 0)) return `연결그룹 [${name}] 의 선택 개수를 0 이상의 숫자로 입력하세요.`;
   }
   return "";
 };
@@ -1238,7 +1270,7 @@ const saveButton = async () => {
         code: node.src == "N" ? 0 : node.code,
         name: (node.name || "").trim(),
         mustSel: node.mustSel ? 1 : 0,
-        multiple: node.multiple,
+        multiple: toNum(node.multiple),
         menus: [...node.menus],
       };
     }
@@ -2053,6 +2085,12 @@ const resetButton = async () => {
   color: #b45309;
   font-size: 0.8125rem;
 }
+.so-menu-row-code {
+  flex: 0 0 5.5rem;
+  color: #64748b;
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
 .so-menu-row-name {
   flex: 1 1 auto;
   min-width: 0;
@@ -2123,6 +2161,18 @@ const resetButton = async () => {
 .so-input--grow {
   flex: 1 1 10rem;
   min-width: 0;
+}
+.so-input--num {
+  flex: 0 0 3rem;
+  width: 3rem;
+  padding: 0 0.375rem;
+  text-align: right;
+}
+.so-unit {
+  flex: 0 0 auto;
+  margin-left: -0.125rem;
+  color: #475569;
+  font-size: 0.8125rem;
 }
 
 /* ===== 팝업 — body 로 Teleport, 덮개 z-index 10050 ===== */
