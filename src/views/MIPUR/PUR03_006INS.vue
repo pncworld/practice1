@@ -2204,6 +2204,101 @@ const deleteRow2 = () => {
  *  저장 버튼 함수
  */
 
+const pur306OrderRowKey = (row) =>
+  `${String(row?.strOrderNo ?? "").trim()}|${String(row?.lngOrderSeq ?? "").trim()}`;
+
+/**
+ * 저장 전 점검: 같은 발주일·매장에서 이번에 저장할 거래처의 발주 내역이
+ * DB 에는 있는데 이 화면에는 없으면(다른 창·PC 에서 저장) 안내 후 다시 조회.
+ * 같은 전표(발주일·매장·거래처)에 같은 자재가 두 번 붙는 것을 막는다.
+ * @returns {Promise<boolean>} true 면 저장 진행
+ */
+const checkPur306StaleOrderBeforeSave = async () => {
+  const rows = updatedrowdata2.value ?? [];
+  const savingIdx = new Set([
+    ...(allstaterows2.value?.created ?? []),
+    ...(allstaterows2.value?.updated ?? []),
+  ]);
+  const savingSuppliers = new Set(
+    rows
+      .filter((_, index) => savingIdx.has(index))
+      .map((item) => String(item?.lngSupplierID ?? ""))
+      .filter((id) => id !== "")
+  );
+  if (savingSuppliers.size === 0) return true;
+
+  let dbRows;
+  try {
+    const res = await getOrderDataByDate(
+      groupCd.value,
+      nowStoreCd.value,
+      cond.value.replaceAll("-", "")
+    );
+    if (res?.data?.RESULT_CD != null && res.data.RESULT_CD !== "00") {
+      throw new Error(res.data.RESULT_NM ?? "조회 오류");
+    }
+    dbRows = Array.isArray(res?.data?.List) ? res.data.List : [];
+  } catch (error) {
+    console.error("[PUR03_006INS] 저장 전 발주 내역 확인", error);
+    await Swal.fire({
+      title: "실패",
+      text: "저장된 발주 내역을 확인하지 못했습니다. 잠시 후 다시 저장해 주세요.",
+      icon: "error",
+      confirmButtonText: "확인",
+    });
+    return false;
+  }
+
+  const screenKeys = new Set(
+    rows
+      .filter((item) => String(item?.strOrderNo ?? "").trim() !== "")
+      .map(pur306OrderRowKey)
+  );
+  const staleRows = dbRows.filter(
+    (item) =>
+      savingSuppliers.has(String(item?.lngSupplierID ?? "")) &&
+      String(item?.strOrderNo ?? "").trim() !== "" &&
+      !screenKeys.has(pur306OrderRowKey(item))
+  );
+  if (staleRows.length === 0) return true;
+
+  const maxLines = 10;
+  const lines = staleRows.slice(0, maxLines).map((item) => {
+    const supplier = item?.strSupplierName ?? "";
+    const stock = formatPur306DuplicateStockLines([item]);
+    return supplier ? `${supplier} · ${stock}` : stock;
+  });
+  if (staleRows.length > maxLines) {
+    lines.push(`외 ${staleRows.length - maxLines}건`);
+  }
+
+  const result = await Swal.fire({
+    title: "확인",
+    html:
+      "다른 화면에서 저장된 발주 내역이 있습니다.<br><br>" +
+      `${lines.join("<br>")}<br><br>` +
+      "다시 조회하면 이 화면에서 저장하지 않은 발주자재는 초기화됩니다.<br>" +
+      "다시 조회한 뒤 발주를 넣어 주세요.",
+    icon: "warning",
+    confirmButtonText: "다시 조회",
+    allowOutsideClick: false,
+  });
+  if (!result.isConfirmed) return false;
+
+  // 초기화되는 미저장 발주자재 — 다시 조회 후 발주자재에 없는 것은 검색자재로 되돌림
+  const createdIdx = new Set(allstaterows2.value?.created ?? []);
+  const unsavedRows = rows.filter((_, index) => createdIdx.has(index));
+
+  resetPur306UnsavedGridState();
+  await searchButton({ skipUnsavedCheck: true });
+
+  const orderIds = getPur306OrderStockIds();
+  restorePur306SearchStockFromOrder(
+    unsavedRows.filter((item) => !orderIds.has(item?.lngStockID))
+  );
+  return false;
+};
+
 const saveButton = async () => {
   const filteredLen = updatedrowdata2.value.filter(
     (item) => item.dblOrderQty == 0
@@ -2269,6 +2364,12 @@ const saveButton = async () => {
   } catch (error) {
     //console.log(error);
   }
+
+  // 다른 창·PC 에서 그사이 저장된 발주 내역이 있으면 저장하지 않고 다시 조회
+  if (!(await checkPur306StaleOrderBeforeSave())) {
+    return;
+  }
+
   try {
     await Swal.fire({
       title: "확인",
