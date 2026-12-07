@@ -2027,6 +2027,7 @@ const searchButton = async (options = {}) => {
     );
     rowData2.value = orderRows;
     updatedrowdata2.value = orderRows;
+    capturePur306LoadedOrderSnapshot(orderRows);
     cond3.value = res?.data?.List2?.[0]?.strMComments ?? "";
 
     cond4.value = formatNumberWithCommas(
@@ -2207,25 +2208,66 @@ const deleteRow2 = () => {
 const pur306OrderRowKey = (row) =>
   `${String(row?.strOrderNo ?? "").trim()}|${String(row?.lngOrderSeq ?? "").trim()}`;
 
+/** 기 발주 행이 조회 때와 수량·메모가 달라졌는지 (조회 기록이 없으면 바뀐 것으로 봄) */
+const isPur306OrderRowEdited = (row) => {
+  const loaded = pur306LoadedOrderSnapshot.get(pur306OrderRowKey(row));
+  if (!loaded) return true;
+  return (
+    loaded.qty !== pur306QtyNumber(row?.dblOrderQty) ||
+    loaded.memo !== pur306MemoText(row?.strOrderComments)
+  );
+};
+
+/** 값이 그대로인 기 발주 행은 '수정' 목록에서 뺌 (그리드가 값 변화 없이 수정 상태로 두는 경우 대비) */
+const prunePur306UnchangedUpdates = () => {
+  const updated = allstaterows2.value?.updated;
+  if (!Array.isArray(updated) || updated.length === 0) return;
+  const rows = updatedrowdata2.value ?? [];
+  const kept = updated.filter((index) => isPur306OrderRowEdited(rows[index]));
+  if (kept.length !== updated.length) {
+    allstaterows2.value = { ...allstaterows2.value, updated: kept };
+  }
+};
+
+/** 조회 시점에 불러온 기 발주 행의 수량·메모 (전표번호|순번 → 값). 다른 화면 변경 감지용 */
+let pur306LoadedOrderSnapshot = new Map();
+const capturePur306LoadedOrderSnapshot = (orderRows) => {
+  pur306LoadedOrderSnapshot = new Map(
+    (orderRows ?? [])
+      .filter((item) => String(item?.strOrderNo ?? "").trim() !== "")
+      .map((item) => [
+        pur306OrderRowKey(item),
+        {
+          qty: pur306QtyNumber(item?.dblOrderQty),
+          memo: pur306MemoText(item?.strOrderComments),
+        },
+      ])
+  );
+};
+
 /**
- * 저장 전 점검: 같은 발주일·매장에서 이번에 저장할 거래처의 발주 내역이
- * DB 에는 있는데 이 화면에는 없으면(다른 창·PC 에서 저장) 안내 후 다시 조회.
- * 같은 전표(발주일·매장·거래처)에 같은 자재가 두 번 붙는 것을 막는다.
+ * 저장·삭제 전 점검 (같은 발주일·매장, DB 와 이 화면 비교):
+ * - 새로 넣는 자재가 다른 창·PC 에서 이미 저장됨 → 같은 전표에 같은 자재가 두 번 붙는 것 방지
+ * - 수정·삭제하는 기 발주 행이 조회 뒤 다른 창·PC 에서 바뀜/지워짐 → 덮어쓰기 방지
+ * 이번 작업과 겹치지 않는 행은 다른 곳에서 바뀌었어도 막지 않는다. 겹치면 안내 후 다시 조회.
  * @returns {Promise<boolean>} true 면 저장 진행
  */
-const checkPur306StaleOrderBeforeSave = async () => {
+const checkPur306StaleOrderBeforeSave = async (options = {}) => {
+  // blocked: 저장 프로시저가 '이미 발주된 자재'로 신규 저장을 막은 뒤 다시 확인하는 경우
+  //          (확인 실패·해당 없음이면 true 를 돌려 기존 실패 안내로 넘김)
+  // forDelete: 삭제 전 확인 (targetRows = 삭제할 기 발주 행)
+  const { blocked = false, forDelete = false, targetRows = null } = options;
   const rows = updatedrowdata2.value ?? [];
-  const savingIdx = new Set([
-    ...(allstaterows2.value?.created ?? []),
-    ...(allstaterows2.value?.updated ?? []),
-  ]);
-  const savingSuppliers = new Set(
-    rows
-      .filter((_, index) => savingIdx.has(index))
-      .map((item) => String(item?.lngSupplierID ?? ""))
-      .filter((id) => id !== "")
-  );
-  if (savingSuppliers.size === 0) return true;
+  const createdIdx = new Set(allstaterows2.value?.created ?? []);
+  const updatedIdx = new Set(allstaterows2.value?.updated ?? []);
+  // 이번에 새로 넣는 행 / 이번에 수정·삭제하는 기 발주 행
+  const createdRows = Array.isArray(targetRows)
+    ? []
+    : rows.filter((_, index) => createdIdx.has(index));
+  const touchedRows = Array.isArray(targetRows)
+    ? targetRows
+    : rows.filter((_, index) => updatedIdx.has(index));
+  if (createdRows.length === 0 && touchedRows.length === 0) return true;
 
   let dbRows;
   try {
@@ -2240,6 +2282,7 @@ const checkPur306StaleOrderBeforeSave = async () => {
     dbRows = Array.isArray(res?.data?.List) ? res.data.List : [];
   } catch (error) {
     console.error("[PUR03_006INS] 저장 전 발주 내역 확인", error);
+    if (blocked) return true;
     await Swal.fire({
       title: "실패",
       text: "저장된 발주 내역을 확인하지 못했습니다. 잠시 후 다시 저장해 주세요.",
@@ -2254,31 +2297,62 @@ const checkPur306StaleOrderBeforeSave = async () => {
       .filter((item) => String(item?.strOrderNo ?? "").trim() !== "")
       .map(pur306OrderRowKey)
   );
-  const staleRows = dbRows.filter(
-    (item) =>
-      savingSuppliers.has(String(item?.lngSupplierID ?? "")) &&
-      String(item?.strOrderNo ?? "").trim() !== "" &&
-      !screenKeys.has(pur306OrderRowKey(item))
+  const dbSavedRows = dbRows.filter(
+    (item) => String(item?.strOrderNo ?? "").trim() !== ""
   );
+  const dbByKey = new Map(dbSavedRows.map((item) => [pur306OrderRowKey(item), item]));
+
+  // 이번 작업과 겹치는 행만 막음 (다른 행은 다른 화면에서 바뀌었어도 그대로 진행)
+  //  1) 새로 넣는 자재가 다른 화면에서 이미 저장됨 (이 화면에 없는 DB 행)
+  //  2) 수정·삭제하는 행이 조회 뒤 다른 화면에서 바뀜(변경됨) 또는 지워짐(삭제됨)
+  const staleRows = [];
+  const createdStockIds = new Set(createdRows.map((item) => String(item?.lngStockID ?? "")));
+  dbSavedRows.forEach((item) => {
+    if (
+      !screenKeys.has(pur306OrderRowKey(item)) &&
+      createdStockIds.has(String(item?.lngStockID ?? ""))
+    ) {
+      staleRows.push({ item, note: " (이미 발주됨)" });
+    }
+  });
+  touchedRows.forEach((item) => {
+    const key = pur306OrderRowKey(item);
+    const loaded = pur306LoadedOrderSnapshot.get(key);
+    if (!loaded) return;
+    const db = dbByKey.get(key);
+    if (!db) {
+      staleRows.push({ item, note: " (삭제됨)" });
+    } else if (
+      loaded.qty !== pur306QtyNumber(db?.dblOrderQty) ||
+      loaded.memo !== pur306MemoText(db?.strOrderComments)
+    ) {
+      staleRows.push({ item: db, note: " (변경됨)" });
+    }
+  });
   if (staleRows.length === 0) return true;
 
   const maxLines = 10;
-  const lines = staleRows.slice(0, maxLines).map((item) => {
+  const lines = staleRows.slice(0, maxLines).map(({ item, note }) => {
     const supplier = item?.strSupplierName ?? "";
     const stock = formatPur306DuplicateStockLines([item]);
-    return supplier ? `${supplier} · ${stock}` : stock;
+    return `${supplier ? `${supplier} · ${stock}` : stock}${note}`;
   });
   if (staleRows.length > maxLines) {
     lines.push(`외 ${staleRows.length - maxLines}건`);
   }
 
+  store.state.loading = false;
   const result = await Swal.fire({
     title: "확인",
     html:
-      "다른 화면에서 저장된 발주 내역이 있습니다.<br><br>" +
+      (blocked
+        ? "다른 화면에서 이미 저장된 발주 자재가 있어 저장하지 않았습니다.<br><br>"
+        : forDelete
+          ? "다른 화면에서 저장·변경된 발주 내역이 있어 삭제하지 않았습니다.<br><br>"
+          : "다른 화면에서 저장·변경된 발주 내역이 있습니다.<br><br>") +
       `${lines.join("<br>")}<br><br>` +
       "다시 조회하면 이 화면에서 저장하지 않은 발주자재는 초기화됩니다.<br>" +
-      "다시 조회한 뒤 발주를 넣어 주세요.",
+      (forDelete ? "다시 조회한 뒤 삭제해 주세요." : "다시 조회한 뒤 발주를 넣어 주세요."),
     icon: "warning",
     confirmButtonText: "다시 조회",
     allowOutsideClick: false,
@@ -2286,7 +2360,6 @@ const checkPur306StaleOrderBeforeSave = async () => {
   if (!result.isConfirmed) return false;
 
   // 초기화되는 미저장 발주자재 — 다시 조회 후 발주자재에 없는 것은 검색자재로 되돌림
-  const createdIdx = new Set(allstaterows2.value?.created ?? []);
   const unsavedRows = rows.filter((_, index) => createdIdx.has(index));
 
   resetPur306UnsavedGridState();
@@ -2315,6 +2388,8 @@ const saveButton = async () => {
     });
     return;
   }
+
+  prunePur306UnchangedUpdates();
 
   if (
     getRowStateCount(allstaterows2.value?.created) === 0 &&
@@ -2365,11 +2440,6 @@ const saveButton = async () => {
     //console.log(error);
   }
 
-  // 다른 창·PC 에서 그사이 저장된 발주 내역이 있으면 저장하지 않고 다시 조회
-  if (!(await checkPur306StaleOrderBeforeSave())) {
-    return;
-  }
-
   try {
     await Swal.fire({
       title: "확인",
@@ -2380,6 +2450,24 @@ const saveButton = async () => {
       cancelButtonText: "취소",
     }).then(async (result) => {
       if (result.isConfirmed) {
+        // 다른 창·PC 에서 이번에 넣는 자재가 이미 저장됐거나, 고치는 행이 바뀌거나 지워졌으면 저장하지 않고 다시 조회
+        // (확인 창을 띄운 사이 저장분까지 보도록 확인 직후에 점검)
+        prunePur306UnchangedUpdates();
+        if (
+          getRowStateCount(allstaterows2.value?.created) === 0 &&
+          getRowStateCount(allstaterows2.value?.updated) === 0
+        ) {
+          Swal.fire({
+            title: "경고",
+            text: "변경된 사항이 존재하지 않습니다. 확인해주세요.",
+            icon: "warning",
+            confirmButtonText: "확인",
+          });
+          return;
+        }
+        if (!(await checkPur306StaleOrderBeforeSave())) {
+          return;
+        }
         store.state.loading = true;
         let result = 0;
         const res2 = await getSubSequence(
@@ -2468,6 +2556,9 @@ const saveButton = async () => {
 
           if (res2.data.RESULT_CD == "00") {
             result += 1;
+          } else if (!(await checkPur306StaleOrderBeforeSave({ blocked: true }))) {
+            // 다른 화면에서 먼저 저장된 자재 때문에 막힘 → 안내·다시 조회까지 끝냄
+            return;
           }
         }
 
@@ -2816,6 +2907,14 @@ const deleteButton = async () => {
     return;
   }
 
+  // 다른 창·PC 에서 지우려는 행이 바뀌었거나 이미 지워졌으면 삭제하지 않고 다시 조회
+  if (
+    saved.length > 0 &&
+    !(await checkPur306StaleOrderBeforeSave({ forDelete: true, targetRows: saved }))
+  ) {
+    return;
+  }
+
   if (saved.length === 0) {
     await finalizePur306OrderDelete(checkedRows);
     return;
@@ -2876,6 +2975,7 @@ const initAll = () => {
   allstaterows2.value = { created: [], updated: [], deleted: [] };
   pur306OrderBaselineSig = "";
   pur306SearchBaselineSig = "";
+  pur306LoadedOrderSnapshot = new Map();
   cond3.value = "";
   cond4.value = "";
   cond5.value = "";
