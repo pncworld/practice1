@@ -6312,6 +6312,15 @@ const readAiEditChanges = (e) => {
   return c;
 };
 
+// 바꿀 항목만 말하고 새 값은 말하지 않은 항목 (예: '아메리카노 가격변경' → 판매가). 서버 EDIT.askFields (2026-12-07)
+const readAiEditAsk = (e) =>
+  (Array.isArray(e?.askFields) ? e.askFields : []).filter((k) => AI_EDIT_FIELDS.some((f) => f.key === k));
+// '판매가를' / '메뉴명을'처럼 받침에 맞는 조사
+const aiObjParticle = (word) => {
+  const code = String(word).charCodeAt(String(word).length - 1) - 0xac00;
+  return code >= 0 && code <= 11171 && code % 28 !== 0 ? "을" : "를";
+};
+
 // 대상 메뉴 찾기: 메뉴코드 일치 → 메뉴명(영문 메뉴명 포함) 일치 → 포함 순. 다른 표기(aliases)도 함께 찾는다
 const findAiEditTargets = (target, aliases = []) => {
   const raw = String(target ?? "").trim();
@@ -6341,10 +6350,11 @@ const AI_EDIT_BLOCK_TEXT =
 // 수정 요청 처리 (반환값은 대화 기록용 요약)
 const startAiEdit = (edit) => {
   const changes = readAiEditChanges(edit);
+  const ask = readAiEditAsk(edit);
   const pending = aiEditPending.value;
   // 대상 없이 바꿀 값만 말하면(예: '가격은 6000원으로') 준비 중인 메뉴에 합친다
   if (!String(edit.target ?? "").trim() && pending && pending.row) {
-    return prepareAiEdit(pending.row, { ...pending.changes, ...changes });
+    return prepareAiEdit(pending.row, { ...pending.changes, ...changes }, ask);
   }
   if (hasAiUnsavedChanges()) {
     aiEditPending.value = null;
@@ -6355,7 +6365,7 @@ const startAiEdit = (edit) => {
   const rows = findAiEditTargets(edit.target, edit.targetAliases || []);
   // 준비 중인 메뉴를 다시 가리키면(예: 확인 표를 본 뒤 '판매가는 6000원') 이전에 말한 변경과 합친다
   if (rows.length === 1 && pending && pending.row && String(rows[0].lngCode) === String(pending.row.lngCode)) {
-    return prepareAiEdit(pending.row, { ...pending.changes, ...changes });
+    return prepareAiEdit(pending.row, { ...pending.changes, ...changes }, ask);
   }
   if (rows.length === 0) {
     aiEditPending.value = null;
@@ -6371,7 +6381,7 @@ const startAiEdit = (edit) => {
   }
   if (rows.length > 1) {
     const candidates = rows.slice(0, AI_SEARCH_MAX_ROWS);
-    aiEditPending.value = { seq: ++aiEditSeq, row: null, changes, candidates };
+    aiEditPending.value = { seq: ++aiEditSeq, row: null, changes, candidates, ask };
     aiChatMessages.value.push({
       role: "assistant",
       content:
@@ -6383,14 +6393,14 @@ const startAiEdit = (edit) => {
     aiChatStep.value = "editPick";
     return `[수정] '${edit.target}' 후보 ${rows.length}개, 선택 대기`;
   }
-  return prepareAiEdit(rows[0], changes);
+  return prepareAiEdit(rows[0], changes, ask);
 };
 
 const pickAiEditTarget = (row) => {
   const pending = aiEditPending.value;
   if (aiChatStep.value !== "editPick" || !pending || aiChatLoading.value) return;
   pushAiChatLocal("user", `[${row.lngCode}] ${row.strName}`);
-  const summary = prepareAiEdit(row, pending.changes);
+  const summary = prepareAiEdit(row, pending.changes, pending.ask);
   // 대화 기록은 user/assistant 쌍으로 붙인다 (다음 질문을 더해도 user 로 시작하도록 짝수 개 유지)
   aiAssistHistory.value = [
     ...aiAssistHistory.value,
@@ -6402,7 +6412,7 @@ const pickAiEditTarget = (row) => {
 };
 
 // 대상 메뉴가 정해졌을 때: 분류 확인 → (필요하면 소분류 선택) → 변경 전/후 확인
-const prepareAiEdit = (row, changes) => {
+const prepareAiEdit = (row, changes, ask = []) => {
   const c = { ...changes };
   const notes = [];
   if (c.lngMainGroup && !aiMainName(c.lngMainGroup)) {
@@ -6453,6 +6463,17 @@ const prepareAiEdit = (row, changes) => {
         `지금도 '${aiMainName(row.lngMainGroup)}' 대분류입니다. 바꿀 소분류를 선택해 주세요. (지금: ${aiEditFieldText("lngSubGroup", row)})`
       );
       return `[수정 준비] ${title}: 같은 대분류, 소분류 선택 대기`;
+    }
+    // 바꿀 항목을 이미 말했으면(예: '가격변경') 항목을 다시 묻지 않고 그 항목의 새 값만 묻는다 (2026-12-07)
+    const askList = AI_EDIT_FIELDS.filter((f) => (ask || []).includes(f.key) && changes?.[f.key] === undefined);
+    if (askList.length > 0 && notes.length === 0) {
+      aiChatStep.value = "intent";
+      const names = askList.map((f) => f.label).join("·");
+      const now = askList
+        .map((f) => (askList.length > 1 ? `${f.label} ` : "") + aiEditFieldText(f.key, row))
+        .join(", ");
+      pushAiChatLocal("assistant", `${title} 메뉴의 새 ${names}${aiObjParticle(names)} 말씀해 주세요. (지금: ${now})`);
+      return `[수정 준비] ${title}: ${names} 새 값 대기`;
     }
     aiChatStep.value = "intent";
     // 말한 값이 모두 지금 값과 같으면 그렇다고 알린다 (같은 질문만 되풀이하지 않게)
