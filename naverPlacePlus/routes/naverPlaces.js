@@ -40,6 +40,11 @@ const { getBaseUrl } = require("../services/baseUrl");
 const { FRONT_HOST } = require("../services/frontHost");
 const { escapeHtml, renderLayout } = require("../ui/layout");
 const { handleNaverLogout } = require("./naverLogin");
+const { requirePosSession } = require("../services/posOnlyGuard");
+
+// 운영: POS 발급 주소로 들어온 접속이 아니면 업체 목록·연동·해지를 열지 않는다
+// (주소의 storeId·naverUniqueId 만으로 진행하는 데모 경로 차단)
+router.use(requirePosSession);
 
 const PAGE_SIZE = 10; // 가이드 슬라이드 23: 디폴트 사이즈 10
 

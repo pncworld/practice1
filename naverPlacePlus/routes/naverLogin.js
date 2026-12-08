@@ -42,6 +42,10 @@ const { renderLayout, escapeHtml } = require("../ui/layout");
 const { getPosSession, hasStalePosCookie, newState } = require("../services/posSession");
 const { saveStep } = require("../services/pncApi");
 const { toNotice, noticeUrl } = require("./naverPosFlow");
+const { requirePosSession } = require("../services/posOnlyGuard");
+
+// 운영: POS 발급 주소로 들어온 접속이 아니면 로그인 화면을 열지 않는다
+router.use(requirePosSession);
 
 function getRedirectUri() {
   // 네이버 개발자센터에 등록한 Callback URL 과 글자 하나까지 같아야 합니다.

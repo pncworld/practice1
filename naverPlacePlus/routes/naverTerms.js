@@ -40,6 +40,10 @@ const {
 const { getDemoStoreContext } = require("../services/demoStore");
 const { FRONT_HOST } = require("../services/frontHost");
 const { getBaseUrl, getNaverStartUrl } = require("../services/baseUrl");
+const { requirePosSession } = require("../services/posOnlyGuard");
+
+// 운영: POS 발급 주소로 들어온 접속이 아니면 약관 화면을 열지 않는다
+router.use(requirePosSession);
 
 /**
  * STEP 1. 약관 동의 시작

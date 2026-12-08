@@ -73,8 +73,17 @@ function endPosSession(req, res) {
   if (res) res.append("Set-Cookie", cookieHeader("", 0));
 }
 
+/**
+ * POS 발급 주소로 들어온 접속만 허용할지.
+ * - NAVER_POS_LINK_ONLY=1 이면 허용 안 함(POS 전용)
+ * - 운영계(PLACE_API_ENV=production)는 따로 적지 않아도 POS 전용
+ * - NAVER_POS_LINK_ONLY=0 으로 적으면 운영계에서도 데모 경로를 연다 (특별한 경우에만)
+ */
 function isPosOnlyMode() {
-  return process.env.NAVER_POS_LINK_ONLY === "1";
+  const flag = String(process.env.NAVER_POS_LINK_ONLY || "").trim();
+  if (flag === "1") return true;
+  if (flag === "0") return false;
+  return process.env.PLACE_API_ENV === "production";
 }
 
 /** 네이버 로그인 state 용 무작위 값 */
