@@ -215,6 +215,17 @@
         </button>
         <button
           type="button"
+          class="stk-tab stk-tab-recent"
+          :class="{ 'is-on': itemTab === 'recent' }"
+          @click="itemTab = 'recent'">
+          <svg class="stk-tab-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          최근품목 <span class="stk-tab-count">{{ recentCount.toLocaleString() }}</span>
+        </button>
+        <button
+          type="button"
           class="stk-tab"
           :class="{ 'is-on': itemTab === 'entered' }"
           @click="itemTab = 'entered'">
@@ -304,7 +315,7 @@
         class="stk-footer"
         style="padding-bottom: calc(0.55rem + env(safe-area-inset-bottom, 0px))">
         <p v-if="!canEditDemand || closeState.banned" class="stk-footer-note">
-          {{ !canEditDemand ? "출고가 진행된 청구라 수정할 수 없습니다." : "청구마감 시간이 지나 저장할 수 없습니다." }}
+          {{ !canEditDemand ? "발주·출고가 진행된 청구라 수정할 수 없습니다." : "청구마감 시간이 지나 저장할 수 없습니다." }}
         </p>
         <textarea
           v-if="memoOpen"
@@ -338,7 +349,7 @@
           <button
             type="button"
             class="stk-save-btn"
-            :disabled="!canEditDemand || closeState.banned"
+            :disabled="!canEditDemand || saveBusy || closeState.banned"
             @click="saveButton">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path
@@ -367,6 +378,7 @@ import {
   UpdateDemandMasterDetail2,
   getCreditBlock2,
   getDemandAudit2,
+  getRecentDemandStock2,
 } from "@/api/vuepos";
 import { formatLocalDate } from "@/customFunc/customFunc";
 import { buildCreditNotice } from "@/utils/creditBlock";
@@ -632,11 +644,35 @@ const onItemKeyword = (e) => {
 /** 수정할 수 없는 청구(부분출고 이후 상태, 청구마감 지남) — 전체 자재 대신 청구한 품목만 보여 줌 (2026-12-09) */
 const viewOnly = computed(() => !canEditDemand.value || closeState.value.banned);
 
+/**
+ * 최근품목 탭 — 이 매장이 최근 2개월 안에 청구한 자재 (청구를 열 때 매장별로 받아 둠)
+ * 청구 가능한 자재 목록(rowData2) 안에서만 보여 주고, 자재명 가나다순
+ */
+const recentStockIds = ref(new Set());
+const isRecentStock = (item) => recentStockIds.value.has(String(item?.lngStockID ?? ""));
+const recentCount = computed(
+  () => (rowData2.value || []).filter((item) => isRecentStock(item)).length
+);
+const loadRecentStock = async (storeCd) => {
+  recentStockIds.value = new Set();
+  try {
+    const res = await getRecentDemandStock2(lngStoreGroup(), storeCd);
+    if (res?.data?.RESULT_CD !== "00") return;
+    recentStockIds.value = new Set(
+      (res.data.List || []).map((row) => String(row.lngStockID ?? "")).filter(Boolean)
+    );
+  } catch (error) {
+    recentStockIds.value = new Set();
+  }
+};
+
 const visibleItems = computed(() => {
   const word = itemKeyword.value.trim().toLowerCase();
   const enteredOnly = viewOnly.value || itemTab.value === "entered";
-  return (rowData2.value || []).filter((item) => {
+  const recentOnly = !viewOnly.value && itemTab.value === "recent";
+  const list = (rowData2.value || []).filter((item) => {
     if (enteredOnly && toInt(item.dblDemandQty) <= 0) return false;
+    if (recentOnly && !isRecentStock(item)) return false;
     if (!word) return true;
     const blob = [
       stockCodeOf(item),
@@ -651,6 +687,10 @@ const visibleItems = computed(() => {
     // 코드·단위·규격 등은 그대로 포함 검색, 자재명은 초성도 (예: ㅋㅍ → 커피)
     return blob.includes(word) || matchNameWithChoseong(stockNameOf(item), word);
   });
+  if (!recentOnly) return list;
+  return list.sort((a, b) =>
+    String(stockNameOf(a) || "").localeCompare(String(stockNameOf(b) || ""), "ko")
+  );
 });
 
 const resetItemFinder = () => {
@@ -737,14 +777,14 @@ const enteredTotal = computed(() =>
     .reduce((sum, item) => sum + toNumber(item.curSupply) + toNumber(item.curTax), 0)
 );
 
-/** 수정 가능한 청구 — 미발주·부분발주·발주완료(01~03)만. 부분출고(04)·출고완료·부분입고·입고완료·강제마감(05~08)은 조회만 (2026-12-09) */
+/** 수정 가능한 청구 — 미발주(01)만 (옛 POS 청구등록과 같음). 부분발주·발주완료·부분출고·출고완료·부분입고·입고완료·강제마감(02~08)은 조회만 (2026-12-09) */
 const isEditableDemand = (row) => {
   if (row == null) return false;
   const lng = String(row.lngStatus ?? "").trim();
   const str = String(row.strStatus ?? "").trim();
   if (!lng && !str) return false;
-  if (lng) return ["01", "02", "03"].includes(lng.padStart(2, "0"));
-  return ["미발주", "부분발주", "발주완료"].includes(str);
+  if (lng) return lng.padStart(2, "0") === "01";
+  return str === "미발주";
 };
 
 const isUnissuedDemand = (row) => {
@@ -826,6 +866,7 @@ const openDetail = async (e) => {
     applyDetailList(res.data.List || []);
     scond4.value = res.data.List2?.[0]?.strComments || "";
     resetItemFinder();
+    if (unissued) await loadRecentStock(scond2.value);
     closeResult = await applyDemandClose();
     open.value = true;
   } catch (error) {
@@ -860,6 +901,7 @@ const addButton = async () => {
     );
     applyDetailList(res.data.List || []);
     resetItemFinder();
+    await loadRecentStock(lngStoreCode());
     closeResult = await applyDemandClose();
     open.value = true;
   } catch (error) {
@@ -953,7 +995,18 @@ const searchButton2 = async (e) => {
   await notifyDemandClose(closeResult);
 };
 
+/** 저장 버튼 연속 클릭 막기 — 확인 창·서버 저장이 끝날 때까지 다시 누를 수 없음 (빠르게 두 번 누르면 두 번 저장되던 문제, 2026-12-09) */
+const saveBusy = ref(false);
 const saveButton = async () => {
+  if (saveBusy.value) return;
+  saveBusy.value = true;
+  try {
+    await saveDemand();
+  } finally {
+    saveBusy.value = false;
+  }
+};
+const saveDemand = async () => {
   if (!canEditDemand.value) {
     return;
   }
@@ -1175,6 +1228,10 @@ html[data-mtheme="dark"] .stk-badge-done {
 html[data-mtheme="dark"] .stk-list-check {
   accent-color: var(--m-accent, #7c9cff);
 }
+html[data-mtheme="dark"] .stk-tab.stk-tab-recent:not(.is-on) {
+  background: rgba(124, 156, 255, 0.16);
+  color: var(--m-accent, #7c9cff);
+}
 html[data-mtheme="dark"] .stk-accent,
 html[data-mtheme="dark"] .stk-amount strong,
 html[data-mtheme="dark"] .stk-tab-count,
@@ -1187,22 +1244,23 @@ html[data-mtheme="dark"] .stk-check:checked {
 }
 
 /* 청구등록(모바일) 알림창 — Swal 은 body 에 붙어 scoped 밖에 둔다. 이 화면의 mAlert 가 붙이는 m-swal* 클래스에만 적용 */
-.swal2-popup.m-swal {
+/* 모바일 알림창: SweetAlert2 기본 CSS가 나중에 들어와 같은 우선순위 규칙(흰 바탕)을 덮으므로 body .swal2-container 를 앞에 붙여 우선순위를 올림 (2026-12-09, 흰 바탕에 흰 글자 토스트 수정) */
+body .swal2-container .swal2-popup.m-swal {
   padding: 1.5rem 1.25rem 1.25rem;
   border-radius: 1.25rem;
   background: var(--m-surface, #fff);
 }
-.swal2-icon.m-swal-icon {
+body .swal2-container .swal2-icon.m-swal-icon {
   margin: 0.25rem auto 0.75rem;
   transform: scale(0.72);
 }
-.swal2-title.m-swal-title {
+body .swal2-container .swal2-title.m-swal-title {
   padding: 0;
   color: var(--m-text, #0f172a);
   font-size: 1.3rem;
   font-weight: 800;
 }
-.swal2-html-container.m-swal-text {
+body .swal2-container .swal2-html-container.m-swal-text {
   margin: 0.6rem 0 0;
   padding: 0;
   color: var(--m-text-2, #334155);
@@ -1210,14 +1268,14 @@ html[data-mtheme="dark"] .stk-check:checked {
   line-height: 1.5;
   word-break: keep-all;
 }
-.swal2-actions.m-swal-actions {
+body .swal2-container .swal2-actions.m-swal-actions {
   display: flex;
   flex-wrap: nowrap;
   gap: 0.5rem;
   width: 100%;
   margin: 1.25rem 0 0;
 }
-.m-swal-btn {
+body .swal2-container .m-swal-btn {
   flex: 1 1 0;
   height: 3.25rem;
   margin: 0;
@@ -1225,15 +1283,15 @@ html[data-mtheme="dark"] .stk-check:checked {
   font-size: 1.125rem;
   font-weight: 700;
 }
-.m-swal-btn-ok {
+body .swal2-container .m-swal-btn-ok {
   background: #5782ff;
   color: #fff;
 }
-.m-swal-btn-cancel {
+body .swal2-container .m-swal-btn-cancel {
   background: var(--m-surface-2, #f1f5f9);
   color: var(--m-text-2, #334155);
 }
-.swal2-popup.m-swal-toast {
+body .swal2-container .swal2-popup.m-swal-toast {
   width: auto;
   max-width: 92vw;
   margin-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
@@ -1242,11 +1300,11 @@ html[data-mtheme="dark"] .stk-check:checked {
   background: #1e293b;
   box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
 }
-.swal2-popup.m-swal-toast .swal2-icon {
+body .swal2-container .swal2-popup.m-swal-toast .swal2-icon {
   margin: 0 0.6rem 0 0;
   transform: scale(0.8);
 }
-.swal2-title.m-swal-toast-title {
+body .swal2-container .swal2-title.m-swal-toast-title {
   margin: 0;
   color: #fff;
   font-size: 1rem;
@@ -1535,7 +1593,7 @@ html[data-mtheme="dark"] .stk-check:checked {
 /* ③ 보기 전환: 회색 바탕 위 흰 선택칸 (세그먼트) */
 .stk-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   flex-shrink: 0;
   gap: 0.25rem;
   margin: 0;
@@ -1574,6 +1632,28 @@ html[data-mtheme="dark"] .stk-check:checked {
   margin-left: 0.25rem;
   color: #3b63e0;
   font-variant-numeric: tabular-nums;
+}
+
+/* 탭 3개가 좁은 폭에서도 한 줄로 */
+.stk-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 0.25rem;
+  white-space: nowrap;
+}
+
+/* 최근품목: 기본 보기는 아니지만 눈에 띄게 — 선택 안 됐을 때도 연한 파랑 바탕·파랑 글자 + 시계 아이콘 */
+.stk-tab.stk-tab-recent:not(.is-on) {
+  background: #eef2ff;
+  color: #3b63e0;
+}
+.stk-tab-icon {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.2rem;
+  flex-shrink: 0;
 }
 
 .stk-search-result {

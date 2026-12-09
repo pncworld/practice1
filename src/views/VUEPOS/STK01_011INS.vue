@@ -101,7 +101,7 @@
           <button
             type="button"
             class="whitebutton"
-            :disabled="!canEditDemand || closeState.banned"
+            :disabled="!canEditDemand || saveBusy || closeState.banned"
             @click="saveButton">
             저장
           </button>
@@ -158,6 +158,7 @@
           :documentTitle="'청구 등록'"
           :rowStateeditable="false"
           :editableColId="editableColId"
+          :suppressEdit="!canEditDemand || closeState.banned"
           @updatedRowData="updatedRowData2"
           :editableColByCondition="true"
           :inputOnlyNumberColumn="'dblDemandQty'"
@@ -393,7 +394,18 @@ const updatedrowdata = ref([]);
 const updatedRowData = (e) => {
   updatedrowdata.value = e;
 };
+/** 저장 버튼 연속 클릭 막기 — 확인 창·서버 저장이 끝날 때까지 다시 누를 수 없음 (빠르게 두 번 누르면 두 번 저장되던 문제, 2026-12-09) */
+const saveBusy = ref(false);
 const saveButton = async () => {
+  if (saveBusy.value) return;
+  saveBusy.value = true;
+  try {
+    await saveDemand();
+  } finally {
+    saveBusy.value = false;
+  }
+};
+const saveDemand = async () => {
   if (!canEditDemand.value) {
     return;
   }
@@ -562,14 +574,14 @@ const open = ref(false);
 const disabled = ref(false);
 const canEditDemand = ref(false);
 
-/** 수정 가능한 청구 — 미발주·부분발주·발주완료(01~03)만. 부분출고(04)·출고완료·부분입고·입고완료·강제마감(05~08)은 조회만 (2026-12-09) */
+/** 수정 가능한 청구 — 미발주(01)만 (옛 POS 청구등록과 같음). 부분발주·발주완료·부분출고·출고완료·부분입고·입고완료·강제마감(02~08)은 조회만 (2026-12-09) */
 const isEditableDemand = (row) => {
   if (row == null) return false;
   const lng = String(row.lngStatus ?? "").trim();
   const str = String(row.strStatus ?? "").trim();
   if (!lng && !str) return false;
-  if (lng) return ["01", "02", "03"].includes(lng.padStart(2, "0"));
-  return ["미발주", "부분발주", "발주완료"].includes(str);
+  if (lng) return lng.padStart(2, "0") === "01";
+  return str === "미발주";
 };
 
 const parseDemandDate = (raw) => {
