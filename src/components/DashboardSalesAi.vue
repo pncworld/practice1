@@ -197,7 +197,7 @@ defineExpose({
   margin-left: 0.5rem;
   font-size: 0.78rem;
   font-weight: 700;
-  color: #0369a1;
+  color: #dc2626;
   white-space: nowrap;
 }
 

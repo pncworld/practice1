@@ -55,25 +55,6 @@
               </div>
             </div>
 
-            <!-- 과거(이전달) vs 현재 매출현황 -->
-            <div class="board-box hp-prev-box">
-              <div class="title-section-wrap">
-                <div class="title-section">
-                  <div class="icon"></div>
-                  <div class="f20 text">과거(이전달) vs 현재 매출현황</div>
-                </div>
-              </div>
-              <div ref="prevGridBox" class="rg-grid-area hp-prev-grid">
-                <Realgrid
-                  :progname="'MainDashBoard_VUE'"
-                  :progid="2"
-                  :rowData="rowData2"
-                  :rowStateeditable="false"
-                  :setStateBar="false"
-                  @realgridname="onPrevGridName"
-                ></Realgrid>
-              </div>
-            </div>
               </template>
             </DashboardSalesAiInline>
           </section>
@@ -97,6 +78,26 @@
               ></Chart>
             </div>
           </section>
+
+            <!-- 과거(이전달) vs 현재 매출현황: 2026-12-09 AI 창 밖, 공지사항 위로 이동 -->
+            <div class="board-box hp-dash-prev">
+              <div class="title-section-wrap">
+                <div class="title-section">
+                  <div class="icon"></div>
+                  <div class="f20 text">과거(이전달) vs 현재 매출현황</div>
+                </div>
+              </div>
+              <div ref="prevGridBox" class="rg-grid-area hp-prev-grid">
+                <Realgrid
+                  :progname="'MainDashBoard_VUE'"
+                  :progid="2"
+                  :rowData="rowData2"
+                  :rowStateeditable="false"
+                  :setStateBar="false"
+                  @realgridname="onPrevGridName"
+                ></Realgrid>
+              </div>
+            </div>
 
             <!-- 공지사항 (게시판 자리로 이동) -->
             <div class="board-box grid-area hp-dash-notice">
@@ -564,15 +565,17 @@ const formatNumber = (num) => {
    main.css 공통 대시보드 규칙(.dashboard-*)은 건드리지 않고 이 화면 안에서만 배치한다 */
 .hp-dash {
   display: grid;
+  /* 2026-12-09: 좌우 같은 폭(오른쪽이 좁다는 요청으로 1.25:1 에서 되돌림), 오른쪽은 그래프(줄임)·과거 vs 현재·공지사항 */
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 2fr) minmax(0, 1fr);
-  gap: 30px;
+  /* 그래프를 크게, 과거 vs 현재·공지사항은 빈 자리를 줄임 (2026-12-09 요청) */
+  grid-template-rows: minmax(0, 1.5fr) auto minmax(0, 0.8fr);
+  gap: 16px 30px;
   height: 100%;
   min-height: 640px;
 }
 .hp-dash-ai {
   grid-column: 1;
-  grid-row: 1 / 3;
+  grid-row: 1 / 4;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -586,63 +589,135 @@ const formatNumber = (num) => {
   display: flex;
   flex-direction: column;
 }
-.hp-dash .hp-dash-notice {
+.hp-dash .hp-dash-prev {
   grid-column: 2;
   grid-row: 2;
   min-width: 0;
-  min-height: 0;
   display: flex;
   flex-direction: column;
 }
-.hp-prev-box {
-  background: var(--white);
-  border: 1px solid var(--black-10);
-  padding: 12px 20px 12px;
+.hp-dash .hp-dash-notice {
+  grid-column: 2;
+  grid-row: 3;
+  min-width: 0;
+  min-height: 0;
   display: flex;
   flex-direction: column;
 }
 /* 5행(매출·고객수·고객AVG·영수증수·영수증AVG)만 보이면 되므로 빈 아래 여백을 줄인다 (2026-11-26 요청) */
 .hp-prev-grid {
   flex: none;
-  height: 172px;
+  height: 150px;
 }
-/* KPI 4칸: 이 화면 AI 창 안에서만 높이·글자를 줄인다 (main.css 공통 .kpi-* 는 그대로) — 2026-11-26 요청 */
+/* 과거 vs 현재·공지사항 상자의 위아래 여백을 줄인다 (main.css 공통 .board-box 는 그대로) */
+.hp-dash .hp-dash-prev,
+.hp-dash .hp-dash-notice {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+.hp-dash .hp-dash-prev :deep(.title-section-wrap),
+.hp-dash .hp-dash-notice :deep(.title-section-wrap) {
+  margin-bottom: 8px;
+}
+/* KPI 4칸: 한 줄에 4칸, 칸마다 위에 이름·증감률, 아래에 값 (2026-12-09 요청: 줄여서 AI 대화 자리를 넓힘)
+   main.css 공통 .kpi-* 는 그대로 두고 이 화면 안에서만 바꾼다 */
 .hp-dash-ai .kpi-area {
-  gap: 12px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
 }
 .hp-dash-ai .kpi-card {
-  padding: 10px 16px 8px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: 6px;
+  padding: 7px 12px 6px;
+  border: 1px solid #dbeafe;
+}
+.hp-dash-ai .kpi-num {
+  display: contents;
+}
+.hp-dash-ai .kpi-title {
+  grid-column: 1;
+  grid-row: 1;
+  font-size: 0.75rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hp-dash-ai .kpi-rate {
+  grid-column: 2;
+  grid-row: 1;
+  margin-top: 0;
+  font-size: 0.75rem;
 }
 .hp-dash-ai .kpi-value {
-  font-size: 1.5rem;
-  line-height: 1.2;
+  grid-column: 1 / 3;
+  grid-row: 2;
+  font-size: 1.125rem;
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.hp-dash-ai .kpi-title,
-.hp-dash-ai .kpi-rate {
-  font-size: 0.8125rem;
+/* AI 를 쓸 수 없는 계정: 왼쪽 열에 KPI 만 남으므로 KPI 를 맨 위 한 줄로 두고, 아래 왼쪽에 과거 vs 현재·공지사항, 오른쪽에 그래프 */
+.hp-dash:has(.dai-fallback) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.hp-dash:has(.dai-fallback) .hp-dash-ai {
+  grid-column: 1 / 3;
+  grid-row: 1;
+}
+.hp-dash:has(.dai-fallback) .hp-dash-chart {
+  grid-column: 2;
+  grid-row: 2 / 4;
+}
+.hp-dash:has(.dai-fallback) .hp-dash-prev {
+  grid-column: 1;
+  grid-row: 2;
+}
+.hp-dash:has(.dai-fallback) .hp-dash-notice {
+  grid-column: 1;
+  grid-row: 3;
 }
 @media (max-width: 1440px) {
   .hp-dash {
     height: auto;
-    grid-template-rows: 440px 320px;
-    gap: 20px;
+    grid-template-rows: 320px auto 220px;
+    gap: 16px 20px;
+  }
+  .hp-dash:has(.dai-fallback) {
+    grid-template-rows: auto auto 320px;
   }
 }
 @media (max-width: 1100px) {
-  .hp-dash {
+  .hp-dash,
+  .hp-dash:has(.dai-fallback) {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: 720px 400px 320px;
+    grid-template-rows: auto;
+    grid-auto-rows: auto;
   }
-  .hp-dash-ai {
-    grid-row: 1;
-  }
-  .hp-dash .hp-dash-chart {
-    grid-column: 1;
-    grid-row: 2;
-  }
+  .hp-dash .hp-dash-ai,
+  .hp-dash .hp-dash-chart,
+  .hp-dash .hp-dash-prev,
   .hp-dash .hp-dash-notice {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: auto;
+  }
+  .hp-dash-ai {
+    height: 720px;
+  }
+  .hp-dash:has(.dai-fallback) .hp-dash-ai {
+    height: auto;
+  }
+  .hp-dash .hp-dash-chart {
+    height: 300px;
+  }
+  .hp-dash .hp-dash-notice {
+    height: 320px;
+  }
+  .hp-dash-ai .kpi-area {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 

@@ -339,6 +339,7 @@
         ref="inputRef"
         v-model="inputText"
         class="sac-textarea"
+        :class="{ 'sac-textarea--ask': !menuMode }"
         rows="2"
         maxlength="500"
         :placeholder="inputPlaceholder"
@@ -652,15 +653,30 @@ watch(menuMode, (on) => {
   if (!on) menuInfo.value = { ...EMPTY_MENU_INFO };
 });
 // 메뉴 관리 도우미의 말풍선이 늘면 아래로
+// (2026-12-09) 답을 기다리는 표시가 답으로 바뀔 때는 말풍선 수가 그대로라, 목록·버튼을 눌러 진행하면 답이 아래에 가려졌다 → 답이 끝날 때도 맞춘다
 watch(
-  () => menuInfo.value.count,
+  () => [menuInfo.value.count, menuInfo.value.busy],
   () => scrollToAnswer()
 );
 const inputBusy = computed(() => state.loading || (menuMode.value && menuInfo.value.busy));
+// 입력창이 다시 쓸 수 있게 되면(답이 끝남) 웹(PC)은 커서를 입력창에 둔다 (2026-12-09)
+// 메뉴 관리로 넘어갈 때는 메뉴 관리 도우미가 답하는 동안 입력창이 잠겨 있어, 보낸 직후의 포커스가 걸리지 않았다
+// 다른 입력칸을 쓰는 중이면 건드리지 않는다. 모바일·음성 대화 중에는 두지 않는다 (키보드가 올라와 결과를 가리지 않게)
+watch(inputBusy, (busy, was) => {
+  if (busy || !was || isMobile || (voiceChat && voiceChat.voice.on)) return;
+  nextTick(() => {
+    const el = document.activeElement;
+    const idle = !el || el === document.body || el.disabled;
+    // 이 대화 영역 안의 버튼·선택지를 누른 뒤에도 입력창으로 돌아온다
+    const root = inputRef.value ? inputRef.value.closest(".sac-root") : null;
+    const inChat = !!el && !!root && root.contains(el) && (el.tagName === "BUTTON" || (el.tagName === "INPUT" && /^(radio|checkbox)$/.test(el.type)));
+    if (inputRef.value && !inputRef.value.disabled && (idle || inChat)) inputRef.value.focus();
+  });
+});
 const inputPlaceholder = computed(() =>
   menuMode.value
     ? `메뉴 관리: ${menuInfo.value.placeholder || "원하시는 작업을 입력해 주세요."}`
-    : "예: 메뉴코드 등록해줘"
+    : "무엇이든 물어보세요"
 );
 // 메뉴 관리 결과에서 메뉴를 누름: 메뉴코드등록 화면을 열고 그 메뉴 줄을 선택한다 (2026-11-27)
 function onFocusMenuInScreen(target) {
@@ -827,7 +843,10 @@ onMounted(() => {
 const isMobile = props.surface === "mobile";
 function scrollToAnswer() {
   // (2026-12-08) PC(팝업·대시보드)도 모바일과 같게: 맨 아래로 내리면 긴 답의 질문·앞부분이 밀려 다시 올려야 했다
-  nextTick(() => scrollToLatest(logRef.value, ".sac-row--user, .mst003-chat-row--user"));
+  const go = () => scrollToLatest(logRef.value, ".sac-row--user, .mst003-chat-row--user");
+  nextTick(go);
+  // 메뉴 관리 칸의 답(표·배치도)은 말풍선 수가 바뀐 뒤에 그려지기도 해서, 그려진 뒤 한 번 더 맞춘다 (2026-12-09: 모바일에서 답이 아래에 가려짐)
+  setTimeout(go, 150);
 }
 
 /** 다른 화면(팝업↔대시보드)에서 대화가 늘어도 아래로. 모바일은 답이 오면 내 말풍선부터 */
@@ -1522,6 +1541,25 @@ async function downloadExcel(msg) {
   background-color: rgb(219 234 254);
   border-color: rgb(96 165 250);
 }
+/* 자동 색 전용 (2026-12-09 요청): 조회 = 녹색, 품절 = 분홍 */
+.pnc-sub-btn.sac-col-green {
+  color: #166534;
+  border-color: #86efac;
+  background-color: #f0fdf4;
+}
+.pnc-sub-btn.sac-col-green:hover:not(:disabled) {
+  background-color: #dcfce7;
+  border-color: #4ade80;
+}
+.pnc-sub-btn.sac-col-pink {
+  color: #be185d;
+  border-color: #f9a8d4;
+  background-color: #fdf2f8;
+}
+.pnc-sub-btn.sac-col-pink:hover:not(:disabled) {
+  background-color: #fce7f3;
+  border-color: #f472b6;
+}
 .pnc-sub-btn.sac-col-sky {
   color: #0369a1;
   border-color: #7dd3fc;
@@ -2001,6 +2039,8 @@ async function downloadExcel(msg) {
 .sac-sw-orange { background: #fb923c; }
 .sac-sw-amber { background: #fbbf24; }
 .sac-sw-slate { background: #94a3b8; }
+.sac-sw-green { background: #4ade80; }
+.sac-sw-pink { background: #f472b6; }
 .sac-fav-palette {
   display: flex;
   flex-wrap: wrap;
@@ -2212,5 +2252,14 @@ async function downloadExcel(msg) {
 
 .sac-textarea:disabled {
   border-color: #fed7aa;
+}
+
+/* 질문창 앞 아이콘(AI 도우미 반짝임 모양): 메뉴 관리 중이 아닐 때만 보인다 (2026-12-09) */
+.sac-textarea.sac-textarea--ask {
+  padding-left: 2.1rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23ea580c'%3E%3Cpath d='M10 3l1.9 5.1L17 10l-5.1 1.9L10 17l-1.9-5.1L3 10l5.1-1.9z'/%3E%3Cpath d='M18 13l.9 2.6 2.6.9-2.6.9L18 20l-.9-2.6-2.6-.9 2.6-.9z'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 0.6rem 0.55rem;
+  background-size: 1.15rem 1.15rem;
 }
 </style>

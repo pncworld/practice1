@@ -2756,6 +2756,19 @@ export const writeMenuChangeLog = (groupCd, storeCd, action, menuCode, beforeDat
     aiApiBase ? { baseURL: aiApiBase } : undefined
   );
 };
+// 메뉴코드등록 AI 메뉴 관리: 화면이 만든 응답(수정 확인 표·안내 문장)을 질문 기록(sysAiSalesQuestionLog)의 답 칸에 덧붙인다 (2026-12-09)
+//  기록용이라 실패해도 화면 동작에는 영향이 없다. 사용자는 서버가 토큰에서 꺼낸다
+export const saveAiScreenReply = (groupCd, text) => {
+  const aiApiBase = process.env.VUE_APP_AI_API_BASE;
+  return api2.post(
+    "/MIMASTER/MST01_003INS_AI.asmx/saveScreenReply",
+    {
+      GROUP_CD: groupCd,
+      TEXT: text,
+    },
+    aiApiBase ? { baseURL: aiApiBase } : undefined
+  );
+};
 // 메뉴코드등록 AI 도우미: 등록일(INSERT)·수정일(UPDATE) 기간에 해당하는 메뉴코드와 일시 (조회만)
 export const getMenuDates = (groupCd, storeCd, dateType, fromDate, toDate) => {
   const aiApiBase = process.env.VUE_APP_AI_API_BASE;
@@ -2813,6 +2826,60 @@ export const getMenuKeyTarget = (groupCd, storeCodes, menuStoreCd, subGroup) => 
       STORE_CODES: storeCodes,
       MENU_STORE_CD: menuStoreCd,
       SUB_GROUP: subGroup,
+    },
+    aiApiBase ? { baseURL: aiApiBase } : undefined
+  );
+};
+// 메뉴코드등록 AI 도우미: 이미 등록된 메뉴의 메뉴키 위치(포스별)와 매장별 메뉴 화면 목록 (조회만, 2026-12-09)
+export const getMenuKeyPos = (groupCd, storeCodes, menuCodes) => {
+  const aiApiBase = process.env.VUE_APP_AI_API_BASE;
+  return api2.post(
+    "/MIMASTER/MST01_003INS_AI.asmx/getMenuKeyPos",
+    {
+      GROUP_CD: groupCd,
+      STORE_CODES: storeCodes,
+      MENU_CODES: menuCodes,
+    },
+    aiApiBase ? { baseURL: aiApiBase } : undefined
+  );
+};
+// 메뉴코드등록 AI 도우미: 메뉴키 화면 배치 (한 매장·한 화면의 버튼 전체와 그 화면이 있는 포스, 조회만, 2026-12-09)
+export const getMenuKeyScreen = (groupCd, storeCd, screenNo) => {
+  const aiApiBase = process.env.VUE_APP_AI_API_BASE;
+  return api2.post(
+    "/MIMASTER/MST01_003INS_AI.asmx/getMenuKeyScreen",
+    {
+      GROUP_CD: groupCd,
+      STORE_CD: storeCd,
+      SCREEN_NO: screenNo,
+    },
+    aiApiBase ? { baseURL: aiApiBase } : undefined
+  );
+};
+// 메뉴코드등록 AI 도우미: 메뉴키 자리 지정 추가 (그 화면이 있는 포스 전체에 같은 칸, 한 곳이라도 막히면 넣지 않음, 2026-12-09)
+// items: [{ MENU_CD, KEY_NAME, KEY_SEQ }]
+export const putMenuKeys = (groupCd, storeCd, screenNo, items) => {
+  const aiApiBase = process.env.VUE_APP_AI_API_BASE;
+  return api2.post(
+    "/MIMASTER/MST01_003INS_AI.asmx/putMenuKeys",
+    {
+      GROUP_CD: groupCd,
+      STORE_CD: storeCd,
+      SCREEN_NO: screenNo,
+      ITEMS: JSON.stringify(items),
+    },
+    aiApiBase ? { baseURL: aiApiBase } : undefined
+  );
+};
+// 메뉴코드등록 AI 도우미: 메뉴키 삭제 (한 매장의 포스 전체에서 그 메뉴 버튼만, 자리는 빈칸, 2026-12-09)
+export const removeMenuKeys = (groupCd, storeCd, menuCodes) => {
+  const aiApiBase = process.env.VUE_APP_AI_API_BASE;
+  return api2.post(
+    "/MIMASTER/MST01_003INS_AI.asmx/removeMenuKeys",
+    {
+      GROUP_CD: groupCd,
+      STORE_CD: storeCd,
+      MENU_CODES: menuCodes,
     },
     aiApiBase ? { baseURL: aiApiBase } : undefined
   );

@@ -151,7 +151,7 @@ const openMobileMenu = () => {
   margin-left: 0.3rem;
   font-size: calc(0.7rem * var(--m-fs, 1));
   font-weight: 700;
-  color: #0369a1;
+  color: #dc2626;
 }
 
 .mas-sub {
