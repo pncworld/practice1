@@ -46,6 +46,7 @@
               <option value="0">판매중</option>
               <option value="1">당일품절</option>
               <option value="2">계속품절</option>
+              <option value="4">미노출</option>
             </select>
           </div>
 
@@ -106,13 +107,16 @@
                 class="td status"
                 :class="{
                   'selling': menu.MENU_STATUS == '0' || menu.MENU_STATUS == '',
-                  'soldout': menu.MENU_STATUS == '1' || menu.MENU_STATUS == '2'
+                  'soldout': menu.MENU_STATUS == '1' || menu.MENU_STATUS == '2',
+                  'menu-hide': menu.MENU_STATUS == '4'
                 }">
                 {{
                   menu.MENU_STATUS == "1"
                     ? "당일품절"
                     : menu.MENU_STATUS == "2"
                     ? "계속품절"
+                    : menu.MENU_STATUS == "4"
+                    ? "미노출"
                     : "판매중"
                 }}
               </div>
@@ -146,6 +150,12 @@
               :class="{ active: salecond == '2' }"
               @click="salecond = '2'"
               data-value="SOLDOUT">계속품절</button>
+            <button
+              type="button"
+              class="btn-menu-status"
+              :class="{ active: salecond == '4' }"
+              @click="salecond = '4'"
+              data-value="HIDE">미노출</button>
           </div>
 
           <div class="menu-status-right">
@@ -479,4 +489,9 @@ const allCheck = (e) => {
 onMounted(() => {});
 </script>
 
-<style scoped></style>
+<style scoped>
+/* 미노출(lngStkStsType = 4) 상태 글자색 */
+.status.menu-hide {
+  color: var(--gray-666);
+}
+</style>

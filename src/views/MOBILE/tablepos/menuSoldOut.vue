@@ -45,6 +45,7 @@
           <option value="0">판매중</option>
           <option value="1">당일품절</option>
           <option value="2">계속품절</option>
+          <option value="4">미노출</option>
         </select>
       </div>
       <div>
@@ -103,12 +104,15 @@
         :class="{
           'is-soldout':
             menu.MENU_STATUS.includes(1) || menu.MENU_STATUS.includes(2),
+          'is-hide': menu.MENU_STATUS == '4',
         }">
         {{
           menu.MENU_STATUS == "1"
             ? "당일품절"
             : menu.MENU_STATUS == "2"
             ? "계속품절"
+            : menu.MENU_STATUS == "4"
+            ? "미노출"
             : "판매중"
         }}
       </span>
@@ -168,6 +172,18 @@
             id="csoldout"
             value="2"
             v-model="salecond" />계속품절</label
+        >
+        <label
+          for="hidemenu"
+          class="mu-seg-btn so-seg-label"
+          :class="{ 'is-on': salecond == '4' }"
+          ><input
+            type="radio"
+            class="sr-only"
+            name="savecond"
+            id="hidemenu"
+            value="4"
+            v-model="salecond" />미노출</label
         >
       </div>
       <button type="button" class="mu-btn so-save-btn" @click="saveButton">
@@ -630,6 +646,12 @@ onMounted(() => {});
 .so-status.is-soldout {
   background: var(--m-danger-weak, #fee2e2);
   color: var(--m-danger, #dc2626);
+}
+
+/* 미노출(lngStkStsType = 4) */
+.so-status.is-hide {
+  background: var(--m-surface-2, #e9eef5);
+  color: var(--m-text-2, #475569);
 }
 
 /* 저장 영역이 떠 있을 때 마지막 메뉴가 가려지지 않도록 */
