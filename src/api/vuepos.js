@@ -328,6 +328,22 @@ export const getDemCloseTime2 = (groupCd, storeCd) => {
   });
 };
 
+/** 청구등록 여신 차단 조회 (usp_crtIsItBlocked) — POS·모바일 */
+export const getCreditBlock2 = (groupCd, storeCd) => {
+  return api2.post("/VUEPOS/STK01_011INS.asmx/getCreditBlock2", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+  });
+};
+
+/** 청구마감 예외 허용 조회 — blnPermission True 면 청구마감이 지나도 청구 가능 */
+export const getDemandAudit2 = (groupCd, storeCd) => {
+  return api2.post("/VUEPOS/STK01_011INS.asmx/getDemandAudit2", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+  });
+};
+
 export const updateDemandMaster2 = (
   groupCd,
   storecd,

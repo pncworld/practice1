@@ -4,27 +4,45 @@
 # Date :2026-09-18
 ################################################################################*/ -->
 <template>
-  <div class="h-full w-full bg-slate-50" @click="resetScreen">
-    <div class="h-[16vh] w-full shrink-0"></div>
+  <!-- min-h-full: 목록이 길어도 바탕이 끝까지 늘어나야 아래 건수·신규·삭제 줄 고정(sticky)이 풀리지 않음 -->
+  <div class="min-h-full w-full bg-slate-50 pb-4" @click="resetScreen">
+    <!-- 헤더(3.25rem) 자리. 그 아래 조회 바 자리는 고정 줄(stk-list-bar)의 위 여백이 덮음 -->
+    <div class="h-[3.25rem] w-full shrink-0"></div>
 
+    <!-- 건수·신규·삭제 줄: 목록을 내려도 위 조회 바 아래에 붙어 있음 (2026-12-09) -->
+    <div class="stk-list-bar bg-slate-50">
     <div
-      class="relative z-0 mx-3 mb-2 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
-      <div class="text-sm font-bold text-slate-800">
+      class="mx-3 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-3 py-2 shadow-sm">
+      <div class="text-base font-bold text-slate-800">
         청구
-        <span class="text-sky-600">{{ rowData.length.toLocaleString() }}</span>건
+        <span class="stk-accent">{{ rowData.length.toLocaleString() }}</span>건
       </div>
       <div class="flex gap-2">
         <button
           type="button"
-          class="stk-list-btn stk-list-btn-new"
+          class="pnc-sub-btn stk-sub-lg"
+          :class="{ 'stk-btn-dim': isAllStoreSelected() }"
           :disabled="!canAddDemand"
           @click="addButton">
+          <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+          </svg>
           신규
         </button>
-        <button type="button" class="stk-list-btn stk-list-btn-del" @click="deleteButton">
+        <button type="button" class="pnc-sub-btn stk-sub-lg" @click="deleteButton">
+          <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path
+              d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round" />
+          </svg>
           삭제
         </button>
       </div>
+    </div>
     </div>
 
     <div
@@ -37,53 +55,24 @@
       <div
         v-for="(i, index) in rowData"
         :key="i.strDemandNo + '-' + index"
-        class="rounded-2xl border bg-white p-3 shadow-sm active:scale-[0.99] transition"
-        :class="isUnissuedDemand(i) ? 'border-amber-200' : 'border-slate-200'"
+        class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm active:scale-[0.99] transition"
         @click="openDetail(i)">
         <div class="flex items-start gap-3">
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-2">
-              <span class="text-sm font-bold text-slate-800 truncate">
+              <span class="text-[17px] font-bold text-slate-800 truncate">
                 {{ i.strDemandNo }}
               </span>
               <span
-                class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                class="shrink-0 rounded-full px-2.5 py-0.5 text-[13px] font-bold"
                 :class="statusBadgeClass(i)">
                 {{ i.strStatus || i.lngStatus }}
               </span>
             </div>
-            <div class="mt-1 text-xs text-slate-500">
+            <div class="mt-1.5 text-[15px] font-medium text-slate-700">
               {{ i.strStoreName || storeNameOf(i.lngStoreCode) }}
-              <span class="mx-1 text-slate-300">·</span>
+              <span class="mx-1 text-slate-400">·</span>
               {{ displayDate(i.dtmDemandDate) }}
-            </div>
-            <div class="mt-2 grid grid-cols-3 gap-1 rounded-xl bg-slate-50 px-2 py-2 text-[11px]">
-              <div>
-                <div class="text-slate-400">공급가</div>
-                <div class="mt-0.5 text-right font-semibold text-slate-800">
-                  {{ formatAmt(i.curSupply) }}
-                </div>
-              </div>
-              <div>
-                <div class="text-slate-400">부가세</div>
-                <div class="mt-0.5 text-right font-semibold text-slate-800">
-                  {{ formatAmt(i.curTax) }}
-                </div>
-              </div>
-              <div>
-                <div class="text-slate-400">합계</div>
-                <div class="mt-0.5 text-right font-semibold text-sky-700">
-                  {{ formatAmt(i.curTotal ?? toNumber(i.curSupply) + toNumber(i.curTax)) }}
-                </div>
-              </div>
-            </div>
-            <div class="mt-1.5 flex flex-wrap gap-x-3 text-[11px] text-slate-400">
-              <span v-if="datetimeOf(i, 'addedDate', 'AddedDate', 'dtmAddedDate')">
-                입력 {{ datetimeOf(i, "addedDate", "AddedDate", "dtmAddedDate") }}
-              </span>
-              <span v-if="datetimeOf(i, 'updatedDate', 'UpdatedDate', 'dtmUpdatedDate')">
-                수정 {{ datetimeOf(i, "updatedDate", "UpdatedDate", "dtmUpdatedDate") }}
-              </span>
             </div>
           </div>
           <label
@@ -91,12 +80,38 @@
             @click.stop>
             <input
               type="checkbox"
-              class="h-5 w-5 accent-sky-600"
+              class="stk-list-check h-5 w-5"
               v-model="i.Selected"
               :disabled="!isUnissuedDemand(i)"
               true-value="true"
               false-value="false" />
           </label>
+        </div>
+        <!-- 금액·입력/수정 시각: 체크박스 칸까지 카드 전체 폭 사용 -->
+        <!-- 금액: 세로 목록 (항목 왼쪽, 금액 오른쪽 끝) -->
+        <div class="mt-3 rounded-xl bg-slate-50 px-4 py-2.5 text-[15px]">
+          <div class="flex items-center justify-between py-1">
+            <span class="font-semibold text-slate-600">공급가</span>
+            <span class="font-bold text-slate-800">{{ formatAmt(i.curSupply) }}</span>
+          </div>
+          <div class="flex items-center justify-between py-1">
+            <span class="font-semibold text-slate-600">부가세</span>
+            <span class="font-bold text-slate-800">{{ formatAmt(i.curTax) }}</span>
+          </div>
+          <div class="mt-1 flex items-center justify-between border-t border-slate-200 pt-2 pb-0.5">
+            <span class="font-bold text-slate-800">합계</span>
+            <span class="stk-accent text-[17px] font-bold">
+              {{ formatAmt(i.curTotal ?? toNumber(i.curSupply) + toNumber(i.curTax)) }}
+            </span>
+          </div>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-x-3 gap-y-0.5 text-[13px] text-slate-600">
+          <span v-if="datetimeOf(i, 'addedDate', 'AddedDate', 'dtmAddedDate')">
+            입력 {{ datetimeOf(i, "addedDate", "AddedDate", "dtmAddedDate") }}
+          </span>
+          <span v-if="datetimeOf(i, 'updatedDate', 'UpdatedDate', 'dtmUpdatedDate')">
+            수정 {{ datetimeOf(i, "updatedDate", "UpdatedDate", "dtmUpdatedDate") }}
+          </span>
         </div>
       </div>
     </div>
@@ -116,95 +131,99 @@
     @STORE_NM="STORE_NM"
     select-store-label="선택"></MobileDateStore>
 
+  <!-- 청구 상세: 아래에서 위로 밀려 올라오고, 닫으면 아래로 내려감 -->
+  <Transition name="stk-sheet">
   <div
     class="fixed inset-0 z-[70] flex flex-col bg-slate-50"
     style="height: 100dvh"
     v-if="open">
     <div class="flex h-full w-full flex-col overflow-hidden bg-slate-50">
-      <div class="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200">
-        <div>
-          <h2 class="text-lg font-bold text-slate-800">청구 등록</h2>
-          <p class="text-[11px] text-slate-500">
-            입력 {{ enteredCount.toLocaleString() }}건
-            <span v-if="!canEditDemand"> · 수정 불가</span>
-          </p>
-        </div>
-        <div class="flex gap-2">
+      <!-- ① 머리줄: 제목·청구번호·닫기 + 청구일자·매장 (한 덩어리로 줄여 품목 목록 칸을 넓게). 저장은 아래 고정 줄 -->
+      <div class="stk-head">
+        <div class="flex items-center justify-between gap-3">
+          <div class="min-w-0 flex items-baseline gap-2">
+            <h2 class="shrink-0 leading-tight text-slate-800">청구 등록</h2>
+            <span class="stk-head-no">{{ scond3 || "신규 등록" }}</span>
+          </div>
           <button
             type="button"
-            class="stk-list-btn stk-list-btn-save"
-            :disabled="!canEditDemand"
-            @click="saveButton">
-            저장
-          </button>
-          <button
-            type="button"
-            class="stk-list-btn stk-list-btn-close"
+            class="pnc-sub-btn pnc-sub-btn--gray stk-head-close shrink-0"
             @click="open = false">
+            <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+            </svg>
             닫기
           </button>
         </div>
-      </div>
-
-      <div class="mx-3 mb-2 rounded-2xl bg-white p-3 shadow-sm border border-slate-200">
-        <div class="grid grid-cols-2 gap-2 text-xs">
-          <label class="block">
-            <span class="mb-1 block text-slate-500">청구일자</span>
+        <!-- 청구매장(글자, 남는 폭 전부·두 줄까지) + 청구일자(필요한 폭만) -->
+        <div class="stk-head-row2">
+          <div class="stk-head-store" :title="storeNameOf(scond2)">
+            <font-awesome-icon :icon="['fas', 'location-dot']" class="stk-head-store-ico" />
+            <span>{{ storeNameOf(scond2) || "-" }}</span>
+          </div>
+          <label class="stk-head-date">
+            <font-awesome-icon :icon="['far', 'calendar']" class="stk-head-date-ico" />
             <input
               type="date"
-              class="stk-field"
+              aria-label="청구일자"
               v-model="scond"
+              :min="disabled ? undefined : todayDemandDate()"
               :disabled="disabled"
               @change="searchButton2" />
           </label>
-          <label class="block">
-            <span class="mb-1 block text-slate-500">청구번호</span>
-            <input type="text" class="stk-field bg-slate-100" v-model="scond3" disabled />
-          </label>
-          <label class="col-span-2 block">
-            <span class="mb-1 block text-slate-500">청구매장</span>
-            <select class="stk-field bg-slate-100" disabled v-model="scond2">
-              <option
-                v-for="i in optionList"
-                :key="'p-' + i.lngStoreCode"
-                :value="i.lngStoreCode">
-                {{ i.strName }}
-              </option>
-            </select>
-          </label>
         </div>
       </div>
 
-      <div class="stk-item-head">
-        <div class="stk-tabs">
-          <button
-            type="button"
-            class="stk-tab"
-            :class="{ 'is-on': itemTab === 'all' }"
-            @click="itemTab = 'all'">
-            전체
-          </button>
-          <button
-            type="button"
-            class="stk-tab"
-            :class="{ 'is-on': itemTab === 'entered' }"
-            @click="itemTab = 'entered'">
-            청구 품목
-          </button>
-        </div>
-        <div class="stk-item-count">{{ visibleItems.length.toLocaleString() }}</div>
-      </div>
-
-      <label class="stk-search">
-        <span class="stk-search-inner">
-          <font-awesome-icon :icon="['fas', 'magnifying-glass']" />
+      <!-- ② 품목 검색: 둥근 회색 검색칸(일반 모바일 검색 모양). 한글 조합 중에도 바로 걸러짐(초성 포함), 지우기 버튼 -->
+      <div class="stk-search-wrap">
+        <label class="stk-search">
+          <font-awesome-icon :icon="['fas', 'magnifying-glass']" class="stk-search-ico" />
           <input
-            v-model="itemKeyword"
-            type="search"
-            placeholder="품목 검색"
-            enterkeyhint="search" />
-        </span>
-      </label>
+            :value="itemKeyword"
+            type="text"
+            placeholder="품목 이름·초성·코드"
+            enterkeyhint="search"
+            autocomplete="off"
+            @input="onItemKeyword"
+            @compositionupdate="onItemKeyword"
+            @compositionend="onItemKeyword"
+            @keydown.enter.prevent="$event.target.blur()" />
+          <button
+            v-if="itemKeyword"
+            type="button"
+            class="stk-search-clear"
+            aria-label="검색어 지우기"
+            @click.prevent="itemKeyword = ''">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M7 7l10 10M17 7L7 17" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" />
+            </svg>
+          </button>
+        </label>
+      </div>
+
+      <!-- ③ 보기 전환: 전체 / 청구 품목 (건수 포함). 수정할 수 없는 청구는 청구 품목만 보여서 전환 없음 -->
+      <div v-if="viewOnly" class="stk-search-result">
+        청구 품목 {{ enteredCount.toLocaleString() }}개 · 조회만 가능
+      </div>
+      <div v-else class="stk-tabs">
+        <button
+          type="button"
+          class="stk-tab"
+          :class="{ 'is-on': itemTab === 'all' }"
+          @click="itemTab = 'all'">
+          전체 <span class="stk-tab-count">{{ (rowData2 || []).length.toLocaleString() }}</span>
+        </button>
+        <button
+          type="button"
+          class="stk-tab"
+          :class="{ 'is-on': itemTab === 'entered' }"
+          @click="itemTab = 'entered'">
+          청구 품목 <span class="stk-tab-count">{{ enteredCount.toLocaleString() }}</span>
+        </button>
+      </div>
+      <div v-if="itemKeyword" class="stk-search-result">
+        검색 결과 {{ visibleItems.length.toLocaleString() }}개
+      </div>
 
       <div class="flex-1 min-h-0 overflow-y-auto bg-white">
         <div
@@ -216,78 +235,126 @@
           v-for="(item, idx) in visibleItems"
           :key="item.lngStockID + '-' + idx"
           class="stk-item"
-          :class="{ 'is-on': toInt(item.dblDemandQty) > 0 }">
-          <div class="stk-item-left">
+          :class="{ 'is-on': toInt(item.dblDemandQty) > 0, 'is-locked': qtyLocked(item) }">
+          <div class="stk-item-top">
             <input
               type="checkbox"
               class="stk-check"
               :checked="toInt(item.dblDemandQty) > 0"
-              :disabled="!canEditDemand"
+              :disabled="qtyLocked(item)"
+              :aria-label="stockNameOf(item) + ' 청구'"
               @change="onItemCheck(item, $event)" />
-            <div class="min-w-0">
-              <div class="stk-code">{{ stockCodeOf(item) }}</div>
+            <div class="min-w-0 flex-1">
               <div class="stk-name">{{ stockNameOf(item) }}</div>
-              <div v-if="packOf(item)" class="stk-meta">{{ packOf(item) }}</div>
-              <div v-if="unitOf(item)" class="stk-unit">
-                <span>단위</span>
-                <strong>{{ unitOf(item) }}</strong>
+              <div class="stk-meta">
+                <span>{{ stockCodeOf(item) }}</span>
+                <span v-if="unitOf(item)"> · 단위 <strong>{{ unitOf(item) }}</strong></span>
+                <span v-if="packOf(item)"> · {{ packOf(item) }}</span>
+                <span v-if="specOf(item)"> · 규격 {{ specOf(item) }}</span>
+                <span v-if="traitOf(item)"> · 특성 {{ traitOf(item) }}</span>
               </div>
-              <div v-if="specOf(item)" class="stk-meta">규격 {{ specOf(item) }}</div>
-              <div v-if="traitOf(item)" class="stk-meta">특성 {{ traitOf(item) }}</div>
             </div>
           </div>
-          <div class="stk-item-right">
-            <div class="stk-price-row">
-              <span>단가</span>
-              <strong>{{ formatAmt(unitPriceOf(item)) }}원</strong>
-            </div>
-            <div class="stk-price-row">
-              <span>수량</span>
-              <div class="stk-stepper">
-                <button
-                  type="button"
-                  :disabled="!canEditDemand"
-                  @click="stepQty(item, -1)">
-                  −
-                </button>
-                <input
-                  type="text"
-                  inputmode="numeric"
-                  :value="toInt(item.dblDemandQty)"
-                  :disabled="!canEditDemand"
-                  @input="onDemandQtyInput(item, $event)" />
-                <button
-                  type="button"
-                  :disabled="!canEditDemand"
-                  @click="stepQty(item, 1)">
-                  +
-                </button>
+          <div class="stk-item-bottom">
+            <div class="min-w-0">
+              <div class="stk-price">
+                <strong>{{ formatAmt(unitPriceOf(item)) }}</strong>원<span v-if="unitOf(item)" class="stk-price-unit"> / {{ unitOf(item) }}</span>
+              </div>
+              <div v-if="toInt(item.dblDemandQty) > 0" class="stk-amount">
+                금액 <strong>{{ formatAmt(toNumber(item.curSupply) + toNumber(item.curTax)) }}원</strong>
+              </div>
+              <div v-if="toInt(item.dblDemandQty) > 0" class="stk-amount-sub">
+                {{ toNumber(item.curTax) > 0 ? "공급가 " + formatAmt(item.curSupply) + " + 부가세 " + formatAmt(item.curTax) : "면세 (부가세 없음)" }}
               </div>
             </div>
-            <div class="stk-price-row is-sum">
-              <span>공급가</span>
-              <strong>{{ formatAmt(item.curSupply) }}원</strong>
-            </div>
-            <div class="stk-price-row is-sum">
-              <span>부가세</span>
-              <strong>{{ formatAmt(item.curTax) }}원</strong>
+            <div class="stk-stepper">
+              <button
+                type="button"
+                aria-label="수량 1 빼기"
+                :disabled="qtyLocked(item) || toInt(item.dblDemandQty) <= 0"
+                @click="stepQty(item, -1)">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+                </svg>
+              </button>
+              <input
+                type="text"
+                inputmode="numeric"
+                aria-label="수량"
+                :value="toInt(item.dblDemandQty)"
+                :disabled="qtyLocked(item)"
+                @focus="$event.target.select()"
+                @input="onDemandQtyInput(item, $event)" />
+              <button
+                type="button"
+                aria-label="수량 1 더하기"
+                :disabled="qtyLocked(item)"
+                @click="stepQty(item, 1)">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+                </svg>
+              </button>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- ④ 아래 고정 줄: [코멘트] [청구 n개 · 합계] [저장] 한 줄. 코멘트는 누르면 입력칸이 열림 -->
       <div
-        class="border-t bg-white p-3"
-        style="padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px))">
-        <div class="mb-1 text-xs font-semibold text-slate-500">코멘트</div>
+        class="stk-footer"
+        style="padding-bottom: calc(0.55rem + env(safe-area-inset-bottom, 0px))">
+        <p v-if="!canEditDemand || closeState.banned" class="stk-footer-note">
+          {{ !canEditDemand ? "출고가 진행된 청구라 수정할 수 없습니다." : "청구마감 시간이 지나 저장할 수 없습니다." }}
+        </p>
         <textarea
+          v-if="memoOpen"
+          ref="memoRef"
           v-model="scond4"
-          class="w-full h-16 rounded-xl border border-slate-300 p-2 text-base focus:border-blue-600 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-          :disabled="!canEditDemand"
-          placeholder="메모를 입력하세요"></textarea>
+          rows="2"
+          class="stk-memo"
+          :disabled="!canEditDemand || closeState.banned"
+          placeholder="코멘트를 입력하세요"></textarea>
+        <div class="stk-footer-row">
+          <button
+            type="button"
+            class="stk-memo-btn"
+            :class="{ 'is-on': memoOpen, 'has-memo': String(scond4 || '').trim() }"
+            :aria-label="memoOpen ? '코멘트 닫기' : '코멘트 열기'"
+            @click="toggleMemo">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                d="M4 5h16v11H9l-5 4V5z"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round" />
+            </svg>
+            <span>코멘트</span>
+          </button>
+          <div class="stk-total">
+            <span class="stk-total-cnt">청구 <strong>{{ enteredCount.toLocaleString() }}</strong>개 · 부가세 포함</span>
+            <span class="stk-total-amt">{{ formatAmt(enteredTotal) }}원</span>
+          </div>
+          <button
+            type="button"
+            class="stk-save-btn"
+            :disabled="!canEditDemand || closeState.banned"
+            @click="saveButton">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path
+                d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4zM8 4v5h7V4M8 20v-6h8v6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linejoin="round" />
+            </svg>
+            저장
+          </button>
+        </div>
       </div>
     </div>
   </div>
+  </Transition>
 </template>
 
 <script setup>
@@ -298,10 +365,21 @@ import {
   getStockDetail22,
   InsertDemandMasterDetail2,
   UpdateDemandMasterDetail2,
+  getCreditBlock2,
+  getDemandAudit2,
 } from "@/api/vuepos";
 import { formatLocalDate } from "@/customFunc/customFunc";
+import { buildCreditNotice } from "@/utils/creditBlock";
+import { matchNameWithChoseong } from "@/utils/choseongFilter";
+import {
+  checkDemandClose,
+  DEMAND_CLOSE_MESSAGE,
+  DEMAND_QTY_LOCK_MESSAGE,
+  isDemandAuditPermitted,
+  isDemandItemClosed,
+} from "@/utils/demandCloseRule";
 import Swal from "sweetalert2";
-import { computed, onMounted, ref } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { useStore } from "vuex";
 import MobileDateStore from "../component/mobileDateStore.vue";
 
@@ -344,7 +422,43 @@ const isAllStoreSelected = () => {
   return code !== "" && Number(code) === 0;
 };
 
-const canAddDemand = computed(() => !isAllStoreSelected());
+/** 여신 차단 매장(옛 POS 청구등록과 같은 기준) — 신규·저장·삭제 막음 */
+const creditBlocked = ref(false);
+// 매장 미선택은 버튼을 살려 두고 누르면 안내 (addButton), 여신 차단만 비활성
+const canAddDemand = computed(() => !creditBlocked.value);
+
+const checkCreditBlock = async () => {
+  creditBlocked.value = false;
+  if (isAllStoreSelected()) return;
+  try {
+    const res = await getCreditBlock2(lngStoreGroup(), lngStoreCode());
+    const notice = buildCreditNotice(res.data?.List?.[0]);
+    creditBlocked.value = notice.blocked;
+    if (notice.show) {
+      await mAlert({
+        title: notice.title,
+        html: notice.html,
+        icon: notice.blocked ? "error" : "warning",
+        confirmButtonText: "확인",
+      });
+    }
+  } catch (error) {
+    // 여신 조회 실패는 청구를 막지 않음 (옛 화면도 조회 실패 시 팝업 없음)
+  }
+};
+const alertCreditBlocked = () =>
+  mAlert({
+    title: "청구등록 차단 매장",
+    text: "여신 차단 매장이라 청구를 등록·수정·삭제할 수 없습니다.",
+    icon: "error",
+    confirmButtonText: "확인",
+  });
+
+// 매장을 고르면(처음 정해질 때 포함) 그 매장 기준으로 여신 차단 확인
+// (매장코드·매장명이 같은 시점에 바뀌므로 둘을 함께 지켜봄 — 한 번만 확인)
+watch([selectStoreCd, selectStoreName], () => {
+  checkCreditBlock();
+});
 
 const optionList = ref([]);
 const rowData = ref([]);
@@ -451,6 +565,40 @@ const datetimeOf = (row, ...keys) => {
 
 const parseDemandDate = (raw) => toDateInput(raw);
 
+/**
+ * 모바일 알림창 — 성공은 아래쪽에 잠깐 떴다 사라지는 알림, 그 밖(경고·오류·안내)은 큰 글씨 모바일 창.
+ * 반환값은 Swal.fire 와 같은 Promise (await 하는 곳 그대로 동작)
+ */
+const mAlert = (opts = {}) => {
+  // opts.toast: 경고도 아래쪽 알림으로 잠깐 띄움 (매장 미선택 신규 안내, 2026-12-09)
+  if ((opts.icon === "success" || opts.toast) && !opts.showCancelButton) {
+    return Swal.fire({
+      toast: true,
+      position: "bottom",
+      icon: opts.icon || "success",
+      title: opts.text || opts.title,
+      showConfirmButton: false,
+      timer: 1600,
+      timerProgressBar: false,
+      customClass: { popup: "m-swal-toast", title: "m-swal-toast-title" },
+    });
+  }
+  return Swal.fire({
+    ...opts,
+    width: "min(92vw, 24rem)",
+    buttonsStyling: false,
+    customClass: {
+      popup: "m-swal",
+      icon: "m-swal-icon",
+      title: "m-swal-title",
+      htmlContainer: "m-swal-text",
+      actions: "m-swal-actions",
+      confirmButton: "m-swal-btn m-swal-btn-ok",
+      cancelButton: "m-swal-btn m-swal-btn-cancel",
+    },
+  });
+};
+
 const storeNameOf = (code) =>
   optionList.value.find(
     (item) => String(item.lngStoreCode) === String(code)
@@ -476,10 +624,19 @@ const packOf = (item) =>
 const traitOf = (item) =>
   textOf(item, "strProperty", "strCharName", "strTraitName", "strClassName");
 
+/** 품목 검색어 — 한글 조합 중인 글자까지 바로 반영 */
+const onItemKeyword = (e) => {
+  itemKeyword.value = e?.target?.value ?? "";
+};
+
+/** 수정할 수 없는 청구(부분출고 이후 상태, 청구마감 지남) — 전체 자재 대신 청구한 품목만 보여 줌 (2026-12-09) */
+const viewOnly = computed(() => !canEditDemand.value || closeState.value.banned);
+
 const visibleItems = computed(() => {
   const word = itemKeyword.value.trim().toLowerCase();
+  const enteredOnly = viewOnly.value || itemTab.value === "entered";
   return (rowData2.value || []).filter((item) => {
-    if (itemTab.value === "entered" && toInt(item.dblDemandQty) <= 0) return false;
+    if (enteredOnly && toInt(item.dblDemandQty) <= 0) return false;
     if (!word) return true;
     const blob = [
       stockCodeOf(item),
@@ -491,7 +648,8 @@ const visibleItems = computed(() => {
     ]
       .join(" ")
       .toLowerCase();
-    return blob.includes(word);
+    // 코드·단위·규격 등은 그대로 포함 검색, 자재명은 초성도 (예: ㅋㅍ → 커피)
+    return blob.includes(word) || matchNameWithChoseong(stockNameOf(item), word);
   });
 });
 
@@ -501,13 +659,13 @@ const resetItemFinder = () => {
 };
 
 const stepQty = (item, delta) => {
-  if (!canEditDemand.value) return;
+  if (qtyLocked(item)) return;
   item.dblDemandQty = Math.max(0, toInt(item.dblDemandQty) + delta);
   recalcDemandRow(item);
 };
 
 const onItemCheck = (item, event) => {
-  if (!canEditDemand.value) return;
+  if (qtyLocked(item)) return;
   item.dblDemandQty = event.target.checked ? Math.max(1, toInt(item.dblDemandQty)) : 0;
   recalcDemandRow(item);
 };
@@ -558,6 +716,37 @@ const enteredCount = computed(
   () => (rowData2.value || []).filter((item) => toInt(item.dblDemandQty) > 0).length
 );
 
+/** 코멘트 입력칸 — 평소 닫아 두고(목록 칸 확보) 버튼으로 열기. 청구를 열 때마다 닫힌 상태로 */
+const memoOpen = ref(false);
+const memoRef = ref(null);
+const toggleMemo = async () => {
+  memoOpen.value = !memoOpen.value;
+  if (memoOpen.value) {
+    await nextTick();
+    memoRef.value?.focus();
+  }
+};
+watch(open, (isOpen) => {
+  if (isOpen) memoOpen.value = false;
+});
+
+/** 청구 품목 합계 (공급가 + 부가세) — 아래 고정 줄에 표시 */
+const enteredTotal = computed(() =>
+  (rowData2.value || [])
+    .filter((item) => toInt(item.dblDemandQty) > 0)
+    .reduce((sum, item) => sum + toNumber(item.curSupply) + toNumber(item.curTax), 0)
+);
+
+/** 수정 가능한 청구 — 미발주·부분발주·발주완료(01~03)만. 부분출고(04)·출고완료·부분입고·입고완료·강제마감(05~08)은 조회만 (2026-12-09) */
+const isEditableDemand = (row) => {
+  if (row == null) return false;
+  const lng = String(row.lngStatus ?? "").trim();
+  const str = String(row.strStatus ?? "").trim();
+  if (!lng && !str) return false;
+  if (lng) return ["01", "02", "03"].includes(lng.padStart(2, "0"));
+  return ["미발주", "부분발주", "발주완료"].includes(str);
+};
+
 const isUnissuedDemand = (row) => {
   if (row == null) return false;
   const lng = String(row.lngStatus ?? "").trim();
@@ -572,8 +761,8 @@ const isUnissuedDemand = (row) => {
 
 const statusBadgeClass = (row) =>
   isUnissuedDemand(row)
-    ? "bg-amber-100 text-amber-700"
-    : "bg-emerald-100 text-emerald-700";
+    ? "stk-badge-open"
+    : "stk-badge-done";
 
 const ensureSearchDates = (extraDate) => {
   const today = formatLocalDate(new Date());
@@ -588,7 +777,7 @@ const ensureSearchDates = (extraDate) => {
 
 const SEARCHNOW = async (extraDate) => {
   if (isAllStoreSelected()) {
-    await Swal.fire({
+    await mAlert({
       title: "알림",
       text: "매장을 선택해주세요.",
       icon: "warning",
@@ -617,12 +806,14 @@ const SEARCHNOW = async (extraDate) => {
 };
 
 const openDetail = async (e) => {
-  const unissued = isUnissuedDemand(e);
+  // 출고완료(05)만 수정 불가 (MiPlatform 청구등록 팝업과 같은 기준)
+  const unissued = isEditableDemand(e);
   disabled.value = true;
   canEditDemand.value = unissued;
   scond.value = parseDemandDate(e.dtmDemandDate);
   scond2.value = e.lngStoreCode;
   scond3.value = e.strDemandNo;
+  let closeResult = null;
   try {
     store.state.loading2 = true;
     const res = await getStockDetail22(
@@ -635,14 +826,20 @@ const openDetail = async (e) => {
     applyDetailList(res.data.List || []);
     scond4.value = res.data.List2?.[0]?.strComments || "";
     resetItemFinder();
+    closeResult = await applyDemandClose();
     open.value = true;
   } catch (error) {
   } finally {
     store.state.loading2 = false;
   }
+  await notifyDemandClose(closeResult);
 };
 
 const addButton = async () => {
+  if (isAllStoreSelected()) {
+    mAlert({ icon: "warning", toast: true, text: "매장을 선택해주세요." });
+    return;
+  }
   if (!canAddDemand.value) return;
   disabled.value = false;
   canEditDemand.value = true;
@@ -651,6 +848,7 @@ const addButton = async () => {
   scond3.value = "";
   scond4.value = "";
   rowData2.value = [];
+  let closeResult = null;
   try {
     store.state.loading2 = true;
     const res = await getStockDetail22(
@@ -662,15 +860,80 @@ const addButton = async () => {
     );
     applyDetailList(res.data.List || []);
     resetItemFinder();
+    closeResult = await applyDemandClose();
     open.value = true;
   } catch (error) {
   } finally {
     store.state.loading2 = false;
   }
+  await notifyDemandClose(closeResult);
 };
 
+/** 이전 일자로는 청구할 수 없음 (MiPlatform 청구등록과 같은 기준) */
+const todayDemandDate = () => formatLocalDate(new Date());
+const alertPastDemandDate = () =>
+  mAlert({
+    title: "알림",
+    text: "이전 일자로 청구 할 수 없습니다.",
+    icon: "warning",
+    confirmButtonText: "확인",
+  });
+
+/**
+ * 청구마감 규칙 (MiPlatform 청구등록 팝업과 같은 기준, src/utils/demandCloseRule.js)
+ * 모바일 세션에는 본사 구분 값(lngSubLease)이 없어 매장 계정 기준으로 본다
+ * banned  = 저장 불가(수량 전부 잠금), lockQty = 마감 지난 자재 청구수량 잠금
+ */
+const closeState = ref({ banned: false, lockQty: false });
+/** rows: 검사할 청구 상세 자재 (저장 때는 서버에서 다시 받은 최신 목록) */
+const applyDemandClose = async (rows = rowData2.value) => {
+  if (!canEditDemand.value) {
+    closeState.value = { banned: false, lockQty: false };
+    return closeState.value;
+  }
+  let permitted = false;
+  try {
+    const res = await getDemandAudit2(
+      lngStoreGroup(),
+      scond2.value || lngStoreCode()
+    );
+    permitted = isDemandAuditPermitted(res);
+  } catch (error) {
+    permitted = false;
+  }
+  closeState.value = checkDemandClose({
+    groupCd: lngStoreGroup(),
+    isHq: false,
+    demandDate: scond.value,
+    rows,
+    permitted,
+  });
+  return closeState.value;
+};
+const notifyDemandClose = (state) => {
+  if (!state || (!state.banned && !state.lockQty)) return;
+  return mAlert({
+    title: "알림",
+    text: state.banned ? DEMAND_CLOSE_MESSAGE : DEMAND_QTY_LOCK_MESSAGE,
+    icon: "warning",
+    confirmButtonText: "확인",
+  });
+};
+/** 자재 수량 입력 잠금 — 수정 불가 청구, 저장 불가, 또는 마감 지난 자재 */
+const qtyLocked = (item) =>
+  !canEditDemand.value ||
+  closeState.value.banned ||
+  (closeState.value.lockQty && isDemandItemClosed(item));
+
 const searchButton2 = async (e) => {
+  // 이전 일자를 고르면 안내 후 오늘로 되돌려 오늘 기준 자재로 다시 조회
+  if (String(e?.target?.value || "") < todayDemandDate()) {
+    await alertPastDemandDate();
+    scond.value = todayDemandDate();
+    e = { target: { value: scond.value } };
+  }
   rowData2.value = [];
+  let closeResult = null;
   try {
     store.state.loading2 = true;
     const res = await getStockDetail22(
@@ -682,17 +945,47 @@ const searchButton2 = async (e) => {
     );
     applyDetailList(res.data.List || []);
     scond4.value = res.data.List2?.[0]?.strComments || "";
+    closeResult = await applyDemandClose();
   } catch (error) {
   } finally {
     store.state.loading2 = false;
   }
+  await notifyDemandClose(closeResult);
 };
 
 const saveButton = async () => {
   if (!canEditDemand.value) {
     return;
   }
+  if (creditBlocked.value) {
+    await alertCreditBlocked();
+    return;
+  }
   const isExistingDemand = String(scond3.value || "").trim() !== "";
+  if (!isExistingDemand && String(scond.value || "") < todayDemandDate()) {
+    await alertPastDemandDate();
+    return;
+  }
+  // 청구마감 규칙 — 팝업을 띄워 둔 사이 마감 시간이 지났을 수 있어 저장 직전 최신 마감일로 다시 검사
+  let latestRows = rowData2.value;
+  try {
+    const latest = await getStockDetail22(
+      lngStoreGroup(),
+      scond2.value || lngStoreCode(),
+      "01",
+      String(scond3.value || ""),
+      String(scond.value || "").replaceAll("-", "")
+    );
+    if ((latest.data.List || []).length) latestRows = latest.data.List;
+  } catch (error) {
+    latestRows = rowData2.value;
+  }
+  if ((await applyDemandClose(latestRows)).banned) {
+    await notifyDemandClose(closeState.value);
+    return;
+  }
+  // 저장에 성공했을 때만 팝업을 닫고 다시 조회 — 실패하면 입력한 수량을 그대로 둠
+  let saved = false;
   try {
     store.state.loading2 = true;
     const saveRows = isExistingDemand
@@ -700,7 +993,8 @@ const saveButton = async () => {
           (item) =>
             toInt(item.dblDemandQty) > 0 || toInt(item.originDemandQty) > 0
         )
-      : rowData2.value || [];
+      : // 신규: 수량 0 인 자재는 보내지 않음 (MiPlatform 과 같음)
+        (rowData2.value || []).filter((item) => toInt(item.dblDemandQty) > 0);
     const ddate = saveRows
       .map((item) =>
         String(item.dtmEndDate || "").split(" ")[0].replaceAll("-", "")
@@ -747,7 +1041,8 @@ const saveButton = async () => {
           ""
         );
     if (res.data.RESULT_CD == "00") {
-      await Swal.fire({
+      saved = true;
+      await mAlert({
         title: "성공",
         text: isExistingDemand
           ? "청구등록이 수정 되었습니다."
@@ -756,7 +1051,7 @@ const saveButton = async () => {
         confirmButtonText: "확인",
       });
     } else {
-      await Swal.fire({
+      await mAlert({
         title: "경고",
         text: res.data.RESULT_NM || "청구등록 저장을 실패하였습니다.",
         icon: "warning",
@@ -764,7 +1059,7 @@ const saveButton = async () => {
       });
     }
   } catch (error) {
-    await Swal.fire({
+    await mAlert({
       title: "경고",
       text: "청구등록 저장을 실패하였습니다.",
       icon: "warning",
@@ -772,8 +1067,10 @@ const saveButton = async () => {
     });
   } finally {
     store.state.loading2 = false;
-    open.value = false;
-    await SEARCHNOW(scond.value);
+    if (saved) {
+      open.value = false;
+      await SEARCHNOW(scond.value);
+    }
   }
 };
 
@@ -782,12 +1079,16 @@ const deleteButton = async () => {
     (item) => item.Selected == true || item.Selected === "true"
   );
   if (filtered.length == 0) {
-    Swal.fire({
+    mAlert({
       title: "경고",
       text: "삭제할 청구 사항을 선택해주세요.",
       icon: "warning",
       confirmButtonText: "확인",
     });
+    return;
+  }
+  if (creditBlocked.value) {
+    await alertCreditBlocked();
     return;
   }
   try {
@@ -805,16 +1106,19 @@ const deleteButton = async () => {
       lngOperator()
     );
     if (res.data.RESULT_CD == "00") {
-      await Swal.fire({
+      await mAlert({
         title: "성공",
         text: "청구 사항이 삭제 되었습니다.",
         icon: "success",
         confirmButtonText: "확인",
       });
     } else {
-      await Swal.fire({
+      await mAlert({
         title: "경고",
-        text: "청구 사항이 삭제를 실패하였습니다.",
+        // 마감된 청구는 서버 안내(청구번호 포함)를 그대로 보여 줌
+        text: String(res.data.RESULT_NM || "").includes("마감")
+          ? res.data.RESULT_NM
+          : "청구 사항이 삭제를 실패하였습니다.",
         icon: "warning",
         confirmButtonText: "확인",
       });
@@ -858,6 +1162,98 @@ onMounted(async () => {
 });
 </script>
 
+<style>
+/* 청구등록(모바일) 어두운 화면 — scoped 블록의 전역 선택자 표기는 뒤 선택자가 버려지므로 여기 전역 블록에 둔다 */
+html[data-mtheme="dark"] .stk-badge-open {
+  background: rgb(124 156 255 / 0.16);
+  color: var(--m-accent, #7c9cff);
+}
+html[data-mtheme="dark"] .stk-badge-done {
+  background: rgb(148 163 184 / 0.16);
+  color: #cbd5e1;
+}
+html[data-mtheme="dark"] .stk-list-check {
+  accent-color: var(--m-accent, #7c9cff);
+}
+html[data-mtheme="dark"] .stk-accent,
+html[data-mtheme="dark"] .stk-amount strong,
+html[data-mtheme="dark"] .stk-tab-count,
+html[data-mtheme="dark"] .stk-item.is-on .stk-stepper input {
+  color: var(--m-accent, #7c9cff);
+}
+html[data-mtheme="dark"] .stk-item.is-on .stk-stepper,
+html[data-mtheme="dark"] .stk-check:checked {
+  border-color: var(--m-accent, #7c9cff);
+}
+
+/* 청구등록(모바일) 알림창 — Swal 은 body 에 붙어 scoped 밖에 둔다. 이 화면의 mAlert 가 붙이는 m-swal* 클래스에만 적용 */
+.swal2-popup.m-swal {
+  padding: 1.5rem 1.25rem 1.25rem;
+  border-radius: 1.25rem;
+  background: var(--m-surface, #fff);
+}
+.swal2-icon.m-swal-icon {
+  margin: 0.25rem auto 0.75rem;
+  transform: scale(0.72);
+}
+.swal2-title.m-swal-title {
+  padding: 0;
+  color: var(--m-text, #0f172a);
+  font-size: 1.3rem;
+  font-weight: 800;
+}
+.swal2-html-container.m-swal-text {
+  margin: 0.6rem 0 0;
+  padding: 0;
+  color: var(--m-text-2, #334155);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  word-break: keep-all;
+}
+.swal2-actions.m-swal-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 0.5rem;
+  width: 100%;
+  margin: 1.25rem 0 0;
+}
+.m-swal-btn {
+  flex: 1 1 0;
+  height: 3.25rem;
+  margin: 0;
+  border-radius: 0.9rem;
+  font-size: 1.125rem;
+  font-weight: 700;
+}
+.m-swal-btn-ok {
+  background: #5782ff;
+  color: #fff;
+}
+.m-swal-btn-cancel {
+  background: var(--m-surface-2, #f1f5f9);
+  color: var(--m-text-2, #334155);
+}
+.swal2-popup.m-swal-toast {
+  width: auto;
+  max-width: 92vw;
+  margin-bottom: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+  padding: 0.75rem 1.1rem;
+  border-radius: 999px;
+  background: #1e293b;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.25);
+}
+.swal2-popup.m-swal-toast .swal2-icon {
+  margin: 0 0.6rem 0 0;
+  transform: scale(0.8);
+}
+.swal2-title.m-swal-toast-title {
+  margin: 0;
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+}
+</style>
+
 <style scoped>
 /* 입력: 높이 44px, 글자 16px(iOS 입력 시 화면 확대·밀림 방지) */
 .stk-field {
@@ -873,6 +1269,14 @@ onMounted(async () => {
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 
+/* 상단 청구일자·청구매장 — 목록 칸을 넓히려고 낮게 */
+.stk-field-sm {
+  height: 2.25rem;
+  padding: 0 0.5rem;
+  border-radius: 0.6rem;
+  font-size: calc(0.9375rem * var(--m-fs, 1));
+}
+
 .stk-field:focus {
   border-color: #2563eb;
   box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
@@ -885,258 +1289,442 @@ onMounted(async () => {
 }
 
 /* 버튼: 높이 44px, 눌림 표시 */
-.stk-list-btn {
-  min-width: 3.5rem;
+
+/* 목록 신규·삭제: 공통 서브 버튼(pnc-sub-btn)을 손가락으로 누르기 좋게 크게 */
+.stk-sub-lg {
   height: 2.75rem;
+  min-height: 2.75rem;
   padding: 0 1rem;
   border-radius: 0.75rem;
   font-size: calc(0.9375rem * var(--m-fs, 1));
   font-weight: 700;
+  gap: 0.35rem;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.15s ease, filter 0.15s ease;
+}
+.stk-sub-lg .pnc-sub-btn__icon {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+/* 건수·신규·삭제 줄 고정: 헤더(3.25rem) 바로 아래에 붙이고, 위 여백으로 조회 바(9vh) 자리까지 불투명 바탕(bg-slate-50)으로 덮음.
+   조회 바(mds-bar, z-index 45)는 이 바탕 위에 그대로 보이고, 아래로 지나가는 카드는 틈 없이 가려짐 */
+.stk-list-bar {
+  position: sticky;
+  top: 3.25rem;
+  z-index: 30;
+  /* 조회 바 높이(9vh)만큼만 비워 줄을 조회 바 바로 아래로 붙임 (예전 16vh 여백보다 목록 공간 확보) */
+  padding-top: 9vh;
+  padding-bottom: 0.375rem;
+}
+/* 목록 카드 색: 상세 화면과 같은 파랑 하나. 수정 가능한 미발주 = 파랑 배지, 진행된 청구 = 회색 배지 (본문 주황 금지) */
+.stk-accent {
+  color: #3b63e0;
+}
+.stk-list-check {
+  accent-color: #3b63e0;
+}
+.stk-badge-open {
+  background: #eef2ff;
+  color: #3b63e0;
+}
+.stk-badge-done {
+  background: #f1f5f9;
+  color: #475569;
+}
+/* 매장 미선택: 비활성처럼 흐리게만 보이고 누르면 "매장을 선택해주세요." 안내 */
+.pnc-sub-btn.stk-btn-dim {
+  opacity: 0.45;
 }
 
-.stk-list-btn:not(:disabled):active {
-  transform: scale(0.96);
-  filter: brightness(0.92);
+/* 청구 상세 열기·닫기: 아래에서 밀려 올라오기 */
+.stk-sheet-enter-active,
+.stk-sheet-leave-active {
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
 }
 
-.stk-list-btn-new {
-  background: #5782ff;
-  color: #fff;
+.stk-sheet-enter-from,
+.stk-sheet-leave-to {
+  transform: translateY(100%);
+  opacity: 0.6;
 }
 
-.stk-list-btn-new:disabled {
-  background: var(--m-surface-3, #cbd5e1);
-  color: #fff;
-}
+/* 색: 흰 바탕 + 글자 진한 회색 + 강조 파랑 한 가지 (주황·노랑 안 씀) */
 
-.stk-list-btn-del {
-  background: #ef4444;
-  color: #fff;
-}
-
-.stk-list-btn-save {
-  background: #5782ff;
-  color: #fff;
-}
-
-.stk-list-btn-save:disabled {
-  background: var(--m-surface-3, #cbd5e1);
-  color: #fff;
-}
-
-.stk-list-btn-close {
+/* ① 머리줄 + 청구일자·매장 */
+.stk-head {
+  flex-shrink: 0;
+  padding: 0.65rem 0.75rem 0.7rem 1rem;
   background: var(--m-surface, #fff);
-  color: var(--m-text-2, #475569);
-  border: 1px solid var(--m-border, #e2e8f0);
 }
 
-.stk-item-head {
+.stk-head h2 {
+  font-size: calc(1.2rem * var(--m-fs, 1));
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.stk-head-no {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(0.875rem * var(--m-fs, 1));
+  font-weight: 500;
+  color: var(--m-text-3, #64748b);
+}
+
+.stk-head-close {
+  height: 2.25rem;
+  min-height: 2.25rem;
+  padding: 0 0.7rem;
+  border-radius: 0.6rem;
+  font-size: calc(0.875rem * var(--m-fs, 1));
+}
+
+.stk-head-row2 {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0 0.75rem 0.45rem;
+  gap: 0.75rem;
+  margin-top: 0.45rem;
 }
 
-.stk-tabs {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  flex: 1;
-  border: 1px solid var(--m-border, #e2e8f0);
-  border-radius: 0.65rem;
+.stk-head-store {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: 0.35rem;
+  min-width: 0;
+  color: var(--m-text, #0f172a);
+  font-size: calc(1rem * var(--m-fs, 1));
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.stk-head-store span {
+  display: -webkit-box;
   overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  word-break: keep-all;
+}
+
+.stk-head-store-ico {
+  flex-shrink: 0;
+  margin-top: 0.2rem;
+  color: #3b63e0;
+  font-size: 0.9rem;
+}
+
+.stk-head-date {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  height: 2.25rem;
+  padding: 0 0.35rem 0 1.85rem;
+  border: 1px solid var(--m-border, #e2e8f0);
+  border-radius: 0.6rem;
   background: var(--m-surface, #fff);
 }
 
-.stk-tab {
-  height: 2.75rem;
-  font-size: calc(0.875rem * var(--m-fs, 1));
-  font-weight: 700;
+.stk-head-date-ico {
+  position: absolute;
+  left: 0.6rem;
   color: var(--m-text-3, #64748b);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+.stk-head-date input {
+  width: 7.6rem;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--m-text, #0f172a);
+  font-size: calc(0.875rem * var(--m-fs, 1));
+  font-weight: 600;
+  outline: none;
+  opacity: 1;
+}
+
+.stk-head-date input::-webkit-calendar-picker-indicator {
+  margin: 0;
+  padding: 0;
+  width: 0.9rem;
+  opacity: 0.5;
+}
+
+.stk-head-date:focus-within {
+  border-color: #3b63e0;
+  box-shadow: 0 0 0 3px rgba(59, 99, 224, 0.12);
+}
+
+/* ② 품목 검색 — 둥근 회색 검색칸 */
+.stk-search-wrap {
+  flex-shrink: 0;
+  padding: 0 0.75rem 0.6rem;
   background: var(--m-surface, #fff);
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.stk-tab:active {
-  background: var(--m-surface-2, #f1f5f9);
-}
-
-.stk-tab.is-on {
-  background: var(--m-accent-weak, #eff4ff);
-  color: #5782ff;
-}
-
-.stk-item-count {
-  min-width: 1.5rem;
-  text-align: right;
-  font-size: calc(0.8rem * var(--m-fs, 1));
-  font-weight: 700;
-  color: var(--m-text-4, #94a3b8);
 }
 
 .stk-search {
   display: flex;
   align-items: center;
-  justify-content: center;
-  margin: 0 0.75rem 0.55rem;
-  flex-shrink: 0;
+  gap: 0.55rem;
   height: 2.75rem;
-  padding: 0 0.85rem;
-  border-radius: 0.75rem;
-  background: #5782ff;
-  color: #fff;
+  padding: 0 0.3rem 0 1rem;
+  border: 1.5px solid transparent;
+  border-radius: 0.8rem;
+  background: var(--m-surface-2, #f1f5f9);
+  color: var(--m-text-3, #64748b);
+  cursor: text;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
 }
 
-.stk-search-inner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  max-width: 100%;
+.stk-search:focus-within {
+  border-color: #3b63e0;
+  background: var(--m-surface, #fff);
+  color: #3b63e0;
+}
+
+.stk-search-ico {
+  flex-shrink: 0;
+  font-size: 1.05rem;
 }
 
 .stk-search input {
-  width: auto;
-  min-width: 5.2rem;
-  max-width: min(70vw, 16rem);
-  field-sizing: content;
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
   padding: 0;
   border: 0;
   background: transparent;
-  color: #fff;
-  font-size: calc(1rem * var(--m-fs, 1));
-  font-weight: 700;
+  color: var(--m-text, #0f172a);
+  font-size: calc(1.0625rem * var(--m-fs, 1));
+  font-weight: 500;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .stk-search input::placeholder {
-  color: rgba(255, 255, 255, 0.92);
+  color: var(--m-text-3, #64748b);
 }
 
-.stk-search input:focus {
-  outline: none;
+.stk-search-clear {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 999px;
+  color: var(--m-text-3, #64748b);
+  -webkit-tap-highlight-color: transparent;
 }
 
-.stk-item {
+.stk-search-clear svg {
+  width: 1.15rem;
+  height: 1.15rem;
+}
+
+.stk-search-clear:active {
+  background: var(--m-surface-3, #e2e8f0);
+}
+
+/* ③ 보기 전환: 회색 바탕 위 흰 선택칸 (세그먼트) */
+.stk-tabs {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(10.25rem, 1fr);
+  grid-template-columns: 1fr 1fr;
+  flex-shrink: 0;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0.25rem;
   border-bottom: 1px solid var(--m-border, #e2e8f0);
   background: var(--m-surface, #fff);
 }
 
-.stk-item.is-on {
-  background: var(--m-surface-2, #f8fbff);
+.stk-tabs {
+  margin: 0 0.75rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: var(--m-surface-2, #f1f5f9);
 }
 
-.stk-item-left {
+.stk-tab {
+  height: 2.4rem;
+  border-radius: 0.55rem;
+  font-size: calc(0.9375rem * var(--m-fs, 1));
+  font-weight: 600;
+  color: var(--m-text-3, #64748b);
+  background: transparent;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.stk-tab.is-on {
+  background: var(--m-surface, #fff);
+  color: var(--m-text, #0f172a);
+  font-weight: 700;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+}
+
+.stk-tab-count {
+  margin-left: 0.25rem;
+  color: #3b63e0;
+  font-variant-numeric: tabular-nums;
+}
+
+.stk-search-result {
+  flex-shrink: 0;
+  padding: 0.5rem 1rem 0;
+  font-size: calc(0.875rem * var(--m-fs, 1));
+  font-weight: 600;
+  color: var(--m-text-2, #334155);
+}
+
+/* 품목 한 개: 위(선택·이름·코드) / 아래(단가·금액, 수량) — 선택 표시는 둥근 체크와 수량칸 강조로만 */
+.stk-item {
+  padding: 0.9rem 1rem 0.9rem 0.85rem;
+  border-bottom: 1px solid var(--m-border, #e2e8f0);
+  background: var(--m-surface, #fff);
+}
+
+.stk-item-top {
   display: flex;
-  gap: 0.4rem;
-  min-width: 0;
-  padding: 0.7rem 0.45rem 0.7rem 0.7rem;
+  align-items: flex-start;
+  gap: 0.7rem;
 }
 
 .stk-check {
   flex-shrink: 0;
-  width: 1.375rem;
-  height: 1.375rem;
-  margin: 0.1rem 0.25rem 0 0;
-  accent-color: #5782ff;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0.05rem 0 0;
+  border: 2px solid var(--m-border-strong, #cbd5e1);
+  border-radius: 999px;
+  background: var(--m-surface, #fff) no-repeat center / 0.9rem;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-.stk-code {
-  font-size: calc(0.78rem * var(--m-fs, 1));
-  font-weight: 700;
-  color: var(--m-text-2, #334155);
+.stk-check:checked {
+  border-color: #3b63e0;
+  background-color: #3b63e0;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.stk-check:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .stk-name {
-  margin-top: 0.1rem;
-  font-size: calc(0.82rem * var(--m-fs, 1));
+  font-size: calc(1.0625rem * var(--m-fs, 1));
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
   color: var(--m-text, #0f172a);
   word-break: keep-all;
 }
 
 .stk-meta {
-  margin-top: 0.1rem;
-  font-size: calc(0.72rem * var(--m-fs, 1));
-  line-height: 1.3;
+  margin-top: 0.15rem;
+  font-size: calc(0.875rem * var(--m-fs, 1));
+  line-height: 1.4;
   color: var(--m-text-3, #64748b);
 }
 
-.stk-unit {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-  margin-top: 0.4rem;
-  padding-top: 0.35rem;
-  border-top: 1px solid var(--m-border, #e2e8f0);
-  font-size: calc(0.72rem * var(--m-fs, 1));
-  color: var(--m-text-3, #64748b);
+.stk-meta strong {
+  font-weight: 600;
+  color: var(--m-text-2, #334155);
 }
 
-.stk-unit strong {
-  color: var(--m-text, #0f172a);
-  font-size: calc(0.78rem * var(--m-fs, 1));
-  font-weight: 700;
-}
-
-.stk-item-right {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.28rem;
-  padding: 0.65rem 0.7rem 0.65rem 0.55rem;
-  border-left: 1px solid var(--m-border, #e2e8f0);
-}
-
-.stk-price-row {
+.stk-item-bottom {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.35rem;
-  font-size: calc(0.72rem * var(--m-fs, 1));
+  gap: 0.75rem;
+  margin-top: 0.55rem;
+  padding-left: 2.2rem;
+}
+
+.stk-price {
+  font-size: calc(0.9375rem * var(--m-fs, 1));
+  font-weight: 600;
+  color: var(--m-text, #0f172a);
+}
+
+.stk-price strong {
+  font-size: calc(1.1875rem * var(--m-fs, 1));
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.stk-price-unit {
+  font-size: calc(0.8125rem * var(--m-fs, 1));
+  font-weight: 500;
   color: var(--m-text-3, #64748b);
 }
 
-.stk-price-row strong {
-  font-size: calc(0.78rem * var(--m-fs, 1));
-  color: var(--m-text, #1e293b);
+.stk-amount {
+  margin-top: 0.2rem;
+  font-size: calc(0.9375rem * var(--m-fs, 1));
+  color: var(--m-text-3, #64748b);
 }
 
-.stk-price-row.is-sum strong {
-  color: #5782ff;
+.stk-amount strong {
+  margin-left: 0.15rem;
+  font-weight: 700;
+  color: #3b63e0;
+  font-variant-numeric: tabular-nums;
 }
 
-/* 수량 − / + : 한 손으로 누르기 쉽게 버튼을 키운다 */
+.stk-amount-sub {
+  margin-top: 0.05rem;
+  font-size: calc(0.8125rem * var(--m-fs, 1));
+  color: var(--m-text-3, #64748b);
+}
+
+/* 수량 − / + : 44px, 담은 품목은 테두리·숫자를 강조색으로 */
 .stk-stepper {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  border: 1px solid var(--m-border-strong, #cbd5e1);
-  border-radius: 0.625rem;
+  height: 2.5rem;
+  border: 1.5px solid var(--m-border-strong, #cbd5e1);
+  border-radius: 999px;
   overflow: hidden;
   background: var(--m-surface, #fff);
 }
 
+.stk-item.is-on .stk-stepper {
+  border-color: #3b63e0;
+}
+
 .stk-stepper button {
-  width: 2.25rem;
-  height: 2.5rem;
-  color: var(--m-text-2, #334155);
-  font-size: calc(1.2rem * var(--m-fs, 1));
-  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+  height: 100%;
+  color: var(--m-text, #0f172a);
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
   transition: background-color 0.15s ease;
 }
 
+.stk-stepper button svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
 .stk-stepper button:not(:disabled):active {
-  background: var(--m-surface-3, #e2e8f0);
+  background: var(--m-surface-2, #f1f5f9);
 }
 
 .stk-stepper button:disabled {
@@ -1144,38 +1732,189 @@ onMounted(async () => {
 }
 
 .stk-stepper input {
-  width: 2.5rem;
-  height: 2.5rem;
+  width: 2.6rem;
+  height: 100%;
   padding: 0;
   border: 0;
-  border-left: 1px solid var(--m-border, #e2e8f0);
-  border-right: 1px solid var(--m-border, #e2e8f0);
   border-radius: 0;
   text-align: center;
-  font-size: calc(1rem * var(--m-fs, 1));
+  font-size: calc(1.0625rem * var(--m-fs, 1));
   font-weight: 700;
   color: var(--m-text, #0f172a);
+  background: transparent;
   font-variant-numeric: tabular-nums;
   outline: none;
 }
 
+.stk-item.is-on .stk-stepper input {
+  color: #3b63e0;
+}
+
 .stk-stepper input:focus {
-  background: var(--m-accent-weak, #eff4ff);
+  background: var(--m-surface-2, #f1f5f9);
 }
 
 .stk-stepper input:disabled {
-  background: var(--m-bg, #f8fafc);
   color: var(--m-text-4, #94a3b8);
 }
 
+/* ④ 아래 고정 줄: [코멘트] [청구 n개 · 합계] [저장] */
+.stk-footer {
+  flex-shrink: 0;
+  padding: 0.6rem 0.75rem;
+  border-top: 1px solid var(--m-border, #e2e8f0);
+  background: var(--m-surface, #fff);
+}
+
+.stk-footer-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.stk-memo {
+  display: block;
+  width: 100%;
+  height: 4.5rem;
+  margin-bottom: 0.55rem;
+  padding: 0.6rem 0.8rem;
+  border: 1.5px solid #3b63e0;
+  border-radius: 0.75rem;
+  background: var(--m-surface, #fff);
+  color: var(--m-text, #0f172a);
+  font-size: calc(1rem * var(--m-fs, 1));
+  line-height: 1.4;
+  resize: none;
+  outline: none;
+}
+
+.stk-memo:disabled {
+  border-color: var(--m-border, #e2e8f0);
+  background: var(--m-surface-2, #f1f5f9);
+  color: var(--m-text-3, #64748b);
+}
+
+.stk-memo-btn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  width: 2.9rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  background: var(--m-surface-2, #f1f5f9);
+  color: var(--m-text-2, #334155);
+  font-size: calc(0.75rem * var(--m-fs, 1));
+  font-weight: 600;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.stk-memo-btn svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.stk-memo-btn.is-on {
+  color: #3b63e0;
+  box-shadow: inset 0 0 0 1.5px #3b63e0;
+}
+
+.stk-memo-btn.has-memo::after {
+  content: "";
+  position: absolute;
+  top: 0.35rem;
+  right: 0.5rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  background: #3b63e0;
+}
+
+.stk-total {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.stk-total-cnt {
+  font-size: calc(0.8125rem * var(--m-fs, 1));
+  color: var(--m-text-3, #64748b);
+}
+
+.stk-total-cnt strong {
+  font-weight: 700;
+  color: var(--m-text-2, #334155);
+}
+
+.stk-total-amt {
+  margin-top: 0.15rem;
+  font-size: calc(1.2rem * var(--m-fs, 1));
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--m-text, #0f172a);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stk-footer-note {
+  margin: 0 0.1rem 0.45rem;
+  font-size: calc(0.875rem * var(--m-fs, 1));
+  font-weight: 600;
+  color: #dc2626;
+}
+
+.stk-save-btn {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  width: 7rem;
+  height: 2.75rem;
+  border-radius: 0.7rem;
+  background: #3b63e0;
+  color: #fff;
+  font-size: calc(1.0625rem * var(--m-fs, 1));
+  font-weight: 700;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s ease, filter 0.15s ease;
+}
+
+.stk-save-btn svg {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+.stk-save-btn:not(:disabled):active {
+  transform: scale(0.98);
+  filter: brightness(0.92);
+}
+
+.stk-save-btn:disabled {
+  background: var(--m-surface-3, #cbd5e1);
+  color: #fff;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .stk-list-btn,
+  .stk-sheet-enter-active,
+  .stk-sheet-leave-active {
+    transition: none;
+  }
+  .stk-save-btn,
   .stk-tab,
   .stk-field,
   .stk-stepper button {
     transition: none;
   }
-  .stk-list-btn:not(:disabled):active {
+  .stk-save-btn:not(:disabled):active {
     transform: none;
   }
 }

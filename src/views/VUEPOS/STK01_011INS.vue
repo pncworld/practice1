@@ -80,6 +80,8 @@
           :checkAbleExpressionVal="'02,07,06,05,04'"
           :checkAbleExpressionCol3="'lngStatus'"
           :checkAbleExpressionVal2="'01'"
+          :headerCheckBar="'Selected'"
+          :setAllCheck="setAllCheck"
           :documentSubTitle="documentSubTitle"
           :rowStateeditable="false"
           :highlightColId="'strStoreName,strDemandNo'"
@@ -99,7 +101,7 @@
           <button
             type="button"
             class="whitebutton"
-            :disabled="!canEditDemand"
+            :disabled="!canEditDemand || closeState.banned"
             @click="saveButton">
             저장
           </button>
@@ -119,6 +121,7 @@
             type="date"
             class="stk011-control"
             v-model="scond"
+            :min="disabled ? undefined : todayDemandDate()"
             @change="searchButton2"
             :disabled="disabled" />
         </div>
@@ -188,7 +191,16 @@ import {
   getStockDetail22,
   InsertDemandMasterDetail2,
   UpdateDemandMasterDetail2,
+  getCreditBlock2,
+  getDemandAudit2,
 } from "@/api/vuepos";
+import { buildCreditNotice } from "@/utils/creditBlock";
+import {
+  checkDemandClose,
+  DEMAND_CLOSE_MESSAGE,
+  DEMAND_QTY_LOCK_MESSAGE,
+  isDemandAuditPermitted,
+} from "@/utils/demandCloseRule";
 import Datepicker2 from "@/components/Datepicker2.vue";
 import Swal from "sweetalert2";
 import { useRoute } from "vue-router";
@@ -274,7 +286,39 @@ onMounted(async () => {
     currentStore.length > 0
       ? currentStore[0].lngStoreCode
       : lngStoreCode.value;
+
+  // 여신 차단 안내 (옛 POS 청구등록 STK01_001POS 와 같은 기준)
+  await checkCreditBlock();
 });
+
+/** 여신 차단 매장 — 신규·저장·삭제 막음 */
+const creditBlocked = ref(false);
+const checkCreditBlock = async () => {
+  creditBlocked.value = false;
+  if (!lngStoreGroup.value || !cond.value) return;
+  try {
+    const res = await getCreditBlock2(lngStoreGroup.value, cond.value);
+    const notice = buildCreditNotice(res.data?.List?.[0]);
+    creditBlocked.value = notice.blocked;
+    if (notice.show) {
+      await Swal.fire({
+        title: notice.title,
+        html: notice.html,
+        icon: notice.blocked ? "error" : "warning",
+        confirmButtonText: "확인",
+      });
+    }
+  } catch (error) {
+    // 여신 조회 실패는 청구를 막지 않음 (옛 화면도 조회 실패 시 팝업 없음)
+  }
+};
+const alertCreditBlocked = () =>
+  Swal.fire({
+    title: "청구등록 차단 매장",
+    text: "여신 차단 매장이라 청구를 등록·수정·삭제할 수 없습니다.",
+    icon: "error",
+    confirmButtonText: "확인",
+  });
 
 /**
  * 그리드 초기화
@@ -353,14 +397,44 @@ const saveButton = async () => {
   if (!canEditDemand.value) {
     return;
   }
+  if (creditBlocked.value) {
+    await alertCreditBlocked();
+    return;
+  }
   const isExistingDemand = String(scond3.value || "").trim() !== "";
+  if (!isExistingDemand && String(scond.value || "") < todayDemandDate()) {
+    await alertPastDemandDate();
+    return;
+  }
+  // 청구마감 규칙 — 팝업을 띄워 둔 사이 마감 시간이 지났을 수 있어 저장 직전 최신 마감일로 다시 검사
+  let latestRows = rowData2.value;
+  try {
+    const latest = await getStockDetail22(
+      lngStoreGroup.value,
+      scond2.value || cond.value,
+      "01",
+      String(scond3.value || ""),
+      String(scond.value || "").replaceAll("-", "")
+    );
+    if ((latest.data.List || []).length) latestRows = latest.data.List;
+  } catch (error) {
+    latestRows = rowData2.value;
+  }
+  if ((await applyDemandClose(latestRows)).banned) {
+    await notifyDemandClose(closeState.value);
+    return;
+  }
+  // 저장에 성공했을 때만 팝업을 닫고 다시 조회 — 실패하면 입력한 수량을 그대로 둠
+  let saved = false;
   try {
     store.state.loading = true;
-    const saveRows = isExistingDemand
-      ? (updatedrowdata2.value || []).filter(
-          (item) => Number(item.dblDemandQty) > 0
-        )
-      : updatedrowdata2.value || [];
+    // 기존 청구 수정: 수량을 0으로 줄인 자재도 보내야 반영됨 (서버가 바뀐 자재만 저장, 0 이면 행 삭제)
+    // 신규: 수량 0 인 자재는 보내지 않음 (MiPlatform 과 같음)
+    const saveRows = (updatedrowdata2.value || []).filter(
+      (item) =>
+        isExistingDemand ||
+        Number(String(item.dblDemandQty ?? 0).replace(/,/g, "")) > 0
+    );
     const ddate = saveRows
       .map((item) => item.dtmEndDate.split(" ")[0].replaceAll("-", ""))
       .join("\u200b");
@@ -410,6 +484,7 @@ const saveButton = async () => {
 
     store.state.loading = false;
     if (res.data.RESULT_CD == "00") {
+      saved = true;
       await Swal.fire({
         title: "성공",
         text: isExistingDemand
@@ -436,8 +511,10 @@ const saveButton = async () => {
       confirmButtonText: "확인",
     });
   } finally {
-    open.value = false;
-    searchButton();
+    if (saved) {
+      open.value = false;
+      searchButton();
+    }
   }
 };
 
@@ -457,8 +534,13 @@ const searchButton = async () => {
     store.state.loading = false;
     rowData.value = res.data.List;
     afterSearch.value = true;
+    // 조회·저장·삭제 후 머리글 「선택」 전체 체크 잔상 해제 (Realgrid setAllCheck watch — STK32_001INS 와 같은 방식)
+    setAllCheck.value = !setAllCheck.value;
   } catch (error) {}
 };
+
+/** 머리글·행 체크 원복용 (Realgrid setAllCheck watch) */
+const setAllCheck = ref(false);
 
 const sdate = ref("");
 const startDate = (e) => {
@@ -480,16 +562,14 @@ const open = ref(false);
 const disabled = ref(false);
 const canEditDemand = ref(false);
 
-const isUnissuedDemand = (row) => {
+/** 수정 가능한 청구 — 미발주·부분발주·발주완료(01~03)만. 부분출고(04)·출고완료·부분입고·입고완료·강제마감(05~08)은 조회만 (2026-12-09) */
+const isEditableDemand = (row) => {
   if (row == null) return false;
   const lng = String(row.lngStatus ?? "").trim();
   const str = String(row.strStatus ?? "").trim();
-  return (
-    lng === "01" ||
-    lng === "1" ||
-    lng.includes("미발주") ||
-    str.includes("미발주")
-  );
+  if (!lng && !str) return false;
+  if (lng) return ["01", "02", "03"].includes(lng.padStart(2, "0"));
+  return ["미발주", "부분발주", "발주완료"].includes(str);
 };
 
 const parseDemandDate = (raw) => {
@@ -507,15 +587,12 @@ const editableColId = ref("");
 const dblclickedRowData = async (e) => {
   editableColId.value = "";
   if (tempColID.value == "strStoreName" || tempColID.value == "strDemandNo") {
-    const unissued =
-      isUnissuedDemand(e) ||
-      isUnissuedDemand(
-        (rowData.value || []).find(
-          (row) =>
-            String(row.strDemandNo ?? "") ===
-            String(e.strDemandNo ?? e[2] ?? "")
-        )
-      );
+    // 출고완료(05)만 수정 불가 (MiPlatform 청구등록 팝업과 같은 기준)
+    const listRow = (rowData.value || []).find(
+      (row) =>
+        String(row.strDemandNo ?? "") === String(e.strDemandNo ?? e[2] ?? "")
+    );
+    const unissued = isEditableDemand(listRow || e);
     disabled.value = true;
     canEditDemand.value = unissued;
     editableColId.value = unissued ? "dblDemandQty" : "";
@@ -539,7 +616,10 @@ const dblclickedRowData = async (e) => {
       rowData2.value = res.data.List;
       scond4.value = res.data.List2[0].strComments;
     } catch (error) {}
+    store.state.loading = false;
+    const closeResult = await applyDemandClose();
     open.value = true;
+    await notifyDemandClose(closeResult);
   }
 };
 
@@ -566,6 +646,10 @@ const excelButton2 = () => {
 };
 
 const addButton = async () => {
+  if (creditBlocked.value) {
+    await alertCreditBlocked();
+    return;
+  }
   disabled.value = false;
   canEditDemand.value = true;
 
@@ -592,7 +676,10 @@ const addButton = async () => {
 
     scond4.value = "";
   } catch (error) {}
+  store.state.loading = false;
+  const closeResult = await applyDemandClose();
   open.value = true;
+  await notifyDemandClose(closeResult);
 };
 
 const updatedrowdata2 = ref([]);
@@ -601,7 +688,67 @@ const updatedRowData2 = (e) => {
   updatedrowdata2.value = e;
 };
 
+/** 이전 일자로는 청구할 수 없음 (MiPlatform 청구등록과 같은 기준) */
+const todayDemandDate = () => formatLocalDate(new Date());
+const alertPastDemandDate = () =>
+  Swal.fire({
+    title: "알림",
+    text: "이전 일자로 청구 할 수 없습니다.",
+    icon: "warning",
+    confirmButtonText: "확인",
+  });
+
+/**
+ * 청구마감 규칙 (MiPlatform 청구등록 팝업과 같은 기준, src/utils/demandCloseRule.js)
+ * POS 는 매장에서 띄우므로 매장 계정 기준으로 본다 (본사 예외 없음)
+ * banned  = 저장 불가, lockQty = 마감 지난 자재 청구수량 잠금
+ */
+const closeState = ref({ banned: false, lockQty: false });
+/** rows: 검사할 청구 상세 자재 (저장 때는 서버에서 다시 받은 최신 목록) */
+const applyDemandClose = async (rows = rowData2.value) => {
+  if (!canEditDemand.value) {
+    closeState.value = { banned: false, lockQty: false };
+    return closeState.value;
+  }
+  let permitted = false;
+  try {
+    const res = await getDemandAudit2(
+      lngStoreGroup.value,
+      scond2.value || cond.value
+    );
+    permitted = isDemandAuditPermitted(res);
+  } catch (error) {
+    permitted = false;
+  }
+  const state = checkDemandClose({
+    groupCd: lngStoreGroup.value,
+    isHq: false,
+    demandDate: scond.value,
+    rows,
+    permitted,
+  });
+  closeState.value = state;
+  // 잠금이면 그리드 기본 동작(청구마감 지난 자재만 수량 잠금)으로 돌림
+  editableColId.value = state.lockQty ? "" : "dblDemandQty";
+  return state;
+};
+const notifyDemandClose = (state) => {
+  if (!state || (!state.banned && !state.lockQty)) return;
+  return Swal.fire({
+    title: "알림",
+    text: state.banned ? DEMAND_CLOSE_MESSAGE : DEMAND_QTY_LOCK_MESSAGE,
+    icon: "warning",
+    confirmButtonText: "확인",
+  });
+};
+
 const searchButton2 = async (e) => {
+  // 이전 일자를 고르면 안내 후 오늘로 되돌려 오늘 기준 자재로 다시 조회
+  if (String(e?.target?.value || "") < todayDemandDate()) {
+    await alertPastDemandDate();
+    scond.value = todayDemandDate();
+    e = { target: { value: scond.value } };
+  }
   rowData2.value = [];
 
   try {
@@ -620,9 +767,15 @@ const searchButton2 = async (e) => {
     rowData2.value = res.data.List;
     scond4.value = res.data.List2[0].strComments;
   } catch (error) {}
+  store.state.loading = false;
+  await notifyDemandClose(await applyDemandClose());
 };
 
 const deleteButton = async () => {
+  if (creditBlocked.value) {
+    await alertCreditBlocked();
+    return;
+  }
   const filtered = updatedrowdata.value.filter((item) => item.Selected == true);
 
   if (filtered.length == 0) {
@@ -662,7 +815,10 @@ const deleteButton = async () => {
     } else {
       await Swal.fire({
         title: "경고",
-        text: "청구 사항이 삭제를 실패하였습니다.",
+        // 마감된 청구는 서버 안내(청구번호 포함)를 그대로 보여 줌
+        text: String(res.data.RESULT_NM || "").includes("마감")
+          ? res.data.RESULT_NM
+          : "청구 사항이 삭제를 실패하였습니다.",
         icon: "warning",
         confirmButtonText: "확인",
       });

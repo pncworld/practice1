@@ -19,6 +19,7 @@
         <button
           @click="addButton"
           class="button new md:w-auto w-14 disabled:bg-opacity-50"
+          :class="{ 'stk-btn-dim': isStoreUnselected() }"
           :disabled="!canAddDemand">
           신규
         </button>
@@ -86,6 +87,8 @@
         :checkAbleExpressionVal="'02,07,06,05,04'"
         :checkAbleExpressionCol3="'lngStatus'"
         :checkAbleExpressionVal2="'01'"
+        :headerCheckBar="'Selected'"
+        :setAllCheck="setAllCheck"
         :documentSubTitle="documentSubTitle"
         :rowStateeditable="false"
         :exporttoExcel="exportExcel"
@@ -114,7 +117,7 @@
           <button
             type="button"
             class="pnc-sub-btn"
-            :disabled="!canEditDemand || saving"
+            :disabled="!canEditDemand || saving || closeState.banned"
             @click="saveButton">
             <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3.2 8.4 6.4 11.4 12.8 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -143,6 +146,7 @@
             type="date"
             class="stk011-control"
             v-model="scond"
+            :min="disabled ? undefined : todayDemandDate()"
             @change="searchButton2"
             :disabled="disabled" />
         </div>
@@ -192,7 +196,7 @@
         <div class="stk011-form-label">코멘트</div>
         <textarea
           v-model="scond4"
-          :disabled="!canEditDemand"
+          :disabled="!canEditDemand || closeState.banned"
           class="stk011-comment-field"></textarea>
       </div>
 
@@ -219,8 +223,17 @@ import {
   getStockDemandList2,
   getStockDetail2,
   InsertDemandMasterDetail,
+  getCreditBlock,
+  getDemandAudit,
+  updateDemandMasterDetail,
 } from "@/api/mistock";
-import { UpdateDemandMasterDetail2 } from "@/api/vuepos";
+import { buildCreditNotice } from "@/utils/creditBlock";
+import {
+  checkDemandClose,
+  DEMAND_CLOSE_MESSAGE,
+  DEMAND_QTY_LOCK_MESSAGE,
+  isDemandAuditPermitted,
+} from "@/utils/demandCloseRule";
 import PageName from "@/components/pageName.vue";
 import Realgrid from "@/components/realgrid.vue";
 import { rgGetInstance } from "@/components/realgridInstanceRegistry.js";
@@ -344,8 +357,44 @@ const isStoreUnselected = () => {
   return isAllStoreRow(current);
 };
 
+/** 여신 차단 매장(옛 POS 청구등록과 같은 기준) — 신규·저장·삭제 막음 */
+const creditBlocked = ref(false);
+let creditCheckReady = false;
+
+const checkCreditBlock = async (storeCode) => {
+  creditBlocked.value = false;
+  if (isStoreUnselected()) return;
+  try {
+    const res = await getCreditBlock(
+      store.state.userData.lngStoreGroup,
+      storeCode
+    );
+    const notice = buildCreditNotice(res.data?.List?.[0]);
+    creditBlocked.value = notice.blocked;
+    if (notice.show) {
+      await Swal.fire({
+        title: notice.title,
+        html: notice.html,
+        icon: notice.blocked ? "error" : "warning",
+        confirmButtonText: "확인",
+      });
+    }
+  } catch (error) {
+    // 여신 조회 실패는 청구를 막지 않음 (옛 화면도 조회 실패 시 팝업 없음)
+  }
+};
+
+const alertCreditBlocked = () =>
+  Swal.fire({
+    title: "청구등록 차단 매장",
+    text: "여신 차단 매장이라 청구를 등록·수정·삭제할 수 없습니다.",
+    icon: "error",
+    confirmButtonText: "확인",
+  });
+
+// 매장 미선택은 버튼을 살려 두고 누르면 안내 (addButton), 청구 제한·여신 차단만 비활성
 const canAddDemand = computed(
-  () => limitStore.value != "2" && !isStoreUnselected()
+  () => limitStore.value != "2" && !creditBlocked.value
 );
 
 const canEditDemand = ref(false);
@@ -404,6 +453,10 @@ onMounted(async () => {
     cond.value = 0;
   }
 
+  // 청구매장이 정해졌으면 여신 차단 안내 (본사 계정은 매장을 바꿀 때마다 아래 watch 에서 확인)
+  await checkCreditBlock(cond.value);
+  creditCheckReady = true;
+
   const res2 = await getCheckAbility(
     store.state.userData.lngStoreGroup,
     store.state.userData.lngPosition
@@ -419,6 +472,12 @@ onMounted(async () => {
     });
     return;
   }
+});
+
+// 본사 계정이 청구매장을 바꾸면 그 매장 기준으로 여신 차단 다시 확인
+watch(cond, (storeCode) => {
+  if (!creditCheckReady) return;
+  checkCreditBlock(storeCode);
 });
 
 /**
@@ -488,6 +547,9 @@ const onlyNumber = (e) => {
     cond4.value = e.target.value.replace(/[^0-9]/g, "");
   }
 };
+
+/** 머리글·행 체크 원복용 (Realgrid setAllCheck watch) */
+const setAllCheck = ref(false);
 
 const updatedrowdata = ref([]);
 const updatedRowData = (e) => {
@@ -563,16 +625,14 @@ const applyDetailList = (list) => {
   originQtyByStock.value = map;
 };
 
-const isUnissuedDemand = (row) => {
+/** 수정 가능한 청구 — 미발주·부분발주·발주완료(01~03)만. 부분출고(04)·출고완료·부분입고·입고완료·강제마감(05~08)은 조회만 (2026-12-09) */
+const isEditableDemand = (row) => {
   if (row == null) return false;
   const lng = String(row.lngStatus ?? row[10] ?? "").trim();
   const str = String(row.strStatus ?? row[7] ?? "").trim();
-  return (
-    lng === "01" ||
-    lng === "1" ||
-    lng.includes("미발주") ||
-    str.includes("미발주")
-  );
+  if (!lng && !str) return false;
+  if (lng) return ["01", "02", "03"].includes(lng.padStart(2, "0"));
+  return ["미발주", "부분발주", "발주완료"].includes(str);
 };
 
 const rowText = (row, name, index) => {
@@ -587,7 +647,33 @@ const saving = ref(false);
 
 const saveButton = async () => {
   if (!canEditDemand.value || saving.value) return;
+  if (creditBlocked.value) {
+    await alertCreditBlocked();
+    return;
+  }
   const isExistingDemand = String(scond3.value || "").trim() !== "";
+  if (!isExistingDemand && String(scond.value || "") < todayDemandDate()) {
+    await alertPastDemandDate();
+    return;
+  }
+  // 청구마감 규칙 — 팝업을 띄워 둔 사이 마감 시간이 지났을 수 있어 저장 직전 최신 마감일로 다시 검사
+  let latestRows = rowData2.value;
+  try {
+    const latest = await getStockDetail2(
+      store.state.userData.lngStoreGroup,
+      scond2.value || cond.value,
+      store.state.userData.strLanguage,
+      String(scond3.value || ""),
+      String(scond.value || "").replaceAll("-", "")
+    );
+    if ((latest.data.List || []).length) latestRows = latest.data.List;
+  } catch (error) {
+    latestRows = rowData2.value;
+  }
+  if ((await applyDemandClose(latestRows)).banned) {
+    await notifyDemandClose(closeState.value);
+    return;
+  }
   // 신규: 청구수량을 하나도 입력하지 않았으면 저장하지 않음
   if (!isExistingDemand) {
     const newRows =
@@ -605,6 +691,8 @@ const saveButton = async () => {
     }
   }
   saving.value = true;
+  // 저장에 성공했을 때만 팝업을 닫고 다시 조회 — 실패하면 입력한 수량을 그대로 둠
+  let saved = false;
   try {
     store.state.loading = true;
     const source =
@@ -617,7 +705,8 @@ const saveButton = async () => {
             toInt(item.dblDemandQty) > 0 ||
             toInt(originQtyByStock.value[String(item.lngStockID)]) > 0
         )
-      : source;
+      : // 신규: 수량 0 인 자재는 보내지 않음 (MiPlatform 과 같음)
+        source.filter((item) => toInt(item.dblDemandQty) > 0);
     const ddate = saveRows
       .map((item) =>
         String(item.dtmEndDate || "").split(" ")[0].replaceAll("-", "")
@@ -631,8 +720,9 @@ const saveButton = async () => {
     const lngstocks = saveRows.map((item) => item.lngStockID).join("\u200b");
     const qtys = saveRows.map((item) => toInt(item.dblDemandQty)).join("\u200b");
     const demandDate = String(scond.value || "").replaceAll("-", "");
+    // 기존 청구 수정은 로그인(JWT) 검증 경로(MISTOCK)로 저장
     const res = isExistingDemand
-      ? await UpdateDemandMasterDetail2(
+      ? await updateDemandMasterDetail(
           store.state.userData.lngStoreGroup,
           scond2.value,
           demandDate,
@@ -664,6 +754,7 @@ const saveButton = async () => {
           ""
         );
     if (res.data.RESULT_CD == "00") {
+      saved = true;
       await Swal.fire({
         title: "성공",
         text: isExistingDemand
@@ -690,8 +781,10 @@ const saveButton = async () => {
   } finally {
     store.state.loading = false;
     saving.value = false;
-    open.value = false;
-    searchButton();
+    if (saved) {
+      open.value = false;
+      searchButton();
+    }
   }
 };
 
@@ -725,6 +818,8 @@ const searchButton = async () => {
       ),
     }));
     afterSearch.value = true;
+    // 조회·저장·삭제 후 머리글 「선택」 전체 체크 잔상 해제 (Realgrid setAllCheck watch — STK32_001INS 와 같은 방식)
+    setAllCheck.value = !setAllCheck.value;
   } catch (error) {
   } finally {
     store.state.loading = false;
@@ -767,7 +862,7 @@ const dblclickedRowData = async (e) => {
     const demandDate = rowText(e, "dtmDemandDate", 3);
     const storeCode = rowText(e, "lngStoreCode", 11);
     const demandNo = rowText(e, "strDemandNo", 2);
-    const unissued = isUnissuedDemand(e) && limitStore.value != "2";
+    const unissued = isEditableDemand(e) && limitStore.value != "2";
     disabled.value = true;
     canEditDemand.value = unissued;
     editableColId.value = unissued ? "dblDemandQty" : "";
@@ -776,6 +871,7 @@ const dblclickedRowData = async (e) => {
     scond3.value = demandNo;
     updatedrowdata2.value = [];
 
+    let closeResult = null;
     try {
       store.state.loading = true;
       const res = await getStockDetail2(
@@ -788,11 +884,13 @@ const dblclickedRowData = async (e) => {
       applyDetailList(res.data.List || []);
       scond4.value = res.data.List2?.[0]?.strComments || "";
       tempdtmEndDate.value = rowData2.value[0]?.dtmEndDate || "";
+      closeResult = await applyDemandClose();
       open.value = true;
     } catch (error) {
     } finally {
       store.state.loading = false;
     }
+    await notifyDemandClose(closeResult);
   }
 };
 
@@ -819,6 +917,17 @@ const excelButton2 = () => {
 };
 
 const addButton = async () => {
+  if (isStoreUnselected()) {
+    Swal.fire({
+      toast: true,
+      position: "top",
+      icon: "warning",
+      title: "매장을 선택해주세요.",
+      showConfirmButton: false,
+      timer: 1800,
+    });
+    return;
+  }
   if (!canAddDemand.value) return;
   disabled.value = false;
   canEditDemand.value = true;
@@ -830,6 +939,7 @@ const addButton = async () => {
   rowData2.value = [];
   updatedrowdata2.value = [];
 
+  let closeResult = null;
   try {
     store.state.loading = true;
     const res = await getStockDetail2(
@@ -840,11 +950,13 @@ const addButton = async () => {
       formatLocalDate(new Date()).replaceAll("-", "")
     );
     applyDetailList(res.data.List || []);
+    closeResult = await applyDemandClose();
     open.value = true;
   } catch (error) {
   } finally {
     store.state.loading = false;
   }
+  await notifyDemandClose(closeResult);
 };
 
 const updatedrowdata2 = ref([]);
@@ -853,9 +965,69 @@ const updatedRowData2 = (e) => {
   updatedrowdata2.value = e;
 };
 
+/** 이전 일자로는 청구할 수 없음 (MiPlatform 청구등록과 같은 기준) */
+const todayDemandDate = () => formatLocalDate(new Date());
+const alertPastDemandDate = () =>
+  Swal.fire({
+    title: "알림",
+    text: "이전 일자로 청구 할 수 없습니다.",
+    icon: "warning",
+    confirmButtonText: "확인",
+  });
+
+/**
+ * 청구마감 규칙 (MiPlatform 청구등록 팝업과 같은 기준, src/utils/demandCloseRule.js)
+ * banned  = 저장 불가, lockQty = 마감 지난 자재 청구수량 잠금
+ */
+const closeState = ref({ banned: false, lockQty: false });
+/** rows: 검사할 청구 상세 자재 (저장 때는 서버에서 다시 받은 최신 목록) */
+const applyDemandClose = async (rows = rowData2.value) => {
+  if (!canEditDemand.value) {
+    closeState.value = { banned: false, lockQty: false };
+    return closeState.value;
+  }
+  let permitted = false;
+  try {
+    const res = await getDemandAudit(
+      store.state.userData.lngStoreGroup,
+      scond2.value || cond.value
+    );
+    permitted = isDemandAuditPermitted(res);
+  } catch (error) {
+    permitted = false;
+  }
+  const state = checkDemandClose({
+    groupCd: store.state.userData.lngStoreGroup,
+    isHq: String(store.state.userData.lngSubLease ?? "") === "0",
+    demandDate: scond.value,
+    rows,
+    permitted,
+  });
+  closeState.value = state;
+  // 잠금이면 그리드 기본 동작(청구마감 지난 자재만 수량 잠금)으로 돌림
+  editableColId.value = state.lockQty ? "" : "dblDemandQty";
+  return state;
+};
+const notifyDemandClose = (state) => {
+  if (!state || (!state.banned && !state.lockQty)) return;
+  return Swal.fire({
+    title: "알림",
+    text: state.banned ? DEMAND_CLOSE_MESSAGE : DEMAND_QTY_LOCK_MESSAGE,
+    icon: "warning",
+    confirmButtonText: "확인",
+  });
+};
+
 const searchButton2 = async (e) => {
+  // 이전 일자를 고르면 안내 후 오늘로 되돌려 오늘 기준 자재로 다시 조회
+  if (String(e?.target?.value || "") < todayDemandDate()) {
+    await alertPastDemandDate();
+    scond.value = todayDemandDate();
+    e = { target: { value: scond.value } };
+  }
   rowData2.value = [];
   updatedrowdata2.value = [];
+  let closeResult = null;
   try {
     store.state.loading = true;
     const res = await getStockDetail2(
@@ -867,10 +1039,12 @@ const searchButton2 = async (e) => {
     );
     applyDetailList(res.data.List || []);
     scond4.value = res.data.List2?.[0]?.strComments || "";
+    closeResult = await applyDemandClose();
   } catch (error) {
   } finally {
     store.state.loading = false;
   }
+  await notifyDemandClose(closeResult);
 };
 
 const deleteButton = async () => {
@@ -885,6 +1059,10 @@ const deleteButton = async () => {
       icon: "warning",
       confirmButtonText: "확인",
     });
+    return;
+  }
+  if (creditBlocked.value) {
+    await alertCreditBlocked();
     return;
   }
 
@@ -915,7 +1093,10 @@ const deleteButton = async () => {
     } else {
       await Swal.fire({
         title: "경고",
-        text: "청구 사항이 삭제를 실패하였습니다.",
+        // 마감된 청구는 서버 안내(청구번호 포함)를 그대로 보여 줌
+        text: String(res.data.RESULT_NM || "").includes("마감")
+          ? res.data.RESULT_NM
+          : "청구 사항이 삭제를 실패하였습니다.",
         icon: "warning",
         confirmButtonText: "확인",
       });
@@ -928,6 +1109,11 @@ const deleteButton = async () => {
 </script>
 
 <style scoped>
+/* 매장 미선택 신규 버튼: 비활성(.button:disabled)처럼 회색으로만 보이고, 누르면 "매장을 선택해주세요." 안내 */
+.button.new.stk-btn-dim {
+  background-color: #cbd5e1;
+  box-shadow: none;
+}
 .stk011-dblclick-hint {
   flex-shrink: 0;
   margin: 0.5rem 0 0.25rem 0.5rem;
