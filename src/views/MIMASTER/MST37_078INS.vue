@@ -1,7 +1,8 @@
 /*--############################################################################
 # Filename : MST37_078INS.vue
 # Description : 마스터관리 > 테이블POS 추천 그룹
-#               그룹 : slsConTable (번호 9001 부터를 추천 그룹으로 씀. blnMustSel · intMultiple = 0)
+#               그룹 : slsConTable (번호 80001~89999 를 추천 그룹으로 씀. blnMustSel · intMultiple = 0)
+#                      2026-12-09 9001 이상 → 80001~89999 변경. 선택연결에 걸린 그룹은 목록에서 빠지고 수정·삭제 막힘(프로시저)
 #                      제목 번역은 mstMultilingual lngType 5
 #               연결 : slsTabletMenuProperty lngType 3 strValue01~20 (칸 하나에 그룹 하나, 앞 칸부터 화면 순서)
 #               slsConChain(선택연결)에는 걸지 않음. 테마2 고객 화면에서만 보임

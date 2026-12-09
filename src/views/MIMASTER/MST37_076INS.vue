@@ -5,6 +5,8 @@
 #               slsTabletMenuProperty lngType 2 : 01 인분 / 02 필요주문금액 / 03 금액제외 / 04 기준범위
 #                                                 06 구매조건(2 한 주문에 1개만, 6 이벤트) / 07 객수기준 / 08 최대수량 / 09 상위메뉴
 #               고객 화면에서만 검사 (관리자 태블릿 · POS 주문은 검사 안 함)
+#               2026-12-09 상위 메뉴는 태블릿 메뉴 배치(slsKeyMenu_New intPosNo 99 + 묶음 메뉴)에 있는 메뉴만 (가이드 7장)
+#                          한 주문에 1개만 + 최소 수량 2 이상 저장 막기
 # Date : 2026-12-04
 ################################################################################*/
 <template>
@@ -106,7 +108,7 @@
               <div v-if="rowError(row)" class="text-[0.7rem] text-red-600">{{ rowError(row) }}</div>
             </td>
             <td class="text-right">{{ formatPrice(row.lngPrice) }}</td>
-            <td><input v-model.trim="row.minQty" v-bind="numAttr(row.minQty)" /></td>
+            <td><input v-model.trim="row.minQty" v-bind="numAttr(row.minQty, maxError(row) || onlyOneError(row))" /></td>
             <td><input v-model.trim="row.maxQty" v-bind="numAttr(row.maxQty, maxError(row))" /></td>
             <td><input v-model.trim="row.serving" v-bind="numAttr(row.serving)" /></td>
             <td><input v-model.trim="row.needAmt" v-bind="numAttr(row.needAmt)" class="!w-24" /></td>
@@ -127,7 +129,9 @@
                 :class="{ 'is-error': parentError(row) }"
                 :title="row.parent ? menuLabelOf(row.parent) : ''">
                 <option value="">-</option>
-                <option v-if="row.parent && !menuMap.has(row.parent)" :value="row.parent">{{ row.parent }} (목록에 없음)</option>
+                <option v-if="row.parent && !parentOptionsOf(row).some((m) => m.menuCd === row.parent)" :value="row.parent">
+                  {{ menuLabelOf(row.parent) }} ({{ placedSet ? "배치에 없음" : "목록에 없음" }})
+                </option>
                 <option v-for="m in parentOptionsOf(row)" :key="m.menuCd" :value="m.menuCd">
                   {{ m.menuCd }} {{ m.menuNm }}
                 </option>
@@ -206,12 +210,21 @@ const mainGroups = ref([]);
 const subGroups = ref([]);
 const searched = ref(false);
 const menuMap = computed(() => new Map(rows.value.map((r) => [r.menuCd, r])));
-/** 상위 메뉴 후보 : 메뉴코드 0 은 저장 시 "없음"으로 바뀌므로 뺌 */
-const parentOptions = computed(() => rows.value.filter((r) => r.menuCd !== "0"));
+/**
+ * 태블릿 메뉴 배치(slsKeyMenu_New intPosNo 99 + 묶음 메뉴)에 있는 메뉴코드 (가이드 7장)
+ * null 이면 서버가 아직 예전 판이라 배치 검사를 하지 않음
+ */
+const placedSet = ref(null);
+/** 배치 메뉴 [{ menuCd, menuNm }] (메뉴 목록에 없는 메뉴도 배치돼 있으면 후보가 됨) */
+const placedMenus = ref([]);
+/** 상위 메뉴 후보 : 메뉴코드 0 은 저장 시 "없음"으로 바뀌므로 뺌. 배치 정보가 있으면 배치 메뉴만 */
+const parentOptions = computed(() =>
+  (placedSet.value ? placedMenus.value : rows.value).filter((r) => r.menuCd !== "0")
+);
 /** 행별 상위 메뉴 목록 : 자기 자신은 아예 안 보이게 */
 const parentOptionsOf = (row) => parentOptions.value.filter((m) => m.menuCd !== row.menuCd);
 const menuLabelOf = (cd) => {
-  const m = menuMap.value.get(cd);
+  const m = menuMap.value.get(cd) || placedMenus.value.find((p) => p.menuCd === cd);
   return m ? `${m.menuCd} ${m.menuNm}` : cd;
 };
 
@@ -234,6 +247,12 @@ const searchButton = async () => {
     store.state.loading = true;
     const [menu, res] = await Promise.all([loadTpMenus(groupCd.value, storeCd.value), tpGetOrder(storeCd.value)]);
     if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "주문 조건 조회 실패");
+    const placed = Array.isArray(res.data.placed) ? res.data.placed : null;
+    placedMenus.value = (placed || []).map((a) => ({
+      menuCd: String(a.lngMenuCode),
+      menuNm: String(a.strMenuName ?? ""),
+    }));
+    placedSet.value = placed ? new Set(placedMenus.value.map((m) => m.menuCd)) : null;
     mainGroups.value = menu.mainGroups;
     subGroups.value = menu.subGroups;
 
@@ -329,12 +348,19 @@ const numAttr = (v, extraError = false) => ({
   class: ["tp-input", "w-16", "text-right", { "is-error": !isTpNumber(v) || extraError }],
 });
 const maxError = (r) => numVal(r.maxQty) > 0 && numVal(r.minQty) > 0 && numVal(r.maxQty) < numVal(r.minQty);
-const parentError = (r) => r.parent !== "" && r.parent === r.menuCd;
+/** 한 주문에 1개만 = 최대 수량 1 과 같은 제한 (가이드 3.3절). 최소 수량이 2 이상이면 주문할 수 없음 (가이드 7장) */
+const onlyOneError = (r) => r.onlyOne && numVal(r.minQty) >= 2;
+const parentSelf = (r) => r.parent !== "" && r.parent === r.menuCd;
+/** 상위 메뉴가 태블릿 배치에 없음 → 그 메뉴는 주문할 수 없는 메뉴가 됨 (가이드 7장) */
+const parentNotPlaced = (r) => r.parent !== "" && !!placedSet.value && !placedSet.value.has(r.parent);
+const parentError = (r) => parentSelf(r) || parentNotPlaced(r);
 const rowError = (r) => {
   const bad = ["minQty", "maxQty", "serving", "needAmt", "perPerson"].find((k) => !isTpNumber(r[k]));
   if (bad) return "숫자만 입력하세요 (쉼표·단위 없이)";
   if (maxError(r)) return "최대 수량이 최소 수량보다 작으면 주문할 수 없는 메뉴가 됩니다";
-  if (parentError(r)) return "상위 메뉴를 자기 자신으로 지정할 수 없습니다";
+  if (onlyOneError(r)) return "한 주문에 1개만인 메뉴는 최소 수량을 2 이상으로 둘 수 없습니다 (주문할 수 없는 메뉴가 됨)";
+  if (parentSelf(r)) return "상위 메뉴를 자기 자신으로 지정할 수 없습니다";
+  if (parentNotPlaced(r)) return "상위 메뉴가 태블릿 메뉴 배치에 없습니다 (주문할 수 없는 메뉴가 됨)";
   return "";
 };
 
