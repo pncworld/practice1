@@ -616,6 +616,7 @@ const GROUP_BY_TEXT = {
   MONTH: "월별",
   STORE: "매장별",
   STORE_DAY: "매장별 일자별",
+  STORE_ITEM: "매장별 상위 항목",
   HOUR: "시간별",
   BAND: "구간별",
   MENU: "메뉴별",

@@ -826,10 +826,7 @@ onMounted(() => {
 //  - 답이 오면 맨 아래 대신 내가 보낸 말풍선부터 보이게 (긴 답의 앞부분을 지나치지 않게)
 const isMobile = props.surface === "mobile";
 function scrollToAnswer() {
-  if (!isMobile) {
-    scrollToBottom();
-    return;
-  }
+  // (2026-12-08) PC(팝업·대시보드)도 모바일과 같게: 맨 아래로 내리면 긴 답의 질문·앞부분이 밀려 다시 올려야 했다
   nextTick(() => scrollToLatest(logRef.value, ".sac-row--user, .mst003-chat-row--user"));
 }
 

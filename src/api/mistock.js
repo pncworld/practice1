@@ -727,6 +727,57 @@ export const getCheckAbility = (groupCd, storeCd) => {
   });
 };
 
+/** 청구등록 여신 차단 조회 (usp_crtIsItBlocked) */
+export const getCreditBlock = (groupCd, storeCd) => {
+  return api2.post("/MISTOCK/STK01_011INS.asmx/getCreditBlock", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+  });
+};
+
+/** 청구마감 예외 허용 조회 — blnPermission True 면 청구마감이 지나도 청구 가능 */
+export const getDemandAudit = (groupCd, storeCd) => {
+  return api2.post("/MISTOCK/STK01_011INS.asmx/getDemandAudit", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+  });
+};
+
+/** 청구등록 기존 청구 수정 저장 — 코멘트·자재 수량 한 트랜잭션 (VUEPOS UpdateDemandMasterDetail2 와 같은 파라미터) */
+export const updateDemandMasterDetail = (
+  groupCd,
+  storecd,
+  date,
+  demandno,
+  comments,
+  classtype,
+  ddate,
+  edate,
+  stockids,
+  qtys,
+  userid,
+  specialyn,
+  char,
+  comments2
+) => {
+  return api2.post("/MISTOCK/STK01_011INS.asmx/updateDemandMasterDetail", {
+    GROUP_CD: groupCd,
+    STORE_CD: storecd,
+    DATE: date,
+    DEMANDNO: demandno,
+    COMMENT: comments,
+    CLASSTYPE: classtype,
+    DDATE: ddate,
+    EDATE: edate,
+    STOCKIDS: stockids,
+    QTYS: qtys,
+    USERID: userid,
+    SPECIAL: specialyn,
+    CHAR: char,
+    COMMENTS: comments2,
+  });
+};
+
 export const getStockDemandList2 = (groupCd, storeCd, lang, sdate, edate) => {
   return api2.post("/MISTOCK/STK01_011INS.asmx/getStockDemandList2", {
     GROUP_CD: groupCd,

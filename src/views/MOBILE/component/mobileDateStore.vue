@@ -234,17 +234,21 @@ const closePanel = () => {
   show.value = false;
 };
 const setIcon = ref(0);
+/**
+ * 기간 버튼 종료일 = 오늘 (화면 처음 기본 종료일과 같게)
+ * 전일 = 어제 ~ 오늘, 1주일 = 오늘-6일 ~ 오늘, 1개월·3개월 = 기간 전 다음 날 ~ 오늘
+ */
+const periodEndBase = () => new Date();
 const setYesterDay = () => {
   const today = new Date();
   today.setDate(today.getDate() - 1);
 
   startDate.value = formatLocalDate(today);
-  endDate.value = formatLocalDate(today);
+  endDate.value = formatLocalDate(periodEndBase());
   setIcon.value = 1;
 };
 const setLastWeek = () => {
-  const today = new Date();
-  today.setDate(today.getDate() - 1);
+  const today = periodEndBase();
   endDate.value = formatLocalDate(today);
 
   today.setDate(today.getDate() - 6);
@@ -252,8 +256,7 @@ const setLastWeek = () => {
   setIcon.value = 2;
 };
 const setLastMonth = () => {
-  const today = new Date();
-  today.setDate(today.getDate() - 1);
+  const today = periodEndBase();
   endDate.value = formatLocalDate(today);
 
   today.setMonth(today.getMonth() - 1);
@@ -262,8 +265,7 @@ const setLastMonth = () => {
   setIcon.value = 3;
 };
 const setLast3Month = () => {
-  const today = new Date();
-  today.setDate(today.getDate() - 1);
+  const today = periodEndBase();
   endDate.value = formatLocalDate(today);
 
   today.setMonth(today.getMonth() - 3);

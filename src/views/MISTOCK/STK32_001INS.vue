@@ -15,14 +15,18 @@
           조회
         </button>
 
-        <button @click="deleteButton" class="button delete md:w-auto w-14">
-          삭제
+        <!-- 확정취소: 출고완료 목록, 또는 미출고 목록의 부분출고(04) 청구 -->
+        <button
+          @click="deleteButton"
+          class="button delete md:w-auto"
+          :disabled="!canCancelConfirm">
+          확정취소
         </button>
         <button @click="excelButton" class="button excel">엑셀</button>
         <button
           @click="saveButton2"
           class="button new md:w-auto w-14"
-          :disabled="bulkConfirming">
+          :disabled="bulkConfirming || searchedStatus !== '01'">
           일괄확정
         </button>
       </div>
@@ -198,6 +202,7 @@
           :documentTitle="'STK32_001INS'"
           :rowStateeditable="false"
           :editableColId="'dblMoveQty'"
+          :highlightColId="'dblMoveQty'"
           @updatedRowData="updatedRowData2"
           @realgridname="onPopupGridName"
           :documentSubTitle="documentSubTitle2"
@@ -257,7 +262,7 @@ import { rgGetInstance } from "@/components/realgridInstanceRegistry.js";
 import { formatLocalDate, insertPageLog } from "@/customFunc/customFunc";
 import { useFloatPopup } from "@/utils/floatPopup";
 import loadingGif from "@/assets/images/loading.gif";
-import { nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 
 import Datepicker1 from "@/components/Datepicker1.vue";
 import Datepicker2 from "@/components/Datepicker2.vue";
@@ -320,6 +325,26 @@ const afterSearch = ref(false);
 const cond = ref("0");
 const cond2 = ref("0");
 const cond3 = ref("01");
+/** 마지막으로 조회한 출고상태 (01 미출고 / 02 출고완료, 빈 값 = 출고상태를 바꾸고 아직 조회 안 함) */
+const searchedStatus = ref("01");
+/** 출고상태를 바꾸면 이전 목록을 비움 — 다른 상태 목록으로 확정·취소하지 않도록 다시 조회하게 함 */
+watch(cond3, (next, prev) => {
+  if (next === prev) return;
+  rowData.value = [];
+  updatedrowdata.value = [];
+  searchedStatus.value = "";
+});
+/** 부분출고 상태 코드 — 미출고 목록에서는 이 상태 청구만 확정취소 가능 */
+const PARTIAL_MOVEOUT_STATUS = "04";
+const isPartialMoveOut = (item) =>
+  String(item?.lngStatus ?? "").trim() === PARTIAL_MOVEOUT_STATUS;
+/** 확정취소 버튼: 출고완료 목록이거나, 미출고 목록에 부분출고 청구가 있을 때 */
+const canCancelConfirm = computed(
+  () =>
+    searchedStatus.value === "02" ||
+    (searchedStatus.value === "01" &&
+      (rowData.value || []).some(isPartialMoveOut))
+);
 const cond4 = ref("");
 const cond5 = ref("0");
 const tempSeeStore = ref(false);
@@ -514,6 +539,7 @@ const searchButton = async () => {
 
     store.state.loading = false;
     rowData.value = res.data.List;
+    searchedStatus.value = cond3.value;
     updatedrowdata.value = res.data.List.map((item) => ({
       ...item,
       Selected: false,
@@ -668,12 +694,24 @@ const searchButton2 = async (e) => {
 };
 
 const deleteButton = async () => {
+  if (!canCancelConfirm.value) return;
   const filtered = updatedrowdata.value.filter((item) => item.Selected == true);
 
   if (filtered.length == 0) {
     Swal.fire({
       title: "경고",
-      text: "삭제할 출고 사항을 선택해주세요.",
+      text: "확정취소할 출고 사항을 선택해주세요.",
+      icon: "warning",
+      confirmButtonText: "확인",
+    });
+    return;
+  }
+
+  // 미출고 목록: 출고가 있는 부분출고 청구만 취소 (미발주 등은 취소할 출고가 없음)
+  if (searchedStatus.value === "01" && !filtered.every(isPartialMoveOut)) {
+    Swal.fire({
+      title: "경고",
+      text: "미출고 목록에서는 부분출고 청구만 확정취소할 수 있습니다.",
       icon: "warning",
       confirmButtonText: "확인",
     });
@@ -704,14 +742,14 @@ const deleteButton = async () => {
     if (res.data.RESULT_CD == "00") {
       await Swal.fire({
         title: "성공",
-        text: "주문 출고 확정이 삭제 되었습니다.",
+        text: "주문 출고 확정이 취소되었습니다.",
         icon: "success",
         confirmButtonText: "확인",
       });
     } else {
       await Swal.fire({
         title: "경고",
-        text: "주문 출고 확정삭제를 실패하였습니다.",
+        text: "주문 출고 확정취소를 실패하였습니다.",
         icon: "warning",
         confirmButtonText: "확인",
       });
@@ -730,7 +768,7 @@ const setCond4 = (e) => {
 const bulkConfirming = ref(false);
 
 const saveButton2 = async () => {
-  if (bulkConfirming.value) return;
+  if (bulkConfirming.value || searchedStatus.value !== "01") return;
   const filtered = updatedrowdata.value.filter((item) => item.Selected == true);
 
   if (filtered.length == 0) {
