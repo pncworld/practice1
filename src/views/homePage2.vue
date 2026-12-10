@@ -1,6 +1,5 @@
 <template>
   <div class="br12 po-page">
-    <StoreGroupWelcomePopup v-if="showWelcomePopup" />
     <div class="page-scroll">
       <!--
         ≤1440px layout.css [data-fixed]{flex:none} → 높이 소실 → 빈 흰 화면.
@@ -166,7 +165,6 @@ import { getNoticeList2 } from "@/api/minotice";
 import { getNoticeDocDetail } from "@/api/minotice";
 import SalesAnalysisDashboard from "@/components/SalesAnalysisDashboard.vue";
 import DashboardSalesAiInline from "@/components/salesAi/DashboardSalesAiInline.vue";
-import StoreGroupWelcomePopup from "@/components/StoreGroupWelcomePopup.vue";
 import { USER_ADMIN_ID_SUPPLIER_ACCOUNT } from "@/constants/sessionUser";
 import { matchesSalesAnalysisHomeTempBypass } from "@/constants/salesAnalysisDashboardApi.js";
 import Chart from "@/components/chart.vue";
@@ -213,7 +211,6 @@ onBeforeUnmount(() => {
   prevGridObserver = null;
 });
 
-const WELCOME_POPUP_GROUP = 3071;
 /**
  *  Vuex 상태관리 및 로그인세션 관련 라이브러리
  */
@@ -221,10 +218,6 @@ const WELCOME_POPUP_GROUP = 3071;
 import { useStore } from "vuex";
 
 const store = useStore();
-
-const showWelcomePopup = computed(
-  () => Number(store.state.userData?.lngStoreGroup) === WELCOME_POPUP_GROUP
-);
 
 /** 홈 매출 분석 대시보드 노출은 `matchesSalesAnalysisHomeTempBypass` (`salesAnalysisDashboardApi.js`)만 따름 */
 /** @param {Record<string, unknown>|unknown} u userData */
