@@ -376,7 +376,7 @@ function openMenuPanel(question) {
   state.menuPanel = { id, question, key: 1, sentKey: 0, readOnlyText };
   state.messages.push({
     role: "ai",
-    text: "메뉴 관리 도우미가 이어서 처리합니다. 메뉴 관리 중에는 입력하신 내용을 메뉴 관리 도우미가 답하고, 마치면 아래 [메뉴 관리 끝내기]를 눌러 주세요.",
+    text: "메뉴 관리 도우미가 이어서 처리합니다. 메뉴 관리 중에는 입력하신 내용을 메뉴 관리 도우미가 답합니다. 마치면 아래 [메뉴 관리 끝내기]를 눌러 주세요.",
     menuPanelId: id,
   });
 }

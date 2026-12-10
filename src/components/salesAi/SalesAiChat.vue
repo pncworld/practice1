@@ -49,7 +49,7 @@
           <div v-if="msg.role !== 'user' && isMenuNotice(msg.text)" class="sac-text">
             <span v-for="(part, pIdx) in menuNoticeParts(msg.text)" :key="pIdx" :class="part.cls">{{ part.text }}</span>
           </div>
-          <div v-else class="sac-text">{{ msg.text }}</div>
+          <div v-else class="sac-text">{{ msg.role === "user" ? msg.text : aiBreakLines(msg.text) }}</div>
           <!-- 메뉴 관리 도우미로 못 하는 요청: 메뉴코드등록 화면 열기 (2026-11-27) -->
           <button
             v-if="msg.menuScreenLink"
@@ -484,6 +484,7 @@
 import { computed, defineEmits, defineExpose, defineProps, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from "vue";
 import SalesAiMenuPanel from "@/components/salesAi/SalesAiMenuPanel.vue";
 import { utils, writeFile } from "xlsx-js-style";
+import { aiBreakLines } from "@/utils/aiLineBreak";
 import Swal from "sweetalert2";
 import DashboardAiChart from "@/components/DashboardAiChart.vue";
 import { getCustomerExportRows, requestCustomerExport } from "@/api/dashboardAi";
@@ -618,7 +619,7 @@ function isMenuNotice(text) {
 }
 /** 안내 문장을 색 조각으로 나눈다: 첫 문장 빨강, [메뉴 관리 끝내기] 파랑, 나머지 기본 */
 function menuNoticeParts(text) {
-  const rest = String(text || "").slice(MENU_NOTICE_HEAD.length);
+  const rest = aiBreakLines(String(text || "")).slice(MENU_NOTICE_HEAD.length);
   const parts = [{ text: MENU_NOTICE_HEAD, cls: "sac-notice-red" }];
   const i = rest.indexOf(MENU_NOTICE_END);
   if (i < 0) {
