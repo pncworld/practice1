@@ -1020,6 +1020,33 @@ export const getOutDetailList = (groupCd, storecd, storecd2, moveno) => {
   });
 };
 
+/** 주문출고서(거래명세서) 인쇄 데이터 — usp_STK05_013RPT_RPT (옛 Crystal 과 같은 프로시저), 2026-12-10 */
+export const getOrderOutPrint = (
+  groupCd,
+  storecd,
+  storecd2,
+  sdate,
+  edate,
+  flag,
+  moveNoList,
+  srcStoreList,
+  desStoreList,
+  shipcd
+) => {
+  return api2.post("/MISTOCK/STK05_013RPT.asmx/getOrderOutPrint", {
+    GROUP_CD: groupCd,
+    STORE_CD: storecd,
+    STORE_CD2: storecd2,
+    SDATE: sdate,
+    EDATE: edate,
+    FLAG: flag,
+    MOVENO_LIST: moveNoList,
+    SRC_STORE_LIST: srcStoreList,
+    DES_STORE_LIST: desStoreList,
+    SHIPCD: shipcd,
+  });
+};
+
 export const getOrderStockReturnList = (
   groupCd,
   storecd,

@@ -53,18 +53,11 @@
 
         <div class="stk513-cell">
           <div class="stk513-sg-label">출고매장</div>
-          <div class="stk513-cell-field stk513-pick-slot min-w-0">
-            <PickStore
-              compact-search-bar
-              :compact-store-combo-max-rem="96"
-              main-name=""
-              :hideGroup="false"
-              :hideAttr="false"
-              @update:storeCd="lngStoreCode"
-              :defaultStore="true"
-              :defaultStoreNm="'전체'"
-              :setDynamicStoreClass="'!h-8 !p-0'"
-              :mainName="'출고매장'"></PickStore>
+          <!-- 2026-12-10 출고매장은 '전체' 고정 (선택 불가) -->
+          <div class="stk513-cell-field min-w-0">
+            <select class="stk513-control" disabled aria-label="출고매장">
+              <option value="0">전체</option>
+            </select>
           </div>
         </div>
         <div class="stk513-cell">
@@ -188,9 +181,23 @@
   </div>
   </Teleport>
   <!-- 그리드 영역 -->
+
+  <!-- 주문출고서(거래명세서) 인쇄 미리보기 — 옛 Crystal(CRPrint) 대신 화면 안에서 인쇄 (2026-12-10) -->
+  <ReportPrintShell
+    v-model:open="printPreviewOpen"
+    title="주문출고서 인쇄 미리보기"
+    :pages="printPages"
+    :loading="printLoading">
+    <template #page="{ page }">
+      <OrderOutPrintSheet :page="page" />
+    </template>
+  </ReportPrintShell>
 </template>
 
 <script setup>
+import ReportPrintShell from "@/components/reportPrint/ReportPrintShell.vue";
+import OrderOutPrintSheet from "@/components/reportPrint/sheets/OrderOutPrintSheet.vue";
+import { loadOrderOutPrintPages } from "@/components/reportPrint/loadOrderOutPrintPages";
 import {
   getOrderOutList,
   getOutDetailList,
@@ -273,11 +280,10 @@ const mdate = ref("");
 const dateValue = (e) => {
   mdate.value = e.replaceAll("-", "");
 };
-const lngStoreCode = (e) => {
-  cond2.value = e;
-};
+// cond = 출고매장(STORE_CD, '전체' 0 고정), cond2 = 입고매장(STORE_CD2), cond3 = 배송기사(SHIPCD)
+// 2026-12-10: 입고매장이 cond3(배송기사 콤보)로 밀려 들어가던 것 수정, 출고매장은 전체 고정
 const lngStoreCode2 = (e) => {
-  cond3.value = e;
+  cond2.value = e;
 };
 const store = useStore();
 const loginedstrLang = store.state.userData.lngLanguage;
@@ -318,11 +324,8 @@ onMounted(async () => {
 
   const res = await getShippingInfo(store.state.userData.lngStoreGroup);
 
-  optionList.value = res.data.List;
-
-  if (res.data.List.length > 0) {
-    cond.value = res.data.List[0].lngStoreCode;
-  }
+  // 배송기사 목록 (없으면 '전체'만 보임). 배송기사 목록에는 매장코드가 없어 출고매장(cond)은 건드리지 않음
+  optionList.value = res?.data?.List || [];
 
   //console.log(store.state.storeCd);
 });
@@ -487,7 +490,7 @@ const scond = ref("");
 const scond2 = ref("");
 const scond3 = ref("");
 
-const printButton = () => {
+const printButton = async () => {
   const filtered = updatedrowdata.value.filter((item) => item.chk == true);
   if (filtered.length == 0) {
     Swal.fire({
@@ -499,27 +502,48 @@ const printButton = () => {
     });
     return;
   }
-  const storecds = filtered.map((item) => item.lngStoreCode).join(",");
-  const storecds2 = filtered.map((item) => item.lngDesStoreCode).join(",");
-  const ordercds = filtered.map((item) => item.strMoveNo).join(",");
-  window.open(
-    `http://222.231.31.99/Report/CRPrint.aspx?pCount=10&Report=STK05_013RPT_RPT&@P_lngStoreGroup=${
-      store.state.userData.lngStoreGroup
-    }&@P_lngStoreCode=${cond.value}&@P_lngDesStoreCode=${
-      cond2.value
-    }&@P_dtmFromDate=${sdate.value.replaceAll(
-      "-",
-      ""
-    )}&@P_dtmToDate=${edate.value.replaceAll(
-      "-",
-      ""
-    )}&@P_flag=1&@P_strMoveOutNoList=${ordercds}&@P_strSrcStoreCodeList=${storecds}&@P_strDesStoreCodeList=${storecds2}&@P_lngShippingCode=${
-      cond3.value
-    }`,
-    "_blank",
-    "width=1600,height=1200"
-  );
+  // 옛 Crystal(CRPrint.aspx STK05_013RPT_RPT) 와 같은 프로시저·파라미터로 화면 안 미리보기 → 인쇄
+  printPreviewOpen.value = true;
+  printLoading.value = true;
+  printPages.value = [];
+  try {
+    printPages.value = await loadOrderOutPrintPages(
+      store.state.userData.lngStoreGroup,
+      filtered,
+      {
+        storeCd: cond.value,
+        desStoreCd: cond2.value,
+        sdate: sdate.value,
+        edate: edate.value,
+        shipCd: cond3.value,
+      }
+    );
+    if (!printPages.value.length) {
+      printPreviewOpen.value = false;
+      await Swal.fire({
+        title: "경고",
+        text: "출력할 주문출고 내역을 불러오지 못했습니다.",
+        icon: "warning",
+        confirmButtonText: "확인",
+      });
+    }
+  } catch (e) {
+    console.error("[STK05_013RPT] printButton", e);
+    printPreviewOpen.value = false;
+    await Swal.fire({
+      title: "오류",
+      text: "주문출고서 인쇄 데이터를 불러오는 중 오류가 발생했습니다.",
+      icon: "error",
+      confirmButtonText: "확인",
+    });
+  } finally {
+    printLoading.value = false;
+  }
 };
+
+const printPreviewOpen = ref(false);
+const printLoading = ref(false);
+const printPages = ref([]);
 </script>
 
 <style scoped>
