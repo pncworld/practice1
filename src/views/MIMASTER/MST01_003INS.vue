@@ -3011,6 +3011,7 @@ import {
 import { GetMenuStkInfo as aiSoldTpList, SetMenuStkRgst as aiSoldTpSave } from "@/api/etc";
 import { useStore as aiSoldUseStore } from "vuex";
 import { getPosList, getStoreList2 } from "@/api/common";
+import { isAiUseLimited, loadAiUseLimitRows } from "@/utils/aiUseLimit";
 /**
  *  이미지 별도 호출
  *  */
@@ -9690,7 +9691,16 @@ const aiNeedsStorePick = computed(
 );
 // AI 메뉴 관리를 쓰지 않는 매장 그룹 (버튼 비활성화)
 const AI_DISABLED_STORE_GROUPS = [3015];
-const aiDisabledGroup = computed(() => AI_DISABLED_STORE_GROUPS.includes(Number(groupCd.value)));
+// AI 사용 제한 (공통코드 997: 매장그룹 전체 또는 매장그룹 + 권한 그룹, 2026-12-10). 목록을 받기 전·못 받았을 때는 제한으로 본다
+const aiUseLimitRows = ref(null);
+loadAiUseLimitRows().then((rows) => {
+  aiUseLimitRows.value = rows;
+});
+const aiDisabledGroup = computed(
+  () =>
+    AI_DISABLED_STORE_GROUPS.includes(Number(groupCd.value)) ||
+    isAiUseLimited(aiUseLimitRows.value, groupCd.value, userData.lngUserAdminID)
+);
 // AI 대화를 마지막으로 연 매장 (그룹|매장). 매장이 바뀌면 이전 매장 대화는 새로 시작한다
 let aiChatStoreKey = "";
 // 보내기·최종 등록·수정 저장 직전 확인: AI 처리는 대화를 연 매장(선택된 매장)으로만 한다.

@@ -7,6 +7,7 @@
  * 아래 조건은 웹 MST01_003INS.vue 와 같게 맞춘다.
  */
 import { alreadyLogined, get_store_list, get_sys_list } from "@/api/common";
+import { isAiUseLimited, loadAiUseLimitRows } from "@/utils/aiUseLimit";
 
 export const MST003_URL = "MIMASTER::MST01_003INS.xml";
 
@@ -30,6 +31,8 @@ export const loadMenuAccess = async (token) => {
     const menu = (res2?.data?.sysMenu || []).find(
       (item) => Number(item.strMenuLevel) === 3 && String(item.strUrl || "").includes(MST003_URL)
     );
+    // AI 사용 제한 (공통코드 997, 2026-12-10): 매장그룹 전체 또는 매장그룹 + 권한 그룹. 못 읽으면 제한으로 본다
+    user.aiUseLimited = isAiUseLimited(await loadAiUseLimitRows(), user.lngStoreGroup, user.lngUserAdminID);
     const value = { user, menu: menu || null };
     accessCache = { token, at: Date.now(), value };
     return value;
@@ -74,7 +77,7 @@ export const isCommonMenuReadOnly = (user) => isStoreAccountUser(user) && isComm
 
 /** AI 기능(초간단·AI 메뉴관리)을 쓰는 그룹인지 */
 export const isAiEnabledGroup = (user) =>
-  !!user && !AI_DISABLED_STORE_GROUPS.includes(Number(user.lngStoreGroup));
+  !!user && !AI_DISABLED_STORE_GROUPS.includes(Number(user.lngStoreGroup)) && user.aiUseLimited !== true;
 
 /** 초간단 메뉴등록 사용 가능: 메뉴코드등록 메뉴 있음 + AI 사용 그룹 + 조회 전용 계정 아님 */
 export const canUseQuickMenu = (user, menu) =>
