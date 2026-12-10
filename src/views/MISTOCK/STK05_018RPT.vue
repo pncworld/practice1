@@ -40,6 +40,7 @@
             @startDate="startDate"
             :mainName="'일자'"
             :initToday="1"
+            :initToday3="true"
             @excelDate="excelDate"></Datepicker2>
         </div>
       </div>
@@ -74,38 +75,36 @@
         </div>
       </div>
 
-      <!-- 2행: 이동매장 (매장 콤보 2세트) -->
-      <div class="stk518-cell stk518-cell--full">
-        <div class="stk518-sg-label">이동매장</div>
-        <div class="stk518-cell-field stk518-move-slot min-w-0">
-          <!-- <PickStoreRenew
-            @lngStoreCode="lngStoreCode"
-            @excelStore="excelStore"
-            :mainName="'이동매장'"
-            :disableStore="true"
-            :hideit2="false"
-            :hideit="false"></PickStoreRenew> -->
-
-          <div class="stk518-pick-slot">
-            <PickStore
-              compact-search-bar
-              :compact-store-combo-max-rem="96"
-              main-name=""
-              :hideGroup="false"
-              :hideAttr="false"
-              :mainName="'이동매장'"
-              @update:storeCd="lngStoreCode"></PickStore>
-          </div>
-
-          <div class="stk518-renew-slot">
-            <PickStoreRenew
-              compact
-              combo-fill
-              omit-main-label
-              @lngStoreCode="lngStoreCode2"
-              @excelStore="excelStore"
-              :mainName="''"></PickStoreRenew>
-          </div>
+      <!-- 2행: 출고매장 | 입고매장 — 원본(MiPlatform)과 같게 [본사 고정] [매장그룹] [매장속성] [매장] (2026-12-10)
+           열 시작선: 본사 = 일자·단위 칸, 매장그룹·매장속성·매장 = 자재분류 대분류·소분류·자재코드 칸 -->
+      <div class="stk518-cell">
+        <div class="stk518-sg-label">출고매장</div>
+        <div class="stk518-cell-field min-w-0">
+          <select
+            class="stk518-control"
+            aria-label="출고매장"
+            disabled
+            v-model="selectedStore">
+            <option :value="i.lngStoreCode" v-for="i in hqStoreList" :key="i.lngStoreCode">
+              {{ i.strName }}
+            </option>
+          </select>
+        </div>
+      </div>
+      <div class="stk518-cell stk518-cell--span2">
+        <div class="stk518-sg-label">입고매장</div>
+        <div class="stk518-cell-field stk518-pick-slot min-w-0">
+          <PickStore
+            compact-search-bar
+            :compact-store-combo-max-rem="96"
+            main-name=""
+            :hideGroup="true"
+            :hideAttr="true"
+            :defaultStore="true"
+            :defaultStoreNm="'전체'"
+            :mainName="'입고매장'"
+            @update:storeCd="lngStoreCode2"
+            @storeNm="excelStoreNm"></PickStore>
         </div>
       </div>
 
@@ -263,7 +262,8 @@
         :documentTitle="'STK05_018RPT'"
         :setRowStyleCallsDefaultCol="setRowStyleCallsDefaultCol"
         :setRowStyleCallsDefaultCol2="setRowStyleCallsDefaultCol"
-        :hideColumnsId="hideColumnsId"
+        :hideColumnsId="gridHideColumns"
+        :setStateBar="false"
         :setRowStyleCalls="true"
         :hardCodeSetRowStyleCalls="true"
         :documentSubTitle="documentSubTitle"
@@ -277,7 +277,11 @@
 
 <script setup>
 import { getCommonList } from "@/api/common";
-import { getOrderStockReturnList, getStockDetail } from "@/api/mistock";
+import {
+  getOptionStoreList,
+  getOrderStockReturnList,
+  getStockDetail,
+} from "@/api/mistock";
 import Datepicker2 from "@/components/Datepicker2.vue";
 /**
  *  매출 일자 세팅 컴포넌트
@@ -289,7 +293,6 @@ import Datepicker2 from "@/components/Datepicker2.vue";
 
 import PageName from "@/components/pageName.vue";
 import PickStore from "@/components/pickStore.vue";
-import PickStoreRenew from "@/components/pickStoreRenew.vue";
 /**
  *  단일 매장  컴포넌트
  *  */
@@ -309,7 +312,7 @@ import Swal from "sweetalert2";
  * 공통 표준  Function
  */
 
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 /**
  *  Vuex 상태관리 및 로그인세션 관련 라이브러리
  */
@@ -367,7 +370,10 @@ const cond8 = ref(0);
 const checkCond = (e) => {
   cond6.value = e.target.checked;
 };
-const hideColumnsId = ref(["lngMoveType"]);
+// 첫 화면 = 주문반품현황(cond6 0) + 매장별 자재별(cond7 2) → 아래 watch 의 같은 경우와 같은 숨김 (2026-12-10: 일자 빈 칸 보이던 것 수정)
+const hideColumnsId = ref(["lngMoveType", "dtmMoveReturnDate"]);
+// 정렬용 Sorty(폭 0) 칸이 No. 옆 빈 칸으로 보여서 항상 숨김
+const gridHideColumns = computed(() => [...hideColumnsId.value, "Sorty"]);
 const sdate = ref("");
 const edate = ref("");
 const endDate = (e) => {
@@ -380,7 +386,7 @@ const searchButton = async () => {
   if (selectedStore.value == "0") {
     Swal.fire({
       title: "경고",
-      text: "이동매장을 선택해주세요.",
+      text: "출고매장을 선택해주세요.",
       icon: "warning",
 
       confirmButtonText: "확인",
@@ -390,6 +396,7 @@ const searchButton = async () => {
   store.state.loading = true;
   try {
     initGrid();
+    applyGridLayout();
 
     reload.value = !reload.value;
     if (progid.value == "1") {
@@ -414,7 +421,10 @@ const searchButton = async () => {
       cond7.value
     );
     console.log(res);
-    rowData.value = res.data.List;
+    // 하겐다즈용 합계 행: 프로시저가 정렬용으로 납기일자에 'x' 를 넣음 → 화면에는 빈 칸 (기존 화면과 같게)
+    rowData.value = (res.data.List || []).map((r) =>
+      r.dtmMoveReturnDate === "x" ? { ...r, dtmMoveReturnDate: "" } : r
+    );
 
     afterSearch.value = true;
   } catch (error) {
@@ -456,6 +466,7 @@ const selectedWeekDay = ref("");
 const hagendasz = ref(false);
 onMounted(async () => {
   const pageLog = await insertPageLog(store.state.activeTab2);
+  await loadHqStore();
   const res = await getCommonList("07");
 
   const res4 = await getCommonList("166");
@@ -467,11 +478,15 @@ onMounted(async () => {
   optionList4.value = res4.data.List;
   optionList5.value = res5.data.List;
 
+  // 단위 기본값 = 반품/이동단위(공통코드 166 의 03). 목록에 없으면 첫 항목 (2026-12-10)
   if (optionList4.value.length > 0) {
-    cond4.value = optionList4.value[0].strDCode;
+    const moveUnit = optionList4.value.find((i) => String(i.strDCode) === "03");
+    cond4.value = moveUnit ? moveUnit.strDCode : optionList4.value[0].strDCode;
   }
+  // 단가 기본값 = 판매단가(공통코드 164 의 2). 목록에 없으면 첫 항목 (2026-12-10)
   if (optionList5.value.length > 0) {
-    cond5.value = optionList5.value[0].strDCode;
+    const salePrice = optionList5.value.find((i) => String(i.strDCode) === "2");
+    cond5.value = salePrice ? salePrice.strDCode : optionList5.value[0].strDCode;
   }
 
   if (store.state.userData.lngStoreGroup == "1028") {
@@ -535,31 +550,39 @@ const dateValue = (e) => {
   selectedDate.value = e;
 };
 
-const lngStoreCode = (e) => {
-  selectedStore.value = e;
+// 출고매장 본사(고정) — 주문출고확정(STK32_001INS) 출고매장과 같은 목록의 첫 매장 (2026-12-10)
+const hqStoreList = ref([]);
+const loadHqStore = async () => {
+  try {
+    const res = await getOptionStoreList(store.state.userData.lngStoreGroup, 0);
+    hqStoreList.value = res?.data?.List || [];
+    if (hqStoreList.value.length > 0) {
+      selectedStore.value = hqStoreList.value[0].lngStoreCode;
+    }
+  } catch (e) {
+    hqStoreList.value = [];
+  }
+};
+// 엑셀 부제: 입고매장(매장 콤보) 이름
+const excelStoreNm = (name) => {
+  selectedExcelStore.value = "매장명 : " + (name || "전체");
 };
 const lngStoreCode2 = (e) => {
   selectedStore2.value = e;
 };
 const selectedExcelStore = ref("");
-/**
- * 엑셀용 매장 세팅 함수
- */
-
-const excelStore = (e) => {
-  selectedExcelStore.value = e;
-  //comsole.log(e);
-};
 
 watch(cond6, () => {
   cond7.value = "2";
 });
 
 const setRowStyleCallsDefaultCol = ref("lngMoveType");
-watch([cond7, cond6], () => {
+// 조회유형·주문/반품유형에 맞는 그리드 모양(progid·숨김 칸). 라디오를 누를 때가 아니라 조회할 때 적용 (2026-12-10)
+const applyGridLayout = () => {
   if (cond7.value == "6" && cond6.value == "0") {
     progid.value = "2";
-
+    // 하겐다즈용: 숨김 칸 없음 — 납기일자를 보여야 납기일자별 소계가 구분됨 (이전 조회의 숨김이 남던 것 수정, 2026-12-10)
+    hideColumnsId.value = [];
     return;
   } else {
     progid.value = "1";
@@ -627,7 +650,7 @@ watch([cond7, cond6], () => {
       ];
     }
   }
-});
+};
 </script>
 
 <style scoped>
@@ -735,9 +758,10 @@ watch([cond7, cond6], () => {
   max-width: 20rem;
 }
 
-/* 단가: 3행 둘째 칸이 2칸을 차지하므로 컨트롤은 단위와 같은 폭 정도로 */
+/* 단가: 바로 위 자재분류 대분류·입고매장 매장그룹 콤보와 같은 폭
+   (그 줄 = 12rem·12rem·20rem 비율 1:1:2, 간격 0.5rem 두 번 → 첫 콤보 = (전체 - 1rem) / 4, 최대 12rem) */
 .stk518-half > .stk518-control {
-  max-width: calc(50% - var(--stk518-col-gap) / 2);
+  max-width: min(12rem, calc((100% - 1rem) / 4));
 }
 
 /* 라디오 묶음 */
@@ -798,57 +822,42 @@ watch([cond7, cond6], () => {
   flex-shrink: 0;
 }
 
-/* 이동매장: PickStore(3콤보) + PickStoreRenew 한 줄 */
-.stk518-move-slot {
-  gap: var(--stk518-col-gap);
-}
-
-.stk518-pick-slot {
-  flex: 3 1 0;
-  min-width: 0;
-}
-
-.stk518-renew-slot {
-  flex: 2 1 0;
-  min-width: 0;
-}
-
+/* 입고매장 3콤보: 자재분류 줄과 같은 폭·간격 (대분류·소분류 = 12rem, 매장 = 자재코드 칸 20rem) */
 .stk518-pick-slot :deep(> div.flex.text-base) {
   width: 100%;
   min-width: 0;
   align-items: center;
-  gap: var(--stk518-item-gap) !important;
+  gap: 0.5rem !important;
 }
 
 .stk518-pick-slot :deep(> div.flex > div:first-child) {
   display: none;
 }
 
-.stk518-pick-slot :deep(.relative.min-w-0.flex-1) {
-  flex: 1 1 auto !important;
-  min-width: 11rem !important;
-  max-width: none !important;
+.stk518-pick-slot :deep(> div.flex > div:nth-child(2)),
+.stk518-pick-slot :deep(> div.flex > div:nth-child(3)) {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  max-width: 12rem !important;
 }
 
-.stk518-pick-slot :deep(select),
-.stk518-renew-slot :deep(select) {
+.stk518-pick-slot :deep(> div.flex > div:nth-child(4)) {
+  flex: 2 1 0 !important;
+  min-width: 0 !important;
+  max-width: 20rem !important;
+}
+
+.stk518-pick-slot :deep(select) {
   box-sizing: border-box;
+  width: 100% !important;
   height: var(--stk518-control-h) !important;
+  margin-left: 0 !important;
   padding-top: 0 !important;
   padding-bottom: 0 !important;
   border: 1px solid var(--stk518-control-border) !important;
 }
 
-.stk518-renew-slot :deep(select) {
-  margin-left: 0 !important;
-}
-
-.stk518-renew-slot :deep(> div.flex) {
-  gap: 0.5rem;
-}
-
-.stk518-pick-slot :deep(.pickstore-vs-shell),
-.stk518-renew-slot :deep(.pickstore-vs-shell) {
+.stk518-pick-slot :deep(.pickstore-vs-shell) {
   box-sizing: border-box;
   width: 100% !important;
   max-width: none !important;
@@ -859,19 +868,6 @@ watch([cond7, cond6], () => {
 @media (max-width: 1280px) {
   .stk518-search-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .stk518-move-slot {
-    flex-wrap: wrap;
-  }
-
-  .stk518-pick-slot,
-  .stk518-renew-slot {
-    flex-basis: 100%;
-  }
-
-  .stk518-half > .stk518-control {
-    max-width: none;
   }
 }
 </style>
