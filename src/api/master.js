@@ -4956,6 +4956,67 @@ export const tpSaveLinks = (groupCd, storeCd, rows) =>
     ROWS: tpRows(rows),
   });
 
+// MST37_079INS 테이블POS 대기화면 이미지 (mstCustControl 포스 99 · 표시화면 101)
+export const tpGetIdleImages = (groupCd, storeCd) =>
+  api2.post("/MIMASTER/MST37_079INS.asmx/getImages", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+  });
+/** operType 100 로고 / 101 대기화면(인트로) */
+export const tpSaveIdleImage = (groupCd, storeCd, operType, seq, dispTime, fileName) =>
+  api2.post("/MIMASTER/MST37_079INS.asmx/saveImage", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    OPER_TYPE: String(operType ?? "101"),
+    SEQ: String(seq ?? "0"),
+    DISP_TIME: String(dispTime ?? ""),
+    FILE_NAME: String(fileName ?? ""),
+  });
+export const tpDeleteIdleImage = (groupCd, storeCd, operType, seq) =>
+  api2.post("/MIMASTER/MST37_079INS.asmx/deleteImage", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    OPER_TYPE: String(operType ?? "101"),
+    SEQ: String(seq ?? ""),
+  });
+export const tpSaveIdleOrder = (groupCd, storeCd, seqs) =>
+  api2.post("/MIMASTER/MST37_079INS.asmx/saveOrder", {
+    GROUP_CD: String(groupCd ?? ""),
+    STORE_CD: String(storeCd ?? ""),
+    SEQS: (seqs || []).join(","),
+  });
+/** 파일 올리기 (kind "logo" | "intro") → { RESULT_CD, RESULT_NM, FILE_NAME } (파일 이름은 서버가 정함) */
+export const tpUploadIdleImage = (storeCd, kind, file) => {
+  const fd = new FormData();
+  fd.append("ACTION", "upload");
+  fd.append("STORE_CD", String(storeCd ?? ""));
+  fd.append("KIND", kind === "logo" ? "logo" : "intro");
+  fd.append("file0", file);
+  return api2.post("/MIMASTER/MST37_079INS_Image.ashx", fd, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: 300000,
+  });
+};
+/** 태블릿에 적용 : 아직 이 매장에 배포 안 된 로고 · 대기화면 파일로 배포(TablePosImage) 1건 + 대상 매장 1곳 */
+export const tpDeployIdle = (groupCd, storeCd, userCd) =>
+  api2.post(
+    "/MIMASTER/MST37_079INS.asmx/deploy",
+    {
+      GROUP_CD: String(groupCd ?? ""),
+      STORE_CD: String(storeCd ?? ""),
+      USER_CD: String(userCd ?? ""),
+    },
+    { timeout: 300000 }
+  );
+/** 미리보기용 파일 (blob, 이미지 · 영상) */
+export const tpViewIdleImage = (storeCd, fileName) => {
+  const fd = new FormData();
+  fd.append("ACTION", "view");
+  fd.append("STORE_CD", String(storeCd ?? ""));
+  fd.append("FILE_NAME", String(fileName ?? ""));
+  return api2.post("/MIMASTER/MST37_079INS_Image.ashx", fd, { responseType: "blob" });
+};
+
 
 // MST01_011INS_03 매장별 옵션메뉴 설정
 export const getStoreOptionKeyList = (groupCd, storeCd, posNo) => {
