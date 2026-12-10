@@ -22,7 +22,8 @@ export const FAV_QST_SLOTS = 8;
 export const FAV_QST_MAX_LEN = 100;
 /**
  * 즐겨찾기 버튼 색 8가지 (2026-12-01 요청: 색 네모를 누르면 대표 색 8가지 중 선택). 서버 FAV_QST_COLORS 와 같은 이름
- * 고르지 않은 칸('')은 자동 색: 조회 = blue, 고객 = violet, 등록 = lime
+ * 고르지 않은 칸('')은 자동 색 (2026-12-09 요청으로 바꿈): 조회 = green, 등록 = violet, 품절 = pink, 고객 = violet
+ * green·pink 는 자동 색 전용이다 (고르는 8가지에는 없다. 서버 FAV_QST_COLORS 와 무관)
  */
 export const FAV_QST_COLORS = [
   { key: "blue", name: "파랑" },
@@ -37,9 +38,10 @@ export const FAV_QST_COLORS = [
 const FAV_QST_COLOR_KEYS = FAV_QST_COLORS.map((c) => c.key);
 /** 자동 색: 문구 종류(kind) → 색 이름 */
 export function favKindColor(kind) {
-  if (kind === "menu") return "lime";
+  if (kind === "sold") return "pink";
+  if (kind === "menu") return "violet";
   if (kind === "crm") return "violet";
-  return "blue";
+  return "green";
 }
 
 /** 공급사 계정 (서버도 차단하지만 화면에서 먼저 호출하지 않는다) */
@@ -249,11 +251,12 @@ export async function saveSalesAiFavQst(questions, colors) {
 
 /**
  * 바꾼 문구의 버튼 색 (2026-12-01 요청: 색은 자동, 기본 문구는 정해진 색)
- * 등록·추가·가격 변경 등 = 등록(연두) / 고객·회원 = 고객(보라) / 나머지 = 조회(파랑)
+ * 품절 = 품절(분홍) / 등록·추가·가격 변경 등 = 등록(보라) / 고객·회원 = 고객(보라) / 나머지 = 조회(녹색) — 2026-12-09 요청
  */
 export function favQstKind(text) {
   const t = String(text || "");
-  if (/(등록|추가|가격|판매가|바꿔|바꾸기|변경|수정|삭제|품절)/.test(t)) return "menu";
+  if (/(품절|메뉴키)/.test(t)) return "sold";
+  if (/(등록|추가|가격|판매가|바꿔|바꾸기|변경|수정|삭제)/.test(t)) return "menu";
   if (/(고객|회원|멤버십|포인트|휴면|가입)/.test(t)) return "crm";
   return "sales";
 }
@@ -373,7 +376,7 @@ function openMenuPanel(question) {
   state.menuPanel = { id, question, key: 1, sentKey: 0, readOnlyText };
   state.messages.push({
     role: "ai",
-    text: "메뉴 관리 도우미가 이어서 처리합니다. 메뉴 관리 중에는 입력하신 내용을 메뉴 관리 도우미가 답하고, 마치면 아래 [메뉴 관리 끝내기]를 눌러 주세요.",
+    text: "메뉴 관리 도우미가 이어서 처리합니다. 메뉴 관리 중에는 입력하신 내용을 메뉴 관리 도우미가 답합니다. 마치면 아래 [메뉴 관리 끝내기]를 눌러 주세요.",
     menuPanelId: id,
   });
 }
@@ -677,23 +680,31 @@ export function useSalesAi() {
     const common = state.useCrm
       ? ["이번 달 매출", "지난주 메뉴 TOP 10", "작년 매출과 올해 매출 어제 일자까지 비교"]
       : ["이번 달 매출", "지난주 메뉴 TOP 10", "이번 달 결제수단별 매출", "작년 매출과 올해 매출 어제 일자까지 비교"];
-    const customer = state.useCrm ? ["이번 달 신규 가입 회원 수", "이번 달 고객 가입 리스트"] : [];
+    const customer = state.useCrm ? ["이번 달 고객 가입 리스트"] : [];
     // 현재 상황을 전제로 한 질문(예: '객단가가 왜 낮아졌어?')은 예시에 넣지 않는다 (2026-11-25 요청)
     const sales =
       state.scopeType === "STORE"
         ? [...common, "어제 일일정산레포트", "우리 매장 정보"]
         : common;
     // 메뉴 등록 예시는 항상 보여 준다. 등록할 수 없는 계정·브랜드는 누르면 이유(RMS·I-FRESH 에서 등록 등)를 안내한다
-    const menu = ["새 메뉴 등록", "아이스 아메리카노 4500원 메뉴 추가", "커피에 바닐라라떼 등록"];
+    // 2026-12-09 요청: '커피에 바닐라라떼 등록' 대신 품절 예시 '라떼메뉴 품절처리'(분홍), '이번 달 신규 가입 회원 수' 대신 '메뉴키 수정'
+    const menu = ["신규메뉴 등록"]; // (2026-12-09) '아이스 아메리카노 4500원 메뉴 추가' → '신규메뉴 등록' (메뉴명부터 도우미가 묻는다)
+    // 2026-12-09 요청: '새 메뉴 등록' 대신 조회 예시 '사원정보확인'
+    const etc = ["사원정보확인"];
+    // 메뉴키 수정도 품절과 같은 분홍 (2026-12-09 요청)
+    const sold = ["메뉴키 수정", "메뉴 품절처리"]; // (2026-12-09) '라떼메뉴 품절처리' → '메뉴 품절처리' (메뉴 이름은 도우미가 묻는다)
     // kind: sales = 조회(파란 서브 버튼) / menu = 등록(연두 버튼). 등록 연두·조회 파랑 규칙
-    // kind crm = 고객(CRM) 조회(보라 버튼)
+    // kind crm = 고객(CRM) 조회(보라 버튼), kind sold = 품절(분홍 버튼)
     let list = [
       ...sales.map((text) => ({ text, kind: "sales" })),
       ...customer.map((text) => ({ text, kind: "crm" })),
+      ...etc.map((text) => ({ text, kind: "sales" })),
       ...menu.map((text) => ({ text, kind: "menu" })),
+      ...sold.map((text) => ({ text, kind: "sold" })),
     ];
-    // 즐겨찾기는 8칸 (2026-12-01): 매장 계정은 9~10개라 '우리 매장 정보', '커피에 바닐라라떼 등록' 순으로 뺀다
-    for (const drop of ["우리 매장 정보", "커피에 바닐라라떼 등록"]) {
+    // 즐겨찾기는 8칸 (2026-12-01): 매장 계정은 9~10개라 '우리 매장 정보', '사원정보확인' 순으로 뺀다
+    // (2026-12-09) 매장도 메뉴키를 직접 관리하므로 '메뉴키 수정'은 남기고 '사원정보확인'을 뺀다
+    for (const drop of ["우리 매장 정보", "사원정보확인", "메뉴키 수정"]) {
       if (list.length > FAV_QST_SLOTS) list = list.filter((x) => x.text !== drop);
     }
     return list.slice(0, FAV_QST_SLOTS);

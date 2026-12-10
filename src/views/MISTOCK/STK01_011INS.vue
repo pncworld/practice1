@@ -117,7 +117,7 @@
           <button
             type="button"
             class="pnc-sub-btn"
-            :disabled="!canEditDemand || saving || closeState.banned"
+            :disabled="!canEditDemand || saving || saveBusy || closeState.banned"
             @click="saveButton">
             <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true">
               <path d="M3.2 8.4 6.4 11.4 12.8 4.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
@@ -179,6 +179,7 @@
           :documentTitle="'STK01_011INS'"
           :rowStateeditable="false"
           :editableColId="editableColId"
+          :suppressEdit="!canEditDemand || closeState.banned"
           @updatedRowData="updatedRowData2"
           :editableColByCondition="true"
           :inputOnlyNumberColumn="'dblDemandQty'"
@@ -625,14 +626,14 @@ const applyDetailList = (list) => {
   originQtyByStock.value = map;
 };
 
-/** 수정 가능한 청구 — 미발주·부분발주·발주완료(01~03)만. 부분출고(04)·출고완료·부분입고·입고완료·강제마감(05~08)은 조회만 (2026-12-09) */
+/** 수정 가능한 청구 — 미발주(01)만 (옛 POS 청구등록과 같음). 부분발주·발주완료·부분출고·출고완료·부분입고·입고완료·강제마감(02~08)은 조회만 (2026-12-09) */
 const isEditableDemand = (row) => {
   if (row == null) return false;
   const lng = String(row.lngStatus ?? row[10] ?? "").trim();
   const str = String(row.strStatus ?? row[7] ?? "").trim();
   if (!lng && !str) return false;
-  if (lng) return ["01", "02", "03"].includes(lng.padStart(2, "0"));
-  return ["미발주", "부분발주", "발주완료"].includes(str);
+  if (lng) return lng.padStart(2, "0") === "01";
+  return str === "미발주";
 };
 
 const rowText = (row, name, index) => {
@@ -645,7 +646,18 @@ const rowText = (row, name, index) => {
 /** 저장 요청 중 — 버튼 중복 클릭으로 같은 청구가 두 번 저장되는 것 방지 */
 const saving = ref(false);
 
+/** 저장 버튼 연속 클릭 막기 — 확인 창·서버 저장이 끝날 때까지 다시 누를 수 없음 (빠르게 두 번 누르면 두 번 저장되던 문제, 2026-12-09) */
+const saveBusy = ref(false);
 const saveButton = async () => {
+  if (saveBusy.value) return;
+  saveBusy.value = true;
+  try {
+    await saveDemand();
+  } finally {
+    saveBusy.value = false;
+  }
+};
+const saveDemand = async () => {
   if (!canEditDemand.value || saving.value) return;
   if (creditBlocked.value) {
     await alertCreditBlocked();

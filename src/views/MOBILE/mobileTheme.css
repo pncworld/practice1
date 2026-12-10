@@ -162,3 +162,38 @@ html.m-theme-switching * {
     transition: none !important;
   }
 }
+
+/* 어두운 화면: AI 도우미 말풍선 안의 라디오·체크 (2026-12-09)
+   기본 모양은 안 고른 것도 검게 채워져 고른 것과 구분이 안 됐다 → 안 고른 것은 빈 테두리, 고른 것은 주황 */
+html[data-mtheme="dark"] .mst003-chat-bubble input[type="radio"],
+html[data-mtheme="dark"] .mst003-chat-bubble input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 6px 0 0;
+  vertical-align: -3px;
+  border: 2px solid #94a3b8;
+  background: transparent;
+}
+html[data-mtheme="dark"] .mst003-chat-bubble input[type="radio"] {
+  border-radius: 50%;
+}
+html[data-mtheme="dark"] .mst003-chat-bubble input[type="checkbox"] {
+  border-radius: 4px;
+}
+html[data-mtheme="dark"] .mst003-chat-bubble input[type="radio"]:checked {
+  border-color: #fb923c;
+  background: radial-gradient(circle, #fb923c 0 45%, transparent 50%);
+}
+html[data-mtheme="dark"] .mst003-chat-bubble input[type="checkbox"]:checked {
+  border-color: #fb923c;
+  background: #fb923c
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M5 13l4 4L19 7' fill='none' stroke='%23131c2e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")
+    center / 12px 12px no-repeat;
+}
+html[data-mtheme="dark"] .mst003-chat-bubble input[type="radio"]:disabled,
+html[data-mtheme="dark"] .mst003-chat-bubble input[type="checkbox"]:disabled {
+  opacity: 0.55;
+}

@@ -344,6 +344,14 @@ export const getDemandAudit2 = (groupCd, storeCd) => {
   });
 };
 
+/** 매장별 최근 2개월 청구 자재 ID 목록 (모바일 청구등록 '최근품목' 탭) */
+export const getRecentDemandStock2 = (groupCd, storeCd) => {
+  return api2.post("/VUEPOS/STK01_011INS.asmx/getRecentDemandStock2", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+  });
+};
+
 export const updateDemandMaster2 = (
   groupCd,
   storecd,

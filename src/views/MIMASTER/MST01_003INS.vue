@@ -306,7 +306,7 @@
               </template>
               <!-- 시작 안내: 입력 예시만 보여 준다 (버튼 없음, 문장을 입력하면 AI가 작업 종류를 판단) -->
               <template v-else-if="msg.startMenu">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div class="mst003-chat-examples-title">예시</div>
                 <ul class="mst003-chat-examples">
                   <li v-for="ex in aiStartExamples" :key="ex.label">
@@ -317,7 +317,7 @@
               </template>
               <!-- 메뉴 조회 결과: 행을 누르면 메뉴 목록 그리드에서 그 메뉴로 이동 -->
               <template v-else-if="msg.searchRows">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div v-if="msg.searchRows.length > 0" class="mst003-chat-result-wrap">
                   <table class="mst003-chat-lang mst003-chat-result">
                     <thead>
@@ -350,7 +350,7 @@
               </template>
               <!-- 메뉴명 오타 확인: 고친 이름으로 변경 / 그대로 사용 (한 번만 누를 수 있음) -->
               <template v-else-if="msg.typoFix">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div class="mst003-chat-confirm-btns">
                   <button
                     type="button"
@@ -417,7 +417,7 @@
               </template>
               <!-- 메뉴 매출 (안 팔린 메뉴는 판매가·분류): 행을 누르면 메뉴 목록 그리드에서 그 메뉴로 이동 -->
               <template v-else-if="msg.salesRows">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div v-if="msg.salesRows.length > 0" class="mst003-chat-result-wrap">
                   <table class="mst003-chat-lang mst003-chat-result">
                     <thead>
@@ -477,7 +477,7 @@
               </template>
               <!-- 매출 나눠 보기: 요일별·시간별·시간대(런치·디너 등)별 합계, 가장 많이 팔린 구분은 굵게 -->
               <template v-else-if="msg.breakdownRows">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div v-if="msg.breakdownRows.length > 0" class="mst003-chat-result-wrap">
                   <table class="mst003-chat-lang mst003-chat-result">
                     <thead>
@@ -504,7 +504,7 @@
               </template>
               <!-- 분류 목록: 대분류별 소분류와 메뉴 수 -->
               <template v-else-if="msg.groupRows">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div v-if="msg.groupRows.length > 0" class="mst003-chat-result-wrap">
                   <table class="mst003-chat-lang mst003-chat-result">
                     <thead>
@@ -526,7 +526,7 @@
               </template>
               <!-- 메뉴 수정: 대상 메뉴가 여러 개일 때 선택 -->
               <template v-else-if="msg.editPick">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div class="mst003-chat-check-list">
                   <label
                     v-for="r in msg.editPick"
@@ -541,9 +541,246 @@
                   </label>
                 </div>
               </template>
-              <!-- 메뉴 수정 확인: 변경 전/후 + 수정 저장 / 취소 -->
+              <!-- 품절 처리: 매장·메뉴 고르기 (2026-12-09) -->
+              <template v-else-if="msg.soldPick">
+                <div><span v-if="msg.soldStore" style="color: #2563eb; font-weight: 600">{{ msg.soldStore }}</span><span v-for="(part, pIdx) in splitAiSoldStatus(msg.content)" :key="pIdx" :class="{ 'mst003-chat-key': part.key }">{{ part.text }}</span></div>
+                <div class="mst003-chat-check-list" style="display: flex; flex-direction: column; align-items: flex-start">
+                  <label
+                    v-for="p in msg.soldPick"
+                    :key="p.key"
+                    class="mst003-chat-choice">
+                    <input
+                      v-if="msg.soldMulti"
+                      v-model="msg.soldChecked"
+                      type="checkbox"
+                      :value="p.key"
+                      :disabled="aiChatStep !== 'soldPick' || aiChatLoading || msg.soldSeq !== aiSoldPickSeq" />
+                    <input
+                      v-else
+                      type="radio"
+                      :name="'aiSoldPick' + msg.soldSeq"
+                      :disabled="aiChatStep !== 'soldPick' || aiChatLoading || msg.soldSeq !== aiSoldPickSeq"
+                      @change="pickAiSold(p)" />
+                    <span
+                      v-if="p.state"
+                      :style="{
+                        display: 'inline-block',
+                        padding: '0 6px',
+                        marginRight: '4px',
+                        borderRadius: '4px',
+                        fontSize: '12px',
+                        background: aiSoldStateColor(p.stateNum).bg,
+                        color: aiSoldStateColor(p.stateNum).fg,
+                      }"
+                      >{{ p.state }}</span
+                    >
+                    <span>{{ p.label }}</span>
+                  </label>
+                </div>
+                <div v-if="msg.soldMulti" class="mst003-chat-confirm-btns">
+                  <button
+                    type="button"
+                    class="pnc-sub-btn mst003-key-go"
+                    :disabled="aiChatStep !== 'soldPick' || aiChatLoading || msg.soldSeq !== aiSoldPickSeq || !(msg.soldChecked || []).length"
+                    @click="pickAiSoldMany(msg)">
+                    선택한 {{ (msg.soldChecked || []).length }}개 처리
+                  </button>
+                </div>
+                <div v-if="msg.keyBack && msg.keyBack.length" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px">
+                <button
+                  v-for="b in msg.keyBack"
+                  :key="b.kind"
+                  type="button"
+                  class="pnc-sub-btn pnc-sub-btn--gray mst003-key-back"
+                  :disabled="aiChatLoading || !aiKeyBackLive(msg)"
+                  @click="backAiKey(b)">
+                  <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M9 14l-4-4 4-4M5 10h9a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  {{ b.label }}
+                </button>
+              </div>
+            </template>
+              <!-- 메뉴키(포스 화면 버튼) 위치·추가·삭제 확인 (2026-12-09) -->
+            <template v-else-if="msg.keyRows">
+              <div><span v-if="msg.soldStore" style="color: #2563eb; font-weight: 600">{{ msg.soldStore }}</span>{{ aiBreakLines(msg.content) }}</div>
+              <div v-for="w in msg.editWarns || []" :key="w" class="font-semibold text-red-600">{{ w }}</div>
+              <table v-if="!msg.keyHideTable" class="mst003-chat-lang mst003-chat-summary mst003-key-table">
+                <thead>
+                  <tr>
+                    <th>메뉴코드</th>
+                    <th>메뉴명</th>
+                    <th>가격</th>
+                    <th>현재 위치</th>
+                    <th v-if="msg.keyAfter">변경 후</th>
+                    <th v-if="msg.keyRowAct">작업</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="row in msg.keyRows" :key="row.code">
+                    <td class="mst003-key-nowrap" data-label="메뉴코드">{{ row.code }}</td>
+                    <td class="mst003-key-nowrap" data-label="메뉴명">{{ row.name }}</td>
+                    <td class="mst003-key-nowrap mst003-key-price" data-label="가격">{{ row.price }}</td>
+                    <td class="mst003-key-pos" data-label="현재 위치">{{ row.pos }}</td>
+                    <td v-if="msg.keyAfter" class="font-semibold text-blue-700" data-label="변경 후">{{ row.after }}</td>
+                    <td v-if="msg.keyRowAct" class="mst003-key-nowrap" data-label="작업">
+                      <button
+                        v-if="row.act"
+                        type="button"
+                        class="pnc-sub-btn"
+                        :class="row.act === 'add' ? 'mst003-key-go' : 'pnc-sub-btn--gray'"
+                        style="height: 1.75rem; padding: 0 8px; font-size: 12px"
+                        :disabled="aiChatLoading || !aiKeyBackLive(msg)"
+                        @click="rowAiKey(row, row.act)">
+                        <svg v-if="row.act !== 'add'" class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                          <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                          <path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                        </svg>
+                        {{ row.act === "add" ? "넣기" : "빼기" }}
+                      </button>
+                      <span v-else>-</span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+              <div v-if="msg.keyAsk" style="margin-top: 6px; font-weight: 600">{{ msg.keyAsk }}</div>
+              <div v-if="msg.keyScreens" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px">
+                <button
+                  v-for="o in msg.keyScreens"
+                  :key="o.key"
+                  type="button"
+                  class="pnc-sub-btn"
+                  :style="
+                    msg.keyScreenSel === o.key
+                      ? { borderColor: '#f97316', color: '#ffffff', backgroundColor: '#f97316' }
+                      : o.rec
+                        ? { borderColor: '#f97316', color: '#c2410c', backgroundColor: '#fff7ed' }
+                        : {}
+                  "
+                  :disabled="aiChatStep !== 'soldPick' || aiChatLoading || msg.soldSeq !== aiSoldPickSeq"
+                  @click="selectAiKeyScreen(msg, o)">
+                  {{ o.name }}
+                </button>
+              </div>
+              <template v-if="msg.keyCells">
+                <div v-for="pg in msg.keyCells" :key="pg.page" style="margin-top: 6px">
+                  <div v-if="msg.keyCells.length > 1" style="font-size: 12px; color: #64748b">{{ pg.page }}쪽</div>
+                  <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; max-width: 28rem">
+                    <template v-for="c in pg.cells" :key="c.seq">
+                      <button
+                        v-if="c.free"
+                        type="button"
+                        :disabled="aiChatStep !== 'soldPick' || aiChatLoading || msg.soldSeq !== aiSoldPickSeq"
+                        :style="{
+                          height: '2.4rem',
+                          borderRadius: '6px',
+                          border: msg.keySel === c.seq || c.rec ? '2px solid #f97316' : '1px dashed #94a3b8',
+                          background: msg.keySel === c.seq ? '#f97316' : c.rec ? '#fff7ed' : '#ffffff',
+                          color: msg.keySel === c.seq ? '#ffffff' : c.rec ? '#c2410c' : '#0f172a',
+                          fontWeight: 700,
+                          fontSize: '13px',
+                        }"
+                        @click="selectAiKeyCell(msg, c.seq)">
+                        {{ c.seq }}
+                      </button>
+                      <div
+                        v-else
+                        :title="c.name + (c.part ? ' (일부 포스에서 사용 중)' : '')"
+                        style="
+                          height: 2.4rem;
+                          border-radius: 6px;
+                          background: #e5e7eb;
+                          color: #475569;
+                          font-size: 11px;
+                          line-height: 1.15;
+                          padding: 2px 3px;
+                          overflow: hidden;
+                          display: flex;
+                          align-items: center;
+                          justify-content: center;
+                          text-align: center;
+                          word-break: break-all;
+                        ">
+                        {{ c.name }}
+                      </div>
+                    </template>
+                  </div>
+                </div>
+              </template>
+              <div v-if="msg.keyNote" style="margin-top: 4px; font-size: 12px; color: #64748b">※ {{ msg.keyNote }}</div>
+              <div v-if="msg.keyConfirm" class="mst003-chat-confirm-btns">
+                <button
+                  type="button"
+                  class="pnc-sub-btn"
+                  :disabled="aiChatStep !== 'editConfirm' || aiChatLoading || aiEditPending?.seq !== msg.editSeq"
+                  @click="saveAiEdit">
+                  <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  저장
+                </button>
+                <button
+                  type="button"
+                  class="pnc-sub-btn pnc-sub-btn--gray"
+                  :disabled="aiChatStep !== 'editConfirm' || aiChatLoading || aiEditPending?.seq !== msg.editSeq"
+                  @click="cancelAiEdit">
+                  <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                    <path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+                  </svg>
+                  취소
+                </button>
+              </div>
+              <!-- 고른 화면으로 진행 (화면 버튼을 누르면 선택만 되고, 이 버튼을 눌러야 배치도로 간다) -->
+              <div v-if="msg.keyScreens" style="margin-top: 8px">
+                <div v-if="!aiKeyScreenPicked(msg)" style="font-size: 12px; color: #64748b">화면을 누르면 선택됩니다. 선택한 뒤 아래 버튼으로 진행해 주세요.</div>
+                <button
+                  v-else
+                  type="button"
+                  class="pnc-sub-btn mst003-key-go"
+                  :disabled="aiChatStep !== 'soldPick' || aiChatLoading || msg.soldSeq !== aiSoldPickSeq"
+                  @click="pickAiSold(aiKeyScreenPicked(msg))">
+                  <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  「{{ aiKeyScreenPicked(msg).name }}」 배치 보기
+                </button>
+              </div>
+              <!-- 배치도에서 고른 칸으로 진행 (번호를 누르면 선택만 되고, 이 버튼을 눌러야 확인 표로 간다) -->
+              <div v-if="msg.keyCells" style="margin-top: 8px">
+                <div v-if="!msg.keySel" style="font-size: 12px; color: #64748b">번호를 누르면 그 칸이 선택됩니다. 선택한 뒤 아래 버튼으로 진행해 주세요.</div>
+                <button
+                  v-else
+                  type="button"
+                  class="pnc-sub-btn mst003-key-go"
+                  :disabled="aiChatStep !== 'soldPick' || aiChatLoading || msg.soldSeq !== aiSoldPickSeq"
+                  @click="pickAiKeyCell(msg.keySel)">
+                  <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  {{ msg.keySel }}번 칸에 넣기
+                </button>
+              </div>
+              <!-- 앞 단계로 돌아가기 (매장·메뉴·화면·칸 다시 선택) -->
+              <div v-if="msg.keyBack && msg.keyBack.length" style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px">
+                <button
+                  v-for="b in msg.keyBack"
+                  :key="b.kind"
+                  type="button"
+                  class="pnc-sub-btn pnc-sub-btn--gray mst003-key-back"
+                  :disabled="aiChatLoading || !aiKeyBackLive(msg)"
+                  @click="backAiKey(b)">
+                  <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M9 14l-4-4 4-4M5 10h9a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  {{ b.label }}
+                </button>
+              </div>
+            </template>
+            <!-- 메뉴 수정 확인: 변경 전/후 + 수정 저장 / 취소 -->
               <template v-else-if="msg.editRows">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
+                <div v-for="w in msg.editWarns || []" :key="w" class="font-semibold text-red-600">{{ w }}</div>
                 <table class="mst003-chat-lang mst003-chat-summary">
                   <thead>
                     <tr>
@@ -556,7 +793,7 @@
                     <tr v-for="row in msg.editRows" :key="row.label">
                       <th>{{ row.label }}</th>
                       <td>{{ row.before }}</td>
-                      <td class="font-semibold text-blue-700">{{ row.after }}</td>
+                      <td class="font-semibold" :class="aiSoldIsLabel(row.after) ? 'text-red-600' : 'text-blue-700'">{{ row.after }}</td>
                     </tr>
                   </tbody>
                 </table>
@@ -611,7 +848,7 @@
               </template>
               <!-- 조정한 이미지 미리보기 -->
               <template v-else-if="msg.image">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div class="mst003-chat-img-wrap">
                   <img
                     :src="msg.image"
@@ -865,6 +1102,85 @@
                 </div>
               </template>
               <!-- 메뉴키: 매장별 배치 화면 라디오 (선택한 화면의 마지막 위치에 추가) -->
+              <template v-else-if="msg.regKeyCells">
+                <div>{{ aiBreakLines(msg.content) }}</div>
+                <div v-for="pg in msg.regKeyCells" :key="pg.page" style="margin-top: 6px">
+                  <div v-if="msg.regKeyCells.length > 1" style="font-size: 12px; color: #64748b">{{ pg.page }}쪽</div>
+                  <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; max-width: 28rem">
+                    <template v-for="c in pg.cells" :key="c.seq">
+                      <button
+                        v-if="c.free"
+                        type="button"
+                        :disabled="aiChatStep !== 'menuKeyCell' || aiChatLoading || msg.regKeySeq !== aiChatKeyCellSeq"
+                        :style="{
+                          height: '2.4rem',
+                          borderRadius: '6px',
+                          border: msg.regKeySel === c.seq || c.rec ? '2px solid #f97316' : '1px dashed #94a3b8',
+                          background: msg.regKeySel === c.seq ? '#f97316' : c.rec ? '#fff7ed' : '#ffffff',
+                          color: msg.regKeySel === c.seq ? '#ffffff' : c.rec ? '#c2410c' : '#0f172a',
+                          fontWeight: 700,
+                          fontSize: '13px',
+                        }"
+                        @click="selectAiChatKeyCell(msg, c.seq)">
+                        {{ c.seq }}
+                      </button>
+                      <div
+                        v-else
+                        :title="c.name"
+                        style="
+                          height: 2.4rem;
+                          border-radius: 6px;
+                          background: #e5e7eb;
+                          color: #475569;
+                          font-size: 11px;
+                          line-height: 1.15;
+                          padding: 2px 3px;
+                          overflow: hidden;
+                          display: flex;
+                          align-items: center;
+                          justify-content: center;
+                          text-align: center;
+                          word-break: break-all;
+                        ">
+                        {{ c.name }}
+                      </div>
+                    </template>
+                  </div>
+                </div>
+                <div style="margin-top: 8px">
+                  <div v-if="!msg.regKeySel" style="font-size: 12px; color: #64748b">번호를 누르면 그 칸이 선택됩니다. 선택한 뒤 아래 버튼으로 진행해 주세요.</div>
+                  <button
+                    v-else
+                    type="button"
+                    class="pnc-sub-btn mst003-key-go"
+                    :disabled="aiChatStep !== 'menuKeyCell' || aiChatLoading || msg.regKeySeq !== aiChatKeyCellSeq"
+                    @click="confirmAiChatKeyCell(msg.regKeySel)">
+                    <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    {{ msg.regKeySel }}번 칸에 넣기
+                  </button>
+                </div>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px">
+                  <button
+                    type="button"
+                    class="pnc-sub-btn pnc-sub-btn--gray mst003-key-back"
+                    :disabled="aiChatStep !== 'menuKeyCell' || aiChatLoading || msg.regKeySeq !== aiChatKeyCellSeq"
+                    @click="backAiChatKeyCell">
+                    <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                      <path d="M9 14l-4-4 4-4M5 10h9a5 5 0 0 1 0 10h-3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    화면 다시 선택
+                  </button>
+                  <button
+                    type="button"
+                    class="pnc-sub-btn pnc-sub-btn--gray"
+                    :disabled="aiChatStep !== 'menuKeyCell' || aiChatLoading || msg.regKeySeq !== aiChatKeyCellSeq"
+                    @click="cancelAiChatMenuKey">
+                    취소
+                  </button>
+                </div>
+              </template>
               <template v-else-if="msg.menuKeyScreens">
                 <div>
                   <span
@@ -950,7 +1266,7 @@
               </template>
               <!-- 최종 확인: 설정된 정보 + 최종 등록 / 다시 설정 -->
               <template v-else-if="msg.summary">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <table class="mst003-chat-lang mst003-chat-summary">
                   <tbody>
                     <tr v-for="row in msg.summary" :key="row.label">
@@ -1005,7 +1321,16 @@
                   </button>
                 </div>
               </template>
-              <template v-else-if="msg.role === 'user' || msg.plain">{{ msg.content }}</template>
+              <template v-else-if="msg.role === 'user'">{{ msg.content }}</template>
+              <!-- 안내 말풍선: 작은따옴표로 적은 판매상태 값만 빨강으로 (2026-12-09) -->
+              <template v-else-if="msg.plain">
+                <span
+                  v-for="(part, pIdx) in splitAiSoldStatus(msg.content)"
+                  :key="pIdx"
+                  :class="{ 'mst003-chat-key': part.key }"
+                  >{{ part.text }}</span
+                >
+              </template>
               <!-- AI 말풍선: 입력받을 항목 이름은 빨간색으로 강조 (HTML 이 아니라 글자 조각으로 나눠 표시) -->
               <template v-else>
                 <span
@@ -1177,7 +1502,7 @@
             <div class="mst003-chat-bubble">
               <!-- 처음 안내: 어떻게 등록되는지 -->
               <template v-if="msg.guide">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <ul class="mst003-chat-examples mst003-quick-guide">
                   <li v-for="line in QUICK_GUIDE_LINES" :key="line.label">
                     <span class="mst003-chat-examples-label">{{ line.label }}</span>
@@ -1198,7 +1523,7 @@
               </template>
               <!-- 메뉴키 자동 배치 여부 -->
               <template v-else-if="msg.keyAsk">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div class="mst003-chat-confirm-btns">
                   <button
                     type="button"
@@ -1218,7 +1543,7 @@
               </template>
               <!-- 공통 메뉴 브랜드: 메뉴키를 배치할 매장 선택 -->
               <template v-else-if="msg.keyStores">
-                <div>{{ msg.content }}</div>
+                <div>{{ aiBreakLines(msg.content) }}</div>
                 <div class="mst003-chat-check-list">
                   <label v-for="s in quickKeyStores" :key="s.code" class="mst003-chat-choice">
                     <input
@@ -2604,6 +2929,7 @@
 </template>
 
 <script setup>
+import { aiBreakLines } from "@/utils/aiLineBreak";
 import {
   copyMenuListByCode,
   copyDeliveryMenuMap,
@@ -2625,6 +2951,7 @@ import {
   getMenuDates,
   getMenuSnapshot,
   writeMenuChangeLog,
+  saveAiScreenReply,
   getMenuCodeSuggestion,
   getSettingReference,
   getScreenList,
@@ -2666,6 +2993,23 @@ import RealGrid from "realgrid";
  *  */
 
 import { insertPageLog, normalizeMenuListSoldOutYn, normalizeSoldOutYn, assertApiSuccess, findFirstMissingMenuCodeRequiredLabel, getMenuCodeRowIndicesToSave, getUpdatedRowsMissingMenuNameSwalText } from "@/customFunc/customFunc";
+// AI 메뉴키 조회·삭제·추천 화면 (2026-12-09)
+import {
+  getMenuKeyPos as aiKeyGetPos,
+  getMenuKeyScreen as aiKeyGetScreen,
+  getMenuKeyTarget as aiKeyGetTarget,
+  putMenuKeys as aiKeyPut,
+  removeMenuKeys as aiKeyRemove,
+} from "@/api/master";
+// AI 품절 처리 (2026-12-09)
+import { getCommonList as aiSoldCommonList } from "@/api/common";
+import {
+  getSoldMenuList as aiSoldMenuList,
+  getSoldMenuList3 as aiSoldCornerList,
+  saveMenuInfo as aiSoldSaveMenu,
+} from "@/api/master";
+import { GetMenuStkInfo as aiSoldTpList, SetMenuStkRgst as aiSoldTpSave } from "@/api/etc";
+import { useStore as aiSoldUseStore } from "vuex";
 import { getPosList, getStoreList2 } from "@/api/common";
 /**
  *  이미지 별도 호출
@@ -4322,6 +4666,8 @@ const AI_CHAT_SPECIAL_BUBBLE_KEYS = [
   "groupRows",
   "editPick",
   "editRows",
+  "soldPick",
+  "keyRows",
   "typoFix",
   "imageAsk",
   "image",
@@ -4331,6 +4677,7 @@ const AI_CHAT_SPECIAL_BUBBLE_KEYS = [
   "optionsMenu",
   "menuKeyStores",
   "menuKeyScreens",
+  "regKeyCells",
   "detailAsk",
   "summary",
 ];
@@ -4411,6 +4758,8 @@ const AI_CHAT_STEP_TEXT = {
   editSub: "소분류 선택",
   editValue: "바꿀 값",
   editConfirm: "수정 확인 (수정 저장 / 취소)",
+  soldPick: "목록에서 고르거나 이름을 입력해 주세요",
+  soldWait: "판매상태를 확인하는 중입니다",
   name: "메뉴명",
   price: "판매가",
   main: "대분류",
@@ -4427,6 +4776,7 @@ const AI_CHAT_STEP_TEXT = {
   settingRef: "주방출력·할인적용 기준 메뉴 선택",
   menuKeyStore: "메뉴키 매장 선택 (다음 / 취소)",
   menuKeyScreen: "메뉴키 화면 선택 (확인 / 취소)",
+  menuKeyCell: "메뉴키 칸 선택 (번호 / 취소)",
 };
 const AI_CHAT_CONFIRM_WORDS = [
   "네",
@@ -4488,13 +4838,18 @@ const AI_CHAT_KEYWORDS = [
   "옵션그룹",
   "다국어",
   "완료",
+  // 판매상태 값 (2026-12-09): 문장에서 작은따옴표로 적은 상태 값은 빨강으로 보이게
+  "'판매중'",
+  "'당일품절'",
+  "'계속품절'",
+  "'미노출'",
 ];
 const AI_CHAT_KEYWORD_RE = new RegExp(
   "(" + AI_CHAT_KEYWORDS.map((k) => k.replace(/[()]/g, (c) => "\\" + c)).join("|") + ")",
   "g"
 );
 const splitAiChatKeywords = (content) =>
-  String(content ?? "")
+  aiBreakLines(content)
     .split(AI_CHAT_KEYWORD_RE)
     .filter((t) => t !== "")
     .map((t) => ({ text: t, key: AI_CHAT_KEYWORDS.includes(t) }));
@@ -4509,6 +4864,7 @@ const AI_CHAT_EDIT_EXTRA_STEPS = [
   "multiLang",
   "menuKeyStore",
   "menuKeyScreen",
+  "menuKeyCell",
 ];
 const AI_CHAT_EDIT_STRICT_RE = /(메뉴명(?!\(영문\))|판매가|가격|대분류|소분류|분류|면세|과세)/;
 const AI_CHAT_SKIP_WORDS =["없음", "없어", "없어요", "없습니다", "건너뛰기", "패스", "아니오", "아니요", "no", "NO"];
@@ -4911,7 +5267,7 @@ const buildAiChatSummary = (item) => [
     label: "메뉴키",
     value:
       item.menuKeyTargets && item.menuKeyTargets.length > 0
-        ? item.menuKeyTargets.map((t) => `${t.storeName}: ${t.screenName}`).join(" / ")
+        ? item.menuKeyTargets.map((t) => aiChatKeyTargetText(t)).join(" / ")
         : "-",
   },
   {
@@ -5168,7 +5524,7 @@ const loadAiChatKeyScreens = async () => {
   } else {
     aiChatMessages.value.push({
       role: "assistant",
-      content: "매장별로 메뉴키를 배치할 화면을 선택해 주세요. 선택한 화면의 마지막 위치에 추가됩니다.",
+      content: "매장별로 메뉴키를 배치할 화면을 선택해 주세요. 확인을 누르면 그 화면의 버튼 배치에서 넣을 칸을 고릅니다.",
       menuKeyScreens: true,
       local: true,
     });
@@ -5188,22 +5544,132 @@ const confirmAiChatKeyScreens = () => {
     scrollAiChatLog();
     return;
   }
-  current.menuKeyTargets = usable.map((r) => {
+  // (2026-12-09) 화면을 고른 뒤 매장마다 배치도에서 넣을 칸을 고른다 (전에는 화면의 마지막 위치에만 추가)
+  aiChatKeyCellQueue = usable.map((r) => {
     const screen = r.screens.find((x) => x.no === r.selected);
-    return { storeCd: r.code, storeName: r.name, screenNo: r.selected, screenName: screen ? screen.name : "" };
+    return { storeCd: r.code, storeName: r.name, screenNo: r.selected, screenName: screen ? screen.name : "", cellSeq: 0 };
   });
-  pushAiChatLocal(
-    "user",
-    current.menuKeyTargets.map((t) => `${t.storeName}: ${t.screenName}`).join(" / ")
-  );
-  pushAiChatLocal("assistant", "메뉴키는 최종 등록 때 메뉴를 저장한 뒤 함께 추가됩니다.", true);
-  goAiChatOptionsStep();
+  aiChatKeyCellDone = [];
+  pushAiChatLocal("user", aiChatKeyCellQueue.map((t) => `${t.storeName}: ${t.screenName}`).join(" / "));
+  askAiChatKeyCell();
+};
+
+// 등록 중 메뉴키: 매장마다 고른 화면의 배치도를 보여 주고 칸을 고르게 한다
+let aiChatKeyCellQueue = []; // 아직 칸을 고르지 않은 매장 [{ storeCd, storeName, screenNo, screenName, cellSeq }]
+let aiChatKeyCellDone = []; // 칸까지 정한 매장
+const aiChatKeyCellSeq = ref(0);
+const aiChatKeyTargetText = (t) => `${t.storeName}: 「${t.screenName}」${t.cellSeq ? ` ${t.cellSeq}번 칸` : " 마지막 위치"}`;
+const askAiChatKeyCell = async () => {
+  const current = aiChatItems.value.find((i) => !i.finished);
+  const t = aiChatKeyCellQueue[0];
+  if (!t) {
+    if (current) current.menuKeyTargets = aiChatKeyCellDone;
+    pushAiChatLocal(
+      "assistant",
+      "메뉴키는 최종 등록 때 메뉴를 저장한 뒤 함께 추가됩니다.\n" + aiChatKeyCellDone.map((d) => `- ${aiChatKeyTargetText(d)}`).join("\n"),
+      true
+    );
+    aiChatKeyCellDone = [];
+    goAiChatOptionsStep();
+    scrollAiChatLog();
+    focusAiChatInput();
+    return;
+  }
+  aiChatLoading.value = true;
+  let pagesOut = null;
+  let rec = 0;
+  try {
+    const res = await aiKeyGetScreen(groupCd.value, String(t.storeCd), String(t.screenNo));
+    if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "조회 실패");
+    // 포스번호 90 이상(테이블포스·QR ORDER)은 뺀다. 한 포스라도 버튼이 있으면 쓰는 칸
+    const used = new Map();
+    (res.data.List || [])
+      .filter((k) => Number(k.POS_NO) < AI_KEY_POS_LIMIT)
+      .forEach((k) => {
+        const seq = Number(k.KEY_SEQ);
+        if (!used.has(seq)) used.set(seq, String(k.KEY_NM || k.MENU_CD || ""));
+      });
+    const maxUsed = Math.max(0, ...used.keys());
+    let pages = Math.max(1, Math.ceil(maxUsed / 30));
+    const hasFree = (to) => Array.from({ length: to }, (_, n) => n + 1).some((q) => !used.has(q));
+    if (!hasFree(pages * 30)) pages += 1;
+    pages = Math.min(pages, 33);
+    for (let q = 1; q <= pages * 30; q += 1) {
+      if (!used.has(q)) {
+        rec = q;
+        break;
+      }
+    }
+    pagesOut = [];
+    for (let p = 1; p <= pages; p += 1) {
+      const row = [];
+      for (let q = (p - 1) * 30 + 1; q <= p * 30; q += 1) row.push({ seq: q, free: !used.has(q), rec: q === rec, name: used.get(q) || "" });
+      pagesOut.push({ page: p, cells: row });
+    }
+  } catch (error) {
+    pagesOut = null;
+  } finally {
+    aiChatLoading.value = false;
+  }
+  if (!pagesOut || !rec) {
+    // 배치를 읽지 못했거나 빈칸이 없으면 전과 같이 화면의 마지막 위치에 추가한다
+    aiChatKeyCellDone.push({ ...aiChatKeyCellQueue.shift(), cellSeq: 0 });
+    pushAiChatLocal("assistant", `${t.storeName} 「${t.screenName}」 화면의 버튼 배치를 확인하지 못해 화면의 마지막 위치에 추가합니다.`, true);
+    askAiChatKeyCell();
+    return;
+  }
+  aiChatKeyCellSeq.value += 1;
+  aiChatMessages.value.push({
+    role: "assistant",
+    content: `${t.storeName} 「${t.screenName}」 화면의 버튼 배치입니다. 넣을 자리의 번호를 골라 주세요. 번호가 있는 칸만 고를 수 있습니다. (주황 = 추천 ${rec}번: 비어 있는 가장 위쪽 칸)`,
+    regKeyCells: pagesOut,
+    regKeySel: 0,
+    regKeySeq: aiChatKeyCellSeq.value,
+    local: true,
+  });
+  aiChatStep.value = "menuKeyCell";
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+// 배치도에서 번호를 누름: 선택만 한다
+const selectAiChatKeyCell = (msg, seq) => {
+  if (aiChatStep.value !== "menuKeyCell" || aiChatLoading.value || !msg || msg.regKeySeq !== aiChatKeyCellSeq.value) return;
+  const target = aiChatMessages.value.find((x) => x.regKeyCells && x.regKeySeq === msg.regKeySeq) || msg;
+  target.regKeySel = seq;
+};
+const aiChatKeyCellFree = (seq) => {
+  const msg = aiChatMessages.value.find((x) => x.regKeyCells && x.regKeySeq === aiChatKeyCellSeq.value);
+  return !!msg && msg.regKeyCells.some((pg) => pg.cells.some((c) => c.seq === seq && c.free));
+};
+// [N번 칸에 넣기] 또는 번호 입력: 그 매장의 칸을 정하고 다음 매장으로
+const confirmAiChatKeyCell = (seq) => {
+  if (aiChatStep.value !== "menuKeyCell" || aiChatLoading.value || !aiChatKeyCellQueue[0] || !aiChatKeyCellFree(Number(seq))) return;
+  const t = { ...aiChatKeyCellQueue.shift(), cellSeq: Number(seq) };
+  aiChatKeyCellDone.push(t);
+  pushAiChatLocal("user", `${t.storeName}: ${t.cellSeq}번 칸`);
+  askAiChatKeyCell();
+};
+// [화면 다시 선택]: 화면 고르기로 돌아간다
+const backAiChatKeyCell = () => {
+  if (aiChatStep.value !== "menuKeyCell" || aiChatLoading.value) return;
+  aiChatKeyCellQueue = [];
+  aiChatKeyCellDone = [];
+  pushAiChatLocal("user", "화면 다시 선택");
+  aiChatMessages.value.push({
+    role: "assistant",
+    content: "매장별로 메뉴키를 배치할 화면을 선택해 주세요.",
+    menuKeyScreens: true,
+    local: true,
+  });
+  aiChatStep.value = "menuKeyScreen";
   scrollAiChatLog();
   focusAiChatInput();
 };
 
 const cancelAiChatMenuKey = () => {
-  if (!["menuKeyStore", "menuKeyScreen"].includes(aiChatStep.value)) return;
+  if (!["menuKeyStore", "menuKeyScreen", "menuKeyCell"].includes(aiChatStep.value)) return;
+  aiChatKeyCellQueue = [];
+  aiChatKeyCellDone = [];
   pushAiChatLocal("user", "취소");
   pushAiChatLocal("assistant", "메뉴키 설정을 취소했습니다.", true);
   goAiChatOptionsStep();
@@ -5215,6 +5681,14 @@ const cancelAiChatMenuKey = () => {
 const handleAiChatMenuKeyInput = (text) => {
   if (/취소|그만|안\s*할/.test(text)) {
     cancelAiChatMenuKey();
+  } else if (aiChatStep.value === "menuKeyCell") {
+    const num = Number((String(text).match(/\d+/) || [])[0] || 0);
+    if (/화면/.test(text) && /다시|변경|바꿔/.test(text)) backAiChatKeyCell();
+    else if (num > 0 && aiChatKeyCellFree(num)) confirmAiChatKeyCell(num);
+    else {
+      pushAiChatLocal("user", text);
+      pushAiChatLocal("assistant", num > 0 ? `${num}번 칸은 고를 수 없습니다. 번호가 보이는 칸을 골라 주세요.` : "배치도에서 번호를 누른 뒤 [N번 칸에 넣기]를 눌러 주세요. 번호를 입력해도 됩니다.");
+    }
   } else if (/다음|확인|선택\s*완료|완료/.test(text)) {
     if (aiChatStep.value === "menuKeyStore") confirmAiChatKeyStores();
     else confirmAiChatKeyScreens();
@@ -5242,17 +5716,33 @@ const AI_KEY_RESULT_TEXT = {
 const appendAiChatMenuKeys = async (item) => {
   if (blockCommonMenuEdit()) return; // 매장 계정 + 공통 메뉴는 조회만
   if (!item.menuKeyTargets || item.menuKeyTargets.length === 0) return "";
+  // 칸을 정한 매장: 그 화면이 있는 포스 전체에 같은 칸으로 넣는다 (한 곳이라도 막혀 있으면 그 매장은 넣지 않는다)
+  const cellLines = [];
+  for (const t of item.menuKeyTargets.filter((x) => Number(x.cellSeq) > 0)) {
+    try {
+      const res = await aiKeyPut(groupCd.value, String(t.storeCd), String(t.screenNo), [
+        { MENU_CD: String(item.lngCode), KEY_NAME: item.strName, KEY_SEQ: String(t.cellSeq) },
+      ]);
+      if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "저장 실패");
+      cellLines.push(`${aiChatKeyTargetText(t)}: ${String(res.data.SAVED) === "Y" ? "추가" : "넣지 못했습니다 (그 칸에 다른 버튼이 있습니다. 메뉴키 설정 화면에서 확인해 주세요)"}`);
+    } catch (error) {
+      cellLines.push(`${aiChatKeyTargetText(t)}: 넣지 못했습니다 (${error?.message || "오류"})`);
+    }
+  }
+  const autoTargets = item.menuKeyTargets.filter((x) => !(Number(x.cellSeq) > 0));
+  if (autoTargets.length === 0) return cellLines.join("\n");
   try {
     const res = await appendMenuKeys(
       groupCd.value,
       item.lngCode,
       item.strName,
-      item.menuKeyTargets.map((t) => ({ STORE_CD: t.storeCd, SCREEN_NO: t.screenNo }))
+      autoTargets.map((t) => ({ STORE_CD: t.storeCd, SCREEN_NO: t.screenNo }))
     );
     if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM);
     const rows = res.data.List || [];
-    return item.menuKeyTargets
-      .map((t) => {
+    return cellLines
+      .concat(
+        autoTargets.map((t) => {
         const mine = rows.filter((r) => String(r.STORE_CD) === t.storeCd);
         const counts = {};
         mine.forEach((r) => {
@@ -5263,10 +5753,11 @@ const appendAiChatMenuKeys = async (item) => {
           .map(([k, v]) => `${k} ${v}대`)
           .join(", ");
         return `${t.storeName}(${t.screenName}): ${detail || "결과 없음"}`;
-      })
+        })
+      )
       .join("\n");
   } catch (error) {
-    return "메뉴키를 추가하지 못했습니다. 메뉴키 설정 화면에서 확인해 주세요.";
+    return cellLines.concat(["메뉴키를 추가하지 못했습니다. 메뉴키 설정 화면에서 확인해 주세요."]).join("\n");
   }
 };
 
@@ -5564,6 +6055,46 @@ const chooseAiChatGroup = (g) => {
 const pushAiChatLocal = (role, content, plain = false) => {
   aiChatMessages.value.push({ role, content, local: true, plain });
 };
+
+// 화면이 만든 응답(안내 문장·수정 후보·수정 확인 표·저장 결과)을 질문 기록의 답 칸에 남긴다 (2026-12-09)
+//  메뉴 수정은 AI 가 문장을 쓰지 않고 화면이 만들기 때문에, 기록만 봐서는 화면에 무엇이 나왔는지 알 수 없었다
+//  기록용이라 실패해도 화면 동작에는 영향이 없다. 서버가 같은 사용자의 마지막 메뉴 도우미 질문 기록에 덧붙인다
+const aiScreenReplyText = (m) => {
+  if (!m || !m.local || m.role !== "assistant") return "";
+  let t = String(m.content || "").trim();
+  if (Array.isArray(m.editPick)) {
+    t += " / 후보: " + m.editPick.map((r) => `[${r.lngCode}] ${r.strName} (${r.lngPrice}원)`).join(", ");
+  }
+  if (Array.isArray(m.soldPick)) t += " / 선택지: " + m.soldPick.map((p) => p.label).join(", ");
+  if (m.keyAsk) t += " / " + m.keyAsk;
+  if (Array.isArray(m.keyScreens)) t += " / 화면: " + m.keyScreens.map((o) => o.name + (o.rec ? "(추천)" : "")).join(", ");
+  if (m.keyNote) t += " / " + m.keyNote;
+  if (Array.isArray(m.keyRows)) {
+    t += " / " + m.keyRows.map((r) => `[${r.code}] ${r.name} ${r.price} ${r.pos}${r.after ? ` → ${r.after}` : ""}`).join(", ");
+  }
+  if (Array.isArray(m.editRows)) {
+    t += " / " + m.editRows.map((r) => `${r.label} ${r.before} → ${r.after}`).join(", ");
+  }
+  if (Array.isArray(m.editWarns) && m.editWarns.length) t += " / 확인: " + m.editWarns.join(" ");
+  return t ? ("[화면] " + t).slice(0, 600) : "";
+};
+let aiScreenReplyCount = 0;
+watch(
+  () => aiChatMessages.value.length,
+  (len) => {
+    const from = aiScreenReplyCount;
+    aiScreenReplyCount = len;
+    // 대화를 비웠거나(새 대화) 한꺼번에 되살린 경우는 남기지 않는다
+    if (len <= from || len - from > 5) return;
+    const lines = aiChatMessages.value.slice(from, len).map(aiScreenReplyText).filter(Boolean);
+    if (!lines.length || !groupCd.value) return;
+    try {
+      saveAiScreenReply(groupCd.value, lines.join("\n")).catch(() => {});
+    } catch (e) {
+      // 기록 실패는 무시
+    }
+  }
+);
 
 /**
  * AI 도우미 시작·조회·수정·질문 (chatAssist): AI는 작업 종류와 조건만 정하고,
@@ -6303,6 +6834,9 @@ const aiEditFieldText = (key, row) => {
 const readAiEditChanges = (e) => {
   const c = {};
   if (String(e.strName ?? "").trim()) c.strName = String(e.strName).trim();
+  // 지금 메뉴명 앞·뒤에 붙일 글자 (2026-12-09). 대상 메뉴가 정해지면 prepareAiEdit 가 메뉴명에 붙인다
+  if (String(e.namePrefix ?? "").trim()) c.namePrefix = String(e.namePrefix);
+  if (String(e.nameSuffix ?? "").trim()) c.nameSuffix = String(e.nameSuffix);
   const price = aiNum(e.lngPrice);
   if (price >= 0) c.lngPrice = String(Math.floor(price));
   if (e.lngMainGroup) c.lngMainGroup = String(e.lngMainGroup);
@@ -6347,8 +6881,1688 @@ const hasAiUnsavedChanges = () =>
 const AI_EDIT_BLOCK_TEXT =
   "메뉴 목록에 저장하지 않은 변경이 있어 수정할 수 없습니다. 먼저 저장하거나 다시 조회한 뒤 말씀해 주세요.";
 
+// 한 문장에 메뉴 여러 개를 수정해 달라고 한 경우: 두 번째 메뉴부터의 문장(AI 가 메뉴 하나씩으로 나눠 준 것)을 여기에 두고,
+// 앞 메뉴를 저장·취소하면 그 문장을 하나씩 AI 로 다시 보낸다. 그래서 메뉴마다 첫 메뉴와 같은 확인을 거친다 (2026-12-09)
+let aiEditQueue = [];
+const runAiEditQueue = () => {
+  if (aiEditQueue.length === 0) return;
+  const next = aiEditQueue.shift();
+  pushAiChatLocal(
+    "assistant",
+    `이어서 다음 메뉴를 수정합니다.${aiEditQueue.length > 0 ? ` (이 메뉴 뒤에 ${aiEditQueue.length}개 더 있습니다)` : ""}`,
+    true
+  );
+  // 지금 처리 중인 입력이 끝난 뒤에 보낸다
+  setTimeout(() => sendAiAssist(next, "", true), 0);
+};
+
+// 새 메뉴명이 오타·뜻 모를 글자로 보일 때 AI 가 준 확인 문장과 추천 글자 (2026-12-09)
+//  has: 이번 요청에 메뉴명 변경이 있었는지. kind: 추천 글자가 메뉴명 전체(name)인지 앞·뒤에 붙일 글자(prefix·suffix)인지
+let aiEditWarnIn = { has: false, warn: "", suggest: "", kind: "name" };
+const readAiEditWarn = (e) => {
+  const hasName = !!String(e?.strName ?? "").trim();
+  const hasPre = !!String(e?.namePrefix ?? "").trim();
+  const hasSuf = !!String(e?.nameSuffix ?? "").trim();
+  return {
+    has: hasName || hasPre || hasSuf,
+    warn: String(e?.nameWarn ?? "").trim(),
+    suggest: String(e?.nameSuggest ?? "").trim(),
+    kind: hasName ? "name" : hasSuf ? "suffix" : hasPre ? "prefix" : "name",
+  };
+};
+// 판매가가 지금 값과 크게 다를 때 확인 문장 (지금의 5배 이상·5분의 1 이하, 0원, 100원 미만)
+const aiEditPriceWarn = (row, changes) => {
+  if (changes.lngPrice === undefined) return "";
+  const before = Number(row.lngPrice) || 0;
+  const after = Number(changes.lngPrice) || 0;
+  if (after === 0 && before > 0) return "판매가를 0원으로 바꿉니다. 맞는지 확인해 주세요.";
+  if (after > 0 && after < 100) return `판매가 ${formatAiPrice(after)}원은 100원보다 작습니다. 맞는지 확인해 주세요.`;
+  if (before > 0 && after >= before * 5) {
+    return `판매가가 지금(${formatAiPrice(before)}원)의 ${Math.floor(after / before)}배입니다. 0을 더 넣지 않았는지 확인해 주세요.`;
+  }
+  if (before > 0 && after > 0 && after * 5 <= before) {
+    return `판매가가 지금(${formatAiPrice(before)}원)의 ${Math.floor(before / after)}분의 1입니다. 0을 빠뜨리지 않았는지 확인해 주세요.`;
+  }
+  return "";
+};
+
+// ===== 품절 처리 (2026-12-09) =====
+// 품절은 매장별로 저장한다(mstMenuSoldInfo). 매장의 품절 방식은 기존 화면과 같은 기준으로 판단한다.
+//  1: 공통코드 367(품절매장유형 CJFW 비코너)에 있는 매장  → 코너 영업정보 설정 화면 방식
+//  2: 공통코드 368(품절매장유형 일반매장)에 있는 매장     → 코너 영업정보 설정 화면 방식(소분류 기준)
+//  9: 메뉴품절관리 화면(테이블포스·QR ORDER) 목록에 있는 메뉴
+//  0: 그 밖에 코너가 있는 매장(푸드코트)                  → 코너 영업정보 설정 화면 방식
+const AI_SOLD_STATUS = { sale: "0", today: "1", keep: "2", hide: "4" };
+const aiSoldLabel = (v) => ({ 0: "판매중", 1: "당일품절", 2: "계속품절", 4: "미노출" }[Number(v)] ?? `상태 ${v}`);
+const AI_SOLD_MODE_TEXT = {
+  0: "코너 사용 매장",
+  1: "코너 미적용 매장",
+  2: "일반 매장(소분류 기준)",
+  9: "테이블포스·QR ORDER 매장",
+};
+const aiSoldVuex = aiSoldUseStore();
+const aiSoldUser = () => aiSoldVuex.state.userData || {};
+// 품절을 저장할 매장: 화면에서 고른 매장, 없으면(공통 메뉴 등) 매장 계정의 본인 매장
+const aiSoldStoreCd = () => {
+  const s = String(nowStoreCd.value ?? "");
+  if (!["", "-1", "0"].includes(s)) return s;
+  const u = aiSoldUser();
+  const pos = String(u.lngPosition ?? "");
+  if (String(u.lngPositionType) !== "1" && !["", "-1", "0"].includes(pos)) return pos;
+  // 화면에 매장 선택이 없으면(도우미 창 등) 사용자가 말한 매장 이름으로 정한다. 한 번 정한 매장은 다른 매장을 말할 때까지 쓴다
+  // 돌아가기 버튼 글자('매장 다시 선택' 등)는 매장 이름으로 보지 않는다
+  const lastText = aiSoldLastUserText();
+  const said = Object.values(AI_KEY_BACK_LABEL).includes(lastText) ? [] : aiSoldMatchStores(lastText);
+  if (said.length === 1) aiSoldNamedStore = said[0];
+  if (aiSoldNamedStore) return String(aiSoldNamedStore.code);
+  // 이 계정이 볼 수 있는 매장이 하나뿐이면(매장 계정) 묻지 않고 그 매장으로 한다 (2026-12-09)
+  const only = aiSoldStoreList();
+  return only.length === 1 ? String(only[0].code) : "";
+};
+// 이 계정이 볼 수 있는 매장 목록 [{ code, name }] (화면에 매장 선택이 없을 때 매장 이름으로 찾는 데 쓴다)
+const aiSoldStoreListRaw = () => [];
+const aiSoldStoreList = () =>
+  aiSoldStoreListRaw().filter((x) => !["", "-1", "0"].includes(String(x?.code ?? "")) && String(x?.name ?? "").trim());
+let aiSoldNamedStore = null;
+// 메뉴 이름을 물어 둔 일 (2026-12-09): { kind: 'sold', status } 또는 { kind: 'key', want }. 다음 입력 한 번에만 쓴다
+let aiNameWait = null;
+// 방금 다룬 메뉴 하나 (2026-12-10): '이 메뉴 배치', '이 메뉴 품절'처럼 가리키는 말에 쓴다
+let aiLastMenu = null;
+const aiUseLastMenu = (edit) => {
+  if (!aiLastMenu || (Array.isArray(edit?.keyCodes) && edit.keyCodes.length > 0)) return edit;
+  const t = String(edit?.target ?? "").replace(/\s+/g, "");
+  const pointing = /(이|그|방금|해당|위)\s*(메뉴|매뉴|거|것)/.test(aiSoldLastUserText());
+  if (/^(이|그|방금|해당|위)(메뉴|매뉴|거|것)$/.test(t) || (!t && pointing)) return { ...edit, target: String(aiLastMenu.code), targetAliases: [] };
+  return edit;
+};
+// 한글을 자모로 풀어 쓴 글자 (오타 비교용: '깁'과 '김'은 받침 하나만 다르다)
+const aiJamo = (v) =>
+  [...normAiText(v)]
+    .map((ch) => {
+      const c = ch.charCodeAt(0) - 0xac00;
+      if (c < 0 || c > 11171) return ch;
+      const jong = c % 28;
+      return String.fromCharCode(0x1100 + Math.floor(c / 588), 0x1161 + Math.floor((c % 588) / 28)) + (jong ? String.fromCharCode(0x11a7 + jong) : "");
+    })
+    .join("");
+const aiEditDist = (a, b) => {
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+};
+// 이름이 한두 글자 다른 메뉴 (가까운 순서, 최대 5개). only: 이 메뉴코드 안에서만 찾는다
+const aiNearMenus = (target, only) => {
+  const raw = normAiText(target);
+  const t = aiJamo(raw);
+  if (raw.length < 2 || /^\d+$/.test(raw)) return [];
+  const limit = Math.max(1, Math.floor(t.length * 0.2));
+  const scored = [];
+  aiMenuRows().forEach((r) => {
+    if (only && !only.has(String(r.lngCode))) return;
+    const n = aiJamo(r.strName);
+    if (!n) return;
+    let d = aiEditDist(t, n);
+    // 긴 메뉴명 안에 들어 있는 말이 한두 글자 다른 경우 (세 글자 이상일 때만)
+    if (d > limit && raw.length >= 3 && n.length > t.length) {
+      for (let i = 0; i + t.length <= n.length && d > limit; i++) d = Math.min(d, aiEditDist(t, n.slice(i, i + t.length)) + 0.5);
+    }
+    if (d <= limit + 0.5) scored.push({ r, d });
+  });
+  return scored
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 5)
+    .map((x) => x.r);
+};
+// 그 말로 메뉴를 찾을 수 있는지 (같은 이름·들어 있는 이름·한두 글자 다른 이름)
+const aiNameResolves = (text) => findAiEditTargets(text, []).length > 0 || aiNearMenus(text).length > 0;
+// 메뉴를 찾지 못했을 때: 하던 일(품절·메뉴키)을 기억해 두고, 비슷한 이름이 있으면 고르게 한다. 고르게 했으면 true
+const aiAskNearMenu = (edit, storeCd, only) => {
+  const keyAct = String(edit?.keyAction ?? "").trim();
+  const st = String(edit?.soldStatus ?? "").trim();
+  aiNameWait = keyAct ? { kind: "key", want: /^(add|remove|show)$/.test(keyAct) ? keyAct : "show" } : { kind: "sold", status: st || "ask" };
+  const near = aiNearMenus(edit?.target, only);
+  if (near.length === 0) return false;
+  aiSoldPickCtx = { kind: "menu", edit, rows: near, storeCd };
+  aiSoldPickSeq.value += 1;
+  aiChatStep.value = "soldPick";
+  aiChatMessages.value.push({
+    role: "assistant",
+    content: `'${edit.target}' 메뉴를 찾지 못했습니다. 혹시 아래 메뉴를 말씀하신 건가요? 맞는 메뉴를 골라 주세요.`,
+    soldPick: near.map((r) => ({ key: `m${r.lngCode}`, label: `[${r.lngCode}] ${r.strName}`, row: r })),
+    soldSeq: aiSoldPickSeq.value,
+    soldStore: aiSoldStorePrefix(storeCd),
+    local: true,
+  });
+  scrollAiChatLog();
+  focusAiChatInput();
+  return true;
+};
+// 확인 표의 변경 후 값이 판매상태 이름인지 (판매상태는 빨강으로 보여 준다, 2026-12-09)
+const splitAiSoldStatus = (content) =>
+  aiBreakLines(content)
+    .split(/('(?:판매중|당일품절|계속품절|미노출)')/)
+    .filter((t) => t !== "")
+    .map((t) => ({ text: t, key: /^'(판매중|당일품절|계속품절|미노출)'$/.test(t) }));
+const aiSoldIsLabel = (v) => ["판매중", "당일품절", "계속품절", "미노출"].includes(String(v ?? "").trim());
+// 저장에 넘기는 사용자 번호. 모바일 로그인의 사용자 정보는 항목 이름이 달라(USER_NO) 값이 빠진 채 호출되어 저장이 실패했다 (2026-12-09)
+const aiSoldUserNo = () => { const u = aiSoldUser(); return String(u.lngSequence ?? u.USER_NO ?? ""); };
+// 코너 목록 조회에 넘기는 계정 구분 (1 = 본사). 모바일 로그인은 사용자 정보에 이 값이 없어 값이 빠진 채 호출되어 실패했다 (2026-12-09)
+const aiSoldPosType = (u) => u?.lngPositionType ?? (isStoreAccountUser.value ? 0 : 1);
+// 실패한 호출 이름 (오류 문구에 붙여 어느 조회가 실패했는지 알 수 있게, 2026-12-09)
+const aiErrWhere = (error) => {
+  const url = String(error?.config?.url ?? "");
+  const name = url.split("?")[0].split("/").filter(Boolean).pop() || "";
+  return name ? ` · ${name}` : "";
+};
+// 이름만 답한 말인지 (질문·다른 요청·취소는 아니다)
+const aiIsBareName = (text) => {
+  const t = String(text ?? "").trim();
+  return t.length > 0 && t.length <= 20 && !/[?？]/.test(t) && !/(뭐|무엇|어떻게|왜|취소|그만|알려|보여|찾아|조회|검색|매출|등록|끝)/.test(t);
+};
+const aiSoldStoreName = (storeCd) => {
+  const hit = aiSoldStoreList().find((x) => String(x.code) === String(storeCd));
+  return hit ? String(hit.name ?? "") : "";
+};
+const aiSoldLastUserText = () => {
+  const users = aiChatMessages.value.filter((m) => m.role === "user");
+  return String(users[users.length - 1]?.content ?? "");
+};
+// 말에 들어 있는 매장: 매장 이름 전체가 들어 있으면 그 매장, 없으면 이름의 일부(예: '강남점' → '데모 강남점')가 낱말로 들어 있는 매장들
+const aiSoldMatchStores = (text) => {
+  const raw = String(text ?? "").trim();
+  const flat = raw.replace(/\s+/g, "");
+  if (!flat) return [];
+  const stores = aiSoldStoreList();
+  const full = stores.filter((x) => {
+    const name = String(x.name).replace(/\s+/g, "");
+    return name.length >= 2 && flat.includes(name);
+  });
+  if (full.length > 0) return full;
+  const words = raw.split(/\s+/).filter((w) => w.length >= 2);
+  return stores.filter((x) => {
+    const name = String(x.name).replace(/\s+/g, "");
+    return words.some((w) => name.includes(w));
+  });
+};
+const aiSoldNum = (v) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+// 그 메뉴의 매장 품절 방식과 지금 판매상태를 찾는다. 품절 대상 목록에 없으면 found=false
+const aiSoldLookup = async (storeCd, row) => {
+  const code = String(row.lngCode);
+  const name = String(row.strName ?? "");
+  const [r1, r2] = await Promise.all([aiSoldCommonList(367), aiSoldCommonList(368)]);
+  const has = (r) => (r?.data?.List || []).some((i) => String(i.strDCode) === String(storeCd));
+  const listed = has(r1) ? 1 : has(r2) ? 2 : -1;
+  const inList = (list, codeKey, stsKey) => {
+    const hit = (list || []).find((i) => String(i[codeKey]) === code);
+    return hit ? { found: true, before: aiSoldNum(hit[stsKey]) } : null;
+  };
+  if (listed === 2) {
+    const res = await aiSoldMenuList(groupCd.value, storeCd, row.lngSubGroup, name, 9, 2);
+    return { mode: 2, ...(inList(res?.data?.List, "lngMenuCode", "lngStkStsType") || { found: false }) };
+  }
+  if (listed === -1) {
+    // 메뉴품절관리 화면(테이블포스·QR ORDER) 목록에 있는지 먼저 본다
+    try {
+      const tp = await aiSoldTpList(groupCd.value, storeCd, 0, 0, 9, name);
+      const hit = inList(tp?.data?.MenuList, "MENU_CD", "MENU_STS");
+      if (hit) return { mode: 9, ...hit };
+    } catch (e) {
+      // 그 목록을 못 읽으면 코너 기준으로 이어서 찾는다
+    }
+  }
+  const u = aiSoldUser();
+  const sort = listed === 1 ? 1 : 0;
+  const cornerRes = await aiSoldCornerList(groupCd.value, aiSoldPosType(u), storeCd, u.lngSuperAttrCd ?? 0, sort);
+  const corners = cornerRes?.data?.List || [];
+  for (const c of corners.slice(0, 40)) {
+    const cornerCd = c.lngCornerCD ?? c.lngCornerCd ?? c.CornerCD;
+    if (cornerCd === undefined || cornerCd === null) continue;
+    const res = await aiSoldMenuList(groupCd.value, storeCd, cornerCd, name, 9, sort);
+    const hit = inList(res?.data?.List, "lngMenuCode", "lngStkStsType");
+    if (hit) return { mode: sort, corner: String(c.strCornerNM ?? ""), ...hit };
+  }
+  return { mode: listed === 1 ? 1 : corners.length > 0 ? 0 : 9, found: false };
+};
+// 그 매장에서 품절 처리할 수 있는 메뉴 전체와 지금 판매상태 (매장 방식에 맞는 기존 조회를 쓴다)
+const aiSoldFetchAll = async (storeCd) => {
+  const [r1, r2] = await Promise.all([aiSoldCommonList(367), aiSoldCommonList(368)]);
+  const has = (r) => (r?.data?.List || []).some((i) => String(i.strDCode) === String(storeCd));
+  const listed = has(r1) ? 1 : has(r2) ? 2 : -1;
+  if (listed === -1) {
+    try {
+      const tp = await aiSoldTpList(groupCd.value, storeCd, 0, 0, 9, "");
+      const list = tp?.data?.MenuList || [];
+      if (list.length > 0) {
+        return {
+          mode: 9,
+          items: list.map((i) => ({ code: String(i.MENU_CD), name: String(i.MENU_NM ?? ""), status: aiSoldNum(i.MENU_STS), group: "" })),
+        };
+      }
+    } catch (e) {
+      // 그 목록을 못 읽으면 코너 기준으로 이어서 찾는다
+    }
+  }
+  const u = aiSoldUser();
+  const sort = listed === 2 ? 2 : listed === 1 ? 1 : 0;
+  const cornerRes = await aiSoldCornerList(groupCd.value, aiSoldPosType(u), storeCd, u.lngSuperAttrCd ?? 0, sort);
+  const corners = (cornerRes?.data?.List || []).slice(0, 60);
+  const items = [];
+  const seen = new Set();
+  for (let i = 0; i < corners.length; i += 6) {
+    const part = await Promise.all(
+      corners.slice(i, i + 6).map((c) =>
+        aiSoldMenuList(groupCd.value, storeCd, c.lngCornerCD, "", 9, sort).then((res) => ({ c, list: res?.data?.List || [] }))
+      )
+    );
+    part.forEach(({ c, list }) =>
+      list.forEach((m) => {
+        const code = String(m.lngMenuCode);
+        if (seen.has(code)) return;
+        seen.add(code);
+        items.push({ code, name: String(m.strMenuName ?? ""), status: aiSoldNum(m.lngStkStsType), group: String(c.strCornerNM ?? "") });
+      })
+    );
+  }
+  return { mode: listed === -1 ? (corners.length > 0 ? 0 : 9) : listed, items };
+};
+// 품절 목록 보여 주기: all=false 면 지금 품절·미노출인 메뉴만
+// 글자가 순서대로 모두 들어 있는지 (두 글자 이상)
+const aiSoldLooseHit = (name, key) => {
+  if (key.length < 2) return false;
+  let at = 0;
+  for (const ch of key) {
+    at = name.indexOf(ch, at);
+    if (at < 0) return false;
+    at += 1;
+  }
+  return true;
+};
+const showAiSoldList = (storeCd, keyword, onlySold, aliases = []) => {
+  aiChatStep.value = "soldWait";
+  aiChatLoading.value = true;
+  aiSoldFetchAll(storeCd)
+    .then(({ items }) => {
+      aiChatLoading.value = false;
+      const key = String(keyword ?? "").replace(/\s+/g, "");
+      let rows = key ? items.filter((i) => i.name.replace(/\s+/g, "").includes(key) || i.code === key) : items;
+      // 같은 말이 들어간 메뉴가 없으면 비슷한 이름(다른 표기, 글자가 순서대로 들어 있는 이름)을 찾는다. 예: '김치나베' → '김치카츠나베'
+      // 다른 표기(예: '라떼' → 'Latte')로 메뉴 목록에서 찾은 메뉴가 품절 대상에 있으면 그 메뉴로 본다 (2026-12-10)
+      if (key && rows.length === 0) {
+        const codes = new Set(findAiEditTargets(keyword, aliases || []).map((r) => String(r.lngCode)));
+        rows = items.filter((x) => codes.has(x.code));
+      }
+      let similar = false;
+      if (key && rows.length === 0) {
+        const alts = (aliases || []).map((a) => String(a ?? "").replace(/\s+/g, "")).filter((a) => a.length >= 2);
+        rows = items.filter((i) => {
+          const name = i.name.replace(/\s+/g, "");
+          return alts.some((a) => name.includes(a)) || aiSoldLooseHit(name, key);
+        });
+        similar = rows.length > 0;
+      }
+      const storeName = aiSoldStoreName(storeCd);
+      const where = storeName ? `${storeName}의 ` : "";
+      // 한두 글자 다른 이름이 품절 대상에 있으면 그 메뉴인지 묻는다 (2026-12-10)
+      if (rows.length === 0 && key) {
+        const nearEdit = { target: String(keyword), targetAliases: [], targetExcept: [], soldStatus: onlySold ? "listSold" : "list", soldScope: "menu", keyAction: "", keyScreen: "" };
+        aiEditPending.value = null;
+        if (aiAskNearMenu(nearEdit, storeCd, new Set(items.map((x) => x.code)))) return;
+      }
+      if (rows.length === 0) {
+        endAiSold(
+          key
+            ? `${where}품절 처리 대상에 '${keyword}' 메뉴가 없습니다. 품절은 포스 메뉴키나 테이블포스 분류에 배치된 메뉴만 처리할 수 있습니다.`
+            : `${where}품절 처리할 수 있는 메뉴가 없습니다. 품절은 포스 메뉴키나 테이블포스 분류에 배치된 메뉴만 처리할 수 있습니다.`
+        );
+        return;
+      }
+      const line = (i) => `- [${i.code}] ${i.name}: ${aiSoldLabel(i.status)}`;
+      const off = rows.filter((i) => i.status !== 0);
+      const on = rows.filter((i) => i.status === 0);
+      aiSoldLastList = { storeCd, codes: (onlySold || (!key && off.length > 0) ? off : rows).map((i) => i.code) };
+      let text = similar ? `'${keyword}'와(과) 이름이 같은 메뉴는 없어 비슷한 메뉴를 보여 드립니다.\n` : "";
+      if (key && rows.length <= 15) {
+        // 메뉴 이름으로 물은 경우: 그 메뉴의 지금 상태를 먼저 한 문장으로 답한다
+        const exact = rows.find((i) => i.name.replace(/\s+/g, "") === key || i.code === key);
+        if (exact) {
+          text += `${where}'${exact.name}'은(는) 지금 '${aiSoldLabel(exact.status)}' 상태입니다.\n`;
+        }
+        const others = rows.filter((i) => i !== exact);
+        if (others.length > 0) {
+          text += `\n${exact ? "이름이 비슷한 다른 메뉴" : `${where}'${keyword}' 메뉴`} ${others.length}개\n` + others.map(line).join("\n") + "\n";
+        }
+        // 메뉴 하나가 정해졌으면 말로 다시 시키지 않고 바꿀 상태를 바로 고르게 한다 (2026-12-09)
+        if (exact) {
+          aiLastMenu = { code: String(exact.code), name: String(exact.name) };
+          aiEditPending.value = null;
+          askAiSoldStatus(
+            text + `
+[${exact.code}] ${exact.name} 메뉴의 상태를 바꾸려면 아래에서 골라 주세요.`,
+            { edit: { target: String(exact.code), targetAliases: [], targetExcept: [], soldStatus: "", soldScope: "menu", keyAction: "", keyScreen: "" } },
+            exact.status !== 0,
+            storeCd
+          );
+          return;
+        }
+        const pick = exact || rows[0];
+        text +=
+          pick.status === 0
+            ? `\n품절로 바꾸려면 '${pick.name} 오늘 품절'처럼 말씀해 주세요.`
+            : `\n다시 판매하려면 '${pick.name} 품절 풀어줘'라고 말씀해 주세요.`;
+      } else {
+        text += `${where}${key ? `'${keyword}' 메뉴 가운데 ` : ""}품절 처리할 수 있는 메뉴는 ${rows.length}개이고, 그중 ${off.length}개가 지금 품절·미노출입니다.\n`;
+        if (off.length > 0) {
+          text += `\n지금 품절·미노출인 메뉴 ${off.length}개\n` + off.slice(0, 40).map(line).join("\n") + (off.length > 40 ? `\n… 외 ${off.length - 40}개` : "") + "\n";
+        }
+        if (!onlySold) {
+          const max = 30;
+          text +=
+            `\n판매중인 메뉴 ${on.length}개\n` +
+            on.slice(0, max).map((i) => `- [${i.code}] ${i.name}`).join("\n") +
+            (on.length > max ? `\n… 외 ${on.length - max}개 (메뉴 이름으로 좁혀 보세요. 예: '카츠 품절 가능한 메뉴')` : "") +
+            "\n";
+        }
+        text += `\n메뉴명이나 메뉴코드로 말씀하시면 바로 처리합니다. 예: '${(on[0] || rows[0]).name} 오늘 품절'`;
+      }
+      endAiSold(text);
+    })
+    .catch((error) => {
+      aiChatLoading.value = false;
+      endAiSold(`품절 목록을 조회하지 못했습니다. (${error?.message || "오류"}) 잠시 후 다시 말씀해 주세요.`);
+    });
+  return `[품절 목록] ${onlySold ? "지금 품절·미노출 메뉴" : "품절 처리할 수 있는 메뉴"} 조회${keyword ? ` (${keyword})` : ""}`;
+};
+// 방금 보여 준 품절 목록 (매장·찾은 말). '모두 판매 상태로'처럼 목록 전체를 가리키는 말에 쓴다
+let aiSoldLastList = null;
+const AI_SOLD_BULK_MAX = 30;
+// 방금 목록의 메뉴들을 한 번에 바꾼다: 지금 상태를 다시 조회해 바뀌는 메뉴만 확인 표에 넣는다
+const startAiSoldBulk = (storeCd, status) => {
+  const last = aiSoldLastList;
+  if (!last || last.storeCd !== storeCd) {
+    pushAiChatLocal("assistant", "먼저 '품절 현황'처럼 말씀해 목록을 본 뒤, '모두 판매 상태로'처럼 말씀해 주세요.", true);
+    return "[품절] 앞에서 본 목록이 없어 처리하지 않음";
+  }
+  if (!AI_SOLD_STATUS[status]) {
+    askAiSoldStatus(`메뉴 ${last.codes.length}개를 어떤 상태로 바꿀까요? 아래에서 골라 주세요.`, { bulk: true, storeCd }, true, storeCd);
+    return "[품절 준비] 목록 전체: 바꿀 상태 답 대기";
+  }
+  const after = aiSoldNum(AI_SOLD_STATUS[status]);
+  aiChatStep.value = "soldWait";
+  aiChatLoading.value = true;
+  const seq = ++aiEditSeq;
+  aiSoldFetchAll(storeCd)
+    .then(({ mode, items }) => {
+      aiChatLoading.value = false;
+      const codes = new Set(last.codes);
+      // 판매중으로 되돌리기는 목록에서 품절·미노출인 메뉴만, 그 밖에는 목록의 메뉴 가운데 상태가 달라지는 메뉴
+      const targets = items.filter((i) => codes.has(i.code) && i.status !== after);
+      if (targets.length === 0) {
+        endAiSold(`방금 목록의 메뉴는 모두 이미 '${aiSoldLabel(after)}' 상태입니다. 바꿀 내용이 없습니다.`);
+        return;
+      }
+      if (targets.length > AI_SOLD_BULK_MAX) {
+        endAiSold(
+          `바꿀 메뉴가 ${targets.length}개입니다. 한 번에 ${AI_SOLD_BULK_MAX}개까지만 바꿀 수 있습니다. 메뉴 이름으로 목록을 좁힌 뒤 다시 말씀해 주세요. 예: '카츠 품절 현황'`
+        );
+        return;
+      }
+      const storeName = aiSoldStoreName(storeCd);
+      aiEditPending.value = {
+        seq,
+        row: { lngCode: "", strName: `메뉴 ${targets.length}개` },
+        changes: {},
+        sold: { storeCd, mode, after, items: targets },
+      };
+      const warns = [];
+      if (after === 4) warns.push("확인: 미노출로 바꾸면 주문 화면에 이 메뉴들이 보이지 않습니다.");
+      if (after === 1 || after === 2) warns.push(`확인: 메뉴 ${targets.length}개를 한 번에 품절로 바꿉니다.`);
+      aiChatMessages.value.push({
+        role: "assistant",
+        content: `${storeName ? `${storeName}의 ` : ""}메뉴 ${targets.length}개의 판매상태를 아래와 같이 바꿉니다. 수정 저장을 누르면 모두 바로 저장됩니다.`,
+        editRows: targets.map((i) => ({ label: `[${i.code}] ${i.name}`, before: aiSoldLabel(i.status), after: aiSoldLabel(after) })),
+        editWarns: warns,
+        editSeq: seq,
+        local: true,
+      });
+      aiChatStep.value = "editConfirm";
+      scrollAiChatLog();
+      focusAiChatInput();
+    })
+    .catch((error) => {
+      aiChatLoading.value = false;
+      endAiSold(`판매상태를 확인하지 못했습니다. (${error?.message || "오류"}${aiErrWhere(error)}) 잠시 후 다시 말씀해 주세요.`);
+    });
+  return `[품절 확인 대기] 방금 목록의 메뉴 전체: 판매상태 → ${aiSoldLabel(after)}`;
+};
+// ===== 메뉴키(포스 화면 버튼): 이미 등록된 메뉴의 조회·추가·삭제 (2026-12-09) =====
+// 추가는 고른 화면의 마지막 자리(매장의 포스 전체), 삭제는 매장의 포스 전체에서 그 메뉴 버튼만 지우고 자리는 빈칸으로 둔다
+const AI_KEY_PICK_MAX = 40;
+const AI_KEY_SAVE_MAX = 30;
+// 포스번호가 이 값 이상이면 테이블포스·QR ORDER 용이라 메뉴키 조회·추가·삭제에서 뺀다 (2026-12-09 요청)
+const AI_KEY_POS_LIMIT = 90;
+const AI_KEY_SCOPE_NOTE = "포스 메뉴키만 설정됩니다. 테이블포스·QR오더 메뉴키는 각 설정 화면에서 따로 작업해 주세요.";
+// 매장의 일반 포스 목록(포스번호 순)과, 화면 목록(가장 앞 번호 포스 기준)
+const aiKeyLoadPos = async (storeCd, withScreens) => {
+  const posRes = await getPosList(groupCd.value, storeCd);
+  const seen = new Set();
+  const poses = (posRes?.data?.pos || [])
+    .filter((p) => {
+      const no = Number(p.lngCode);
+      const key = `${p.lngAreaCode}|${p.lngCode}`;
+      if (!(no > 0 && no < AI_KEY_POS_LIMIT) || seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => Number(a.lngCode) - Number(b.lngCode));
+  let screens = [];
+  if (withScreens && poses.length > 0) {
+    const scrRes = await getScreenList(groupCd.value, storeCd, poses[0].lngAreaCode, poses[0].lngCode);
+    screens = (scrRes?.data?.ScreenList || [])
+      .map((x) => ({ SCREEN_NO: String(x.intScreenNo), SCREEN_NM: String(x.strScreenName ?? "") }))
+      .sort((a, b) => Number(a.SCREEN_NO) - Number(b.SCREEN_NO));
+  }
+  return { poses, screens };
+};
+const aiKeyNorm = (v) => String(v ?? "").replace(/\s+/g, "").replace(/화면$/, "").toLowerCase();
+// 한 메뉴가 놓인 자리: 포스마다 같으면 한 번만, 다르면 포스별로 쓴다
+const aiKeyPosText = (list, posTotal) => {
+  if (list.length === 0) return "없음";
+  const byPos = new Map();
+  list.forEach((k) => {
+    const pos = `${k.AREA_CD}|${k.POS_NO}`;
+    if (!byPos.has(pos)) byPos.set(pos, { no: String(k.POS_NO), spots: [] });
+    byPos.get(pos).spots.push(`「${k.SCREEN_NM || `${k.SCREEN_NO}번 화면`}」 ${k.KEY_SEQ}번 칸`);
+  });
+  const groups = new Map();
+  byPos.forEach((v) => {
+    const sig = v.spots.join(", ");
+    if (!groups.has(sig)) groups.set(sig, []);
+    groups.get(sig).push(v.no);
+  });
+  if (groups.size === 1 && byPos.size >= posTotal) return [...groups.keys()][0];
+  return (
+    [...groups.entries()].map(([sig, nos]) => `포스 ${nos.join("·")}: ${sig}`).join("\n") +
+    (byPos.size < posTotal ? `\n(포스 ${posTotal}대 가운데 ${byPos.size}대에만 있음)` : "")
+  );
+};
+const aiKeyActionName = (action) => (action === "add" ? "추가" : action === "remove" ? "삭제" : "조회");
+// 품절·메뉴키가 같은 고르기 목록을 쓰므로, 고른 뒤 어느 쪽으로 이어 갈지 정한다
+const aiSoldOrKey = (edit) => (String(edit?.keyAction ?? "").trim() ? startAiKey(edit) : startAiSold(edit));
+// 메뉴키 요청 처리 (반환값은 대화 기록용 요약)
+// 이 계정의 메뉴 목록에 「메뉴키 설정」 화면이 있는지 (목록을 못 읽었으면 true)
+const aiKeyScreenAllowed = () => {
+  const list = aiSoldVuex.state.minorCategory || [];
+  return list.length === 0 || list.some((m) => /MST05_(004|011)INS.xml/.test(String(m?.strUrl || "")));
+};
+// 메뉴키 작업의 지금 조건(돌아가기용)과, 단계별 돌아가기 버튼 목록
+let aiKeyLastEdit = null;
+const AI_KEY_BACK_LABEL = { store: "매장 다시 선택", menu: "메뉴 다시 선택", screen: "화면 다시 선택", cell: "칸 다시 선택" };
+const aiKeyBackList = (kinds) =>
+  kinds
+    .filter((k) => k !== "store" || (!!aiSoldNamedStore && aiSoldStoreList().length > 1))
+    .map((k) => ({ kind: k, label: AI_KEY_BACK_LABEL[k] }));
+// 돌아가기 버튼은 맨 마지막 말풍선에서만 누를 수 있다
+const aiKeyBackLive = (msg) => aiChatMessages.value[aiChatMessages.value.length - 1] === msg;
+const startAiKey = (editIn) => {
+  let edit = aiUseLastMenu(editIn);
+  // 메뉴 이름 없이 작업만 말한 경우('메뉴키 추가'): 그 작업을 기억해 두고 메뉴 이름부터 묻는다
+  const saidAction = String(edit.keyAction ?? "").trim();
+  const noMenu = !String(edit.target ?? "").trim() && !(Array.isArray(edit.keyCodes) && edit.keyCodes.length > 0);
+  if (noMenu && /^(add|remove|show)$/.test(saidAction)) edit = { ...edit, keyAction: "ask", keyWant: saidAction };
+  const action = String(edit.keyAction ?? "").trim();
+  aiKeyLastEdit = edit;
+  const what = aiKeyActionName(action);
+  const storeCd = aiSoldStoreCd();
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  // 메뉴를 말하지 않은 요청('메뉴키 설정'): 설명을 먼저 보여 주고, 매장을 모르면 매장부터 고르게 한 뒤 메뉴 이름을 묻는다
+  if (action === "ask") {
+    if (!edit.keyIntroDone) {
+      pushAiChatLocal(
+        "assistant",
+        "메뉴키(포스 화면 버튼)에 이미 등록된 메뉴를 넣거나 뺄 수 있습니다.\n" +
+          "- 넣기: 화면을 고른 뒤, 비어 있는 칸 번호를 골라 넣습니다.\n" +
+          "- 빼기: 그 자리는 빈칸으로 남습니다.\n" +
+          "- 자리 옮기기: 「마스터관리 > POS 마스터 > 메뉴키 설정」 화면에서 해 주세요.\n" +
+          "- 포스 메뉴키만 설정할 수 있습니다. 테이블포스·QR오더 메뉴키는 각 설정 화면에서 따로 작업해 주세요.",
+        true
+      );
+      edit = { ...edit, keyIntroDone: true };
+    }
+    if (storeCd) {
+      aiChatMessages.value.push({
+        role: "assistant",
+        content: edit.keyWant
+          ? `메뉴키${edit.keyWant === "add" ? "에 넣을" : edit.keyWant === "remove" ? "에서 뺄" : " 위치를 확인할"} 메뉴 이름을 말씀해 주세요.\n- 예: 「로스카츠」`
+          : "메뉴키에 넣거나 뺄 메뉴를 말씀해 주세요.\n" +
+            "- 넣기: 「로스카츠 메뉴키 추가」\n" +
+            "- 빼기: 「로스카츠 메뉴키에서 빼줘」\n" +
+            "- 위치 확인: 「로스카츠 메뉴키 어디 있어」",
+        soldStore: aiSoldStorePrefix(storeCd).replace(/의 $/, "\n"),
+        keyRows: [],
+        keyHideTable: true,
+        keyBack: aiKeyBackList(["store"]),
+        local: true,
+      });
+      scrollAiChatLog();
+      focusAiChatInput();
+      aiNameWait = { kind: "key", want: String(edit.keyWant || "show") };
+      return `[메뉴키 준비] 매장 ${aiSoldStoreName(storeCd) || storeCd} 정함, ${edit.keyWant ? `할 일 ${edit.keyWant}, ` : ""}메뉴 이름 대기`;
+    }
+  }
+  if (!storeCd) {
+    const stores = aiSoldStoreList();
+    if (stores.length === 0) {
+      pushAiChatLocal("assistant", "메뉴키는 매장별로 저장됩니다. 위쪽에서 매장을 고른 뒤 다시 말씀해 주세요.", true);
+      return "[메뉴키] 매장을 고르지 않아 처리하지 않음";
+    }
+    const said = aiSoldMatchStores(aiSoldLastUserText());
+    const options = (said.length > 1 ? said : stores.length <= 10 ? stores : []).slice(0, 10);
+    aiSoldPickCtx = { kind: "store", edit };
+    aiSoldPickSeq.value += 1;
+    aiChatStep.value = "soldPick";
+    if (options.length > 0) {
+      aiChatMessages.value.push({
+        role: "assistant",
+        content: "메뉴키는 매장별로 저장됩니다. 어느 매장인지 골라 주세요.",
+        soldPick: options.map((x) => ({ key: `s${x.code}`, label: String(x.name), store: x })),
+        soldSeq: aiSoldPickSeq.value,
+        local: true,
+      });
+    } else {
+      pushAiChatLocal("assistant", `메뉴키는 매장별로 저장됩니다. 어느 매장인지 매장 이름을 말씀해 주세요. (예: ${stores[0].name})`);
+    }
+    return "[메뉴키 준비] 매장 선택 대기";
+  }
+  // 배치된 메뉴·배치되지 않은 메뉴 목록 (2026-12-10)
+  if (action === "list" || action === "unplaced") return showAiKeyList(storeCd, action);
+  const picked = Array.isArray(edit.keyCodes) ? edit.keyCodes.map((c) => String(c)) : [];
+  let rows = [];
+  if (picked.length > 0) {
+    rows = aiMenuRows().filter((r) => picked.includes(String(r.lngCode)));
+  } else {
+    rows = findAiEditTargets(edit.target, edit.targetAliases || []);
+    const loose = String(edit.target ?? "").replace(/\s+/g, "");
+    if (rows.length === 0 && loose.length >= 2) {
+      rows = aiMenuRows().filter((r) => aiSoldLooseHit(String(r.strName ?? "").replace(/\s+/g, ""), loose));
+    }
+  }
+  // 한두 글자 다른 이름이 있으면 그 메뉴인지 묻고, 없어도 하던 일을 기억해 고쳐 말한 이름으로 이어간다 (2026-12-10)
+  if (rows.length === 0 && String(edit.target ?? "").trim() && aiAskNearMenu(edit, storeCd)) {
+    return `[${edit.keyAction ? "메뉴키" : "품절"}] '${edit.target}' 메뉴 없음: 비슷한 이름 고르기 대기`;
+  }
+  if (rows.length === 0) {
+    pushAiChatLocal(
+      "assistant",
+      String(edit.target ?? "").trim()
+        ? `'${edit.target}' 메뉴를 찾지 못했습니다. 메뉴명이나 메뉴코드를 다시 확인해 주세요.`
+        : `메뉴키에 ${what}할 메뉴의 메뉴명이나 메뉴코드를 말씀해 주세요.`,
+      true
+    );
+    return `[메뉴키] 대상 메뉴 없음: ${edit.target || "-"}`;
+  }
+  const total = rows.length;
+  rows = rows.slice(0, AI_KEY_PICK_MAX);
+  aiChatStep.value = "soldWait";
+  aiChatLoading.value = true;
+  Promise.all([
+    aiKeyGetPos(groupCd.value, storeCd, rows.map((r) => String(r.lngCode)).join(",")),
+    aiKeyLoadPos(storeCd, action === "add"),
+  ])
+    .then(([res, posInfo]) => {
+      aiChatLoading.value = false;
+      if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "조회 실패");
+      if (posInfo.poses.length === 0) {
+        endAiSold("이 매장에는 일반 포스가 없어 메뉴키를 다룰 수 없습니다. (포스번호 90 이상인 테이블포스·QR ORDER 포스는 제외합니다)");
+        return;
+      }
+      const list = (res.data.List || []).filter((k) => Number(k.POS_NO) < AI_KEY_POS_LIMIT);
+      const screens = posInfo.screens;
+      const posTotal = posInfo.poses.length;
+      const items = rows.map((r) => {
+        const keys = list.filter((k) => String(k.MENU_CD) === String(r.lngCode));
+        return {
+          row: r,
+          code: String(r.lngCode),
+          name: String(r.strName ?? ""),
+          price: `${formatAiPrice(r.lngPrice)}원`,
+          keys,
+          pos: aiKeyPosText(keys, posTotal),
+        };
+      });
+      aiKeyProceed(edit, action, storeCd, items, screens, posTotal, total);
+    })
+    .catch((error) => {
+      aiChatLoading.value = false;
+      endAiSold(`메뉴키 위치를 확인하지 못했습니다. (${error?.message || "오류"}) 잠시 후 다시 말씀해 주세요.`);
+    });
+  return `[메뉴키 ${what} 준비] '${edit.target || picked.join(",")}' 위치 확인 중`;
+};
+// 메뉴 여러 개 가운데 고르게 한다 (체크)
+const showAiKeyList = (storeCd, action) => {
+  aiChatStep.value = "soldWait";
+  aiChatLoading.value = true;
+  (async () => {
+    const posInfo = await aiKeyLoadPos(storeCd, true);
+    if (posInfo.poses.length === 0) throw new Error("NOPOS");
+    const placed = new Set();
+    const byScreen = [];
+    for (const sc of posInfo.screens) {
+      const res = await aiKeyGetScreen(groupCd.value, String(storeCd), String(sc.SCREEN_NO));
+      if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "조회 실패");
+      const seen = new Map();
+      (res.data.List || [])
+        .filter((k) => Number(k.POS_NO) < AI_KEY_POS_LIMIT && String(k.KEY_NO) === "6" && !["", "0"].includes(String(k.MENU_CD ?? "").trim()))
+        .forEach((k) => {
+          const code = String(k.MENU_CD);
+          if (!seen.has(code)) seen.set(code, Number(k.KEY_SEQ));
+          placed.add(code);
+        });
+      byScreen.push({ name: `「${sc.SCREEN_NM || `${sc.SCREEN_NO}번 화면`}」`, no: String(sc.SCREEN_NO), keys: [...seen.entries()].sort((a, b) => a[1] - b[1]) });
+    }
+    return { byScreen, placed };
+  })()
+    .then(({ byScreen, placed }) => {
+      aiChatLoading.value = false;
+      const all = aiMenuRows();
+      const nameOf = new Map(all.map((r) => [String(r.lngCode), String(r.strName ?? "")]));
+      const ask = (content, options) => {
+        aiSoldPickCtx = { kind: "info", storeCd };
+        aiSoldPickSeq.value += 1;
+        aiChatStep.value = "soldPick";
+        aiChatMessages.value.push({ role: "assistant", content, soldPick: options, soldSeq: aiSoldPickSeq.value, soldStore: aiSoldStorePrefix(storeCd), local: true });
+        scrollAiChatLog();
+        focusAiChatInput();
+      };
+      if (action === "list") {
+        if (placed.size === 0) {
+          endAiSold("이 매장의 메뉴키에 배치된 메뉴가 없습니다.");
+          return;
+        }
+        ask(
+          `메뉴키에 배치된 메뉴는 ${placed.size}개입니다. 화면을 고르면 그 화면에 놓인 메뉴를 보여 드립니다.`,
+          byScreen
+            .filter((x) => x.keys.length > 0)
+            .map((x) => ({
+              key: `k${x.no}`,
+              label: `${x.name} ${x.keys.length}개`,
+              run: () => {
+                endAiSold(`${x.name} 화면에 배치된 메뉴 ${x.keys.length}개\n` + x.keys.map(([code, seq]) => `- ${seq}번 칸: [${code}] ${nameOf.get(code) || ""}`).join("\n"));
+                return `[메뉴키 목록] ${x.name} 화면 ${x.keys.length}개 보여 줌`;
+              },
+            }))
+        );
+        return;
+      }
+      // 배치되지 않은 메뉴: 대분류별 개수 → (많으면 소분류) → 메뉴를 체크해 바로 넣는다. 미사용 메뉴는 뺀다
+      const rest = all.filter((r) => !placed.has(String(r.lngCode)) && !isAiInactive(r));
+      if (rest.length === 0) {
+        endAiSold("사용 중인 메뉴는 모두 메뉴키에 배치되어 있습니다.");
+        return;
+      }
+      const groupBy = (rows, keyFn) => {
+        const map = new Map();
+        rows.forEach((r) => {
+          const k = String(keyFn(r) ?? "");
+          if (!map.has(k)) map.set(k, []);
+          map.get(k).push(r);
+        });
+        return [...map.entries()];
+      };
+      const showRows = (title, rows) => {
+        const items = rows.slice(0, AI_KEY_PICK_MAX).map((r) => ({
+          row: r,
+          code: String(r.lngCode),
+          name: String(r.strName ?? ""),
+          price: `${formatAiPrice(r.lngPrice)}원`,
+          keys: [],
+          pos: "없음",
+        }));
+        aiKeyAskMenus(
+          { target: title, targetAliases: [], targetExcept: [], soldStatus: "", soldScope: "menu", keyAction: "add", keyScreen: "" },
+          storeCd,
+          items,
+          `${title}에서 메뉴키에 배치되지 않은 메뉴는 ${rows.length}개입니다. 메뉴키에 넣을 메뉴가 있으면 체크한 뒤 [선택한 메뉴 처리]를 눌러 주세요.` +
+            (rows.length > items.length ? ` (앞 ${items.length}개만 표시)` : "")
+        );
+        return `[메뉴키 미배치 목록] ${title} ${rows.length}개 보여 줌`;
+      };
+      ask(
+        `메뉴키에 배치되지 않은 메뉴는 ${rest.length}개입니다 (사용 중인 메뉴 ${all.filter((r) => !isAiInactive(r)).length}개 가운데). 대분류를 고르면 그 메뉴를 보여 드립니다.`,
+        groupBy(rest, (r) => r.lngMainGroup).map(([main, rows]) => {
+          const mainName = aiMainName(main) || "분류 없음";
+          return {
+            key: `g${main}`,
+            label: `${mainName} ${rows.length}개`,
+            run: () => {
+              const subs = groupBy(rows, (r) => r.lngSubGroup);
+              if (rows.length > AI_KEY_PICK_MAX && subs.length > 1) {
+                ask(
+                  `${mainName}에서 배치되지 않은 메뉴는 ${rows.length}개입니다. 소분류를 골라 주세요.`,
+                  subs.map(([sub, srows]) => {
+                    const subName = aiSubName(main, sub) || "소분류 없음";
+                    return { key: `g${main}_${sub}`, label: `${subName} ${srows.length}개`, run: () => showRows(`${mainName} > ${subName}`, srows) };
+                  })
+                );
+                return `[메뉴키 미배치 목록] ${mainName} 소분류 고르기 대기`;
+              }
+              return showRows(mainName, rows);
+            },
+          };
+        })
+      );
+    })
+    .catch((error) => {
+      aiChatLoading.value = false;
+      endAiSold(
+        error?.message === "NOPOS"
+          ? "이 매장에는 일반 포스가 없어 메뉴키를 다룰 수 없습니다. (포스번호 90 이상인 테이블포스·QR ORDER 포스는 제외합니다)"
+          : `메뉴키 배치를 확인하지 못했습니다. (${error?.message || "오류"}${aiErrWhere(error)}) 잠시 후 다시 말씀해 주세요.`
+      );
+    });
+  return `[메뉴키 목록] ${action === "list" ? "배치된" : "배치되지 않은"} 메뉴 조회 중`;
+};
+const aiKeyAskMenus = (edit, storeCd, items, content) => {
+  aiSoldPickCtx = { kind: "menu", edit, rows: items.map((i) => i.row), storeCd };
+  aiSoldPickSeq.value += 1;
+  aiChatStep.value = "soldPick";
+  aiChatMessages.value.push({
+    role: "assistant",
+    content,
+    soldPick: items.map((i) => ({
+      key: `m${i.code}`,
+      label: `[${i.code}] ${i.name} · ${i.price} · 현재 위치: ${i.pos.replace(/\n/g, " / ")}`,
+      row: i.row,
+    })),
+    soldSeq: aiSoldPickSeq.value,
+    soldStore: aiSoldStorePrefix(storeCd),
+    soldMulti: true,
+    soldChecked: [],
+    keyBack: aiKeyBackList(["menu", "store"]),
+    local: true,
+  });
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+const aiKeyConfirm = (storeCd, key, content, warns) => {
+  const seq = ++aiEditSeq;
+  aiEditPending.value = { seq, row: key.items[0].row, changes: {}, key: { ...key, storeCd } };
+  aiChatMessages.value.push({
+    role: "assistant",
+    content,
+    keyRows: key.items.map((i) => ({ code: i.code, name: i.name, price: i.price, pos: i.pos, after: i.after })),
+    keyAfter: true,
+    keyConfirm: true,
+    keyBack: aiKeyBackList(key.action === "add" ? ["cell", "screen"] : ["menu"]),
+    keyNote: AI_KEY_SCOPE_NOTE,
+    editWarns: warns,
+    editSeq: seq,
+    soldStore: aiSoldStorePrefix(storeCd),
+    local: true,
+  });
+  aiChatStep.value = "editConfirm";
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) => {
+  const picked = Array.isArray(edit.keyCodes) && edit.keyCodes.length > 0;
+  if (items.length === 1) aiLastMenu = { code: items[0].code, name: items[0].name };
+  const more = total > items.length ? ` (앞 ${items.length}개만 표시. 없으면 메뉴 이름을 더 자세히 말씀해 주세요)` : "";
+  if (action === "show") {
+    aiChatStep.value = "intent";
+    aiChatMessages.value.push({
+      role: "assistant",
+      content: `메뉴키(포스 화면 버튼) 위치입니다.${more}`,
+      keyRows: items.map((i) => ({ code: i.code, name: i.name, price: i.price, pos: i.pos, act: i.keys.length > 0 ? "remove" : "add" })),
+      keyRowAct: true,
+      soldStore: aiSoldStorePrefix(storeCd),
+      local: true,
+    });
+    runAiEditQueue();
+    scrollAiChatLog();
+    focusAiChatInput();
+    return;
+  }
+  if (action === "remove") {
+    const placed = items.filter((i) => i.keys.length > 0);
+    if (placed.length === 0) {
+      endAiSold(
+        items.length === 1
+          ? `[${items[0].code}] ${items[0].name} 메뉴는 이 매장의 메뉴키에 놓여 있지 않습니다. 삭제할 버튼이 없습니다.`
+          : `'${edit.target}'에 해당하는 메뉴 ${items.length}개는 모두 이 매장의 메뉴키에 놓여 있지 않습니다. 삭제할 버튼이 없습니다.`
+      );
+      return;
+    }
+    if (!picked && placed.length > 1) {
+      aiKeyAskMenus(
+        edit,
+        storeCd,
+        placed,
+        `'${edit.target}'에 해당하는 메뉴 가운데 메뉴키에 놓인 메뉴가 ${placed.length}개입니다. 메뉴키에서 뺄 메뉴를 체크한 뒤 [선택한 메뉴 처리]를 눌러 주세요.${more}`
+      );
+      return;
+    }
+    const targets = placed.slice(0, AI_KEY_SAVE_MAX).map((i) => ({ ...i, after: "삭제 (자리는 빈칸)" }));
+    aiKeyConfirm(
+      storeCd,
+      { action, items: targets },
+      `메뉴 ${targets.length}개를 메뉴키에서 뺍니다. 저장을 누르면 이 매장의 포스 전체(테이블포스·QR ORDER 포스 제외)에서 바로 삭제됩니다.` +
+        (placed.length < items.length ? ` 고른 메뉴 가운데 ${items.length - placed.length}개는 메뉴키에 없어 뺐습니다.` : ""),
+      ["확인: 삭제하면 포스 화면에서 이 버튼이 사라지고, 품절 관리 대상에서도 빠집니다. 다른 버튼의 자리는 바뀌지 않습니다."]
+    );
+    return;
+  }
+  // 추가
+  if (!picked && items.length > 1) {
+    aiKeyAskMenus(
+      edit,
+      storeCd,
+      items,
+      `'${edit.target}'에 해당하는 메뉴가 ${total}개입니다. 메뉴키에 넣을 메뉴를 체크한 뒤 [선택한 메뉴 처리]를 눌러 주세요.${more}`
+    );
+    return;
+  }
+  if (screens.length === 0) {
+    endAiSold("이 매장에는 메뉴 화면이 없어 메뉴키를 넣을 수 없습니다. 「메뉴키 설정」 화면에서 화면을 먼저 만들어 주세요.");
+    return;
+  }
+  let screen = null;
+  if (String(edit.keyScreenNo ?? "") !== "") {
+    screen = screens.find((s) => String(s.SCREEN_NO) === String(edit.keyScreenNo)) || null;
+  } else if (aiKeyNorm(edit.keyScreen)) {
+    const want = aiKeyNorm(edit.keyScreen);
+    const exact = screens.filter((s) => aiKeyNorm(s.SCREEN_NM) === want);
+    const hits = exact.length > 0 ? exact : screens.filter((s) => aiKeyNorm(s.SCREEN_NM).includes(want));
+    if (hits.length === 1) screen = hits[0];
+  }
+  if (!screen && screens.length === 1) screen = screens[0];
+  if (!screen) {
+    // 넣을 화면 고르기: 같은 소분류 메뉴가 가장 많이 놓인 화면을 추천으로 맨 위에 둔다
+    const keyEdit = { ...edit, keyCodes: items.map((i) => i.code) };
+    const ask = (recNo) => {
+      const sorted = [...screens].sort((a, b) => (String(b.SCREEN_NO) === recNo) - (String(a.SCREEN_NO) === recNo));
+      const options = sorted.slice(0, 40).map((s) => ({
+        key: `k${s.SCREEN_NO}`,
+        name: String(s.SCREEN_NM || `${s.SCREEN_NO}번 화면`),
+        label: String(s.SCREEN_NM || `${s.SCREEN_NO}번 화면`),
+        rec: String(s.SCREEN_NO) === recNo,
+        screen: s,
+      }));
+      aiSoldPickCtx = { kind: "screen", edit: keyEdit, options, storeCd };
+      aiSoldPickSeq.value += 1;
+      aiChatStep.value = "soldPick";
+      aiChatMessages.value.push({
+        role: "assistant",
+        content: `메뉴 ${items.length}개를 메뉴키에 넣습니다.`,
+        keyRows: items.map((i) => ({ code: i.code, name: i.name, price: i.price, pos: i.pos })),
+        keyAsk: "넣을 화면을 골라 주세요." + (recNo ? " (주황 = 같은 소분류 메뉴가 가장 많은 화면)" : ""),
+        keyScreens: options,
+        keyScreenSel: "",
+        keyBack: aiKeyBackList(["menu"]),
+        soldSeq: aiSoldPickSeq.value,
+        soldStore: aiSoldStorePrefix(storeCd),
+        local: true,
+      });
+      scrollAiChatLog();
+      focusAiChatInput();
+    };
+    aiChatLoading.value = true;
+    aiKeyGetTarget(groupCd.value, String(storeCd), String(nowStoreCd.value || "0"), String(items[0].row.lngSubGroup ?? "0"))
+      .then((res) => {
+        const hit = (res?.data?.List || []).find((x) => String(x.lngStoreCode) === String(storeCd));
+        return hit && Number(hit.MATCH_CNT) > 0 ? String(hit.intScreenNo) : "";
+      })
+      .catch(() => "")
+      .then((recNo) => {
+        aiChatLoading.value = false;
+        ask(recNo);
+      });
+    return;
+  }
+  const screenName = `「${screen.SCREEN_NM || `${screen.SCREEN_NO}번 화면`}」`;
+  // 고른 화면의 버튼 배치를 읽어, 그 화면이 있는 모든 포스에서 비어 있는 칸만 번호로 고르게 한다
+  aiChatStep.value = "soldWait";
+  aiChatLoading.value = true;
+  aiKeyGetScreen(groupCd.value, String(storeCd), String(screen.SCREEN_NO))
+    .then((res) => {
+      aiChatLoading.value = false;
+      if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "조회 실패");
+      const keys = (res.data.List || []).filter((k) => Number(k.POS_NO) < AI_KEY_POS_LIMIT);
+      const posCnt = (res.data.PosList || []).filter((p) => Number(p.POS_NO) < AI_KEY_POS_LIMIT).length;
+      // 이미 그 화면의 모든 포스에 놓인 메뉴는 뺀다
+      const todo = items.filter((i) => {
+        const here = new Set(keys.filter((k) => String(k.KEY_NO) === "6" && String(k.MENU_CD) === i.code).map((k) => `${k.AREA_CD}|${k.POS_NO}`));
+        return !(here.size > 0 && here.size >= posCnt);
+      });
+      if (todo.length === 0) {
+        endAiSold(
+          items.length === 1
+            ? `[${items[0].code}] ${items[0].name} 메뉴는 이미 ${screenName} 화면에 놓여 있습니다.`
+            : `고른 메뉴 ${items.length}개는 모두 이미 ${screenName} 화면에 놓여 있습니다.`
+        );
+        return;
+      }
+      // 칸별 사용 여부: 한 포스라도 버튼이 있으면 쓰는 칸 (번호를 보여 주지 않는다)
+      const used = new Map();
+      keys.forEach((k) => {
+        const seq = Number(k.KEY_SEQ);
+        if (!used.has(seq)) used.set(seq, { name: String(k.KEY_NM || k.MENU_CD || ""), pos: new Set() });
+        used.get(seq).pos.add(`${k.AREA_CD}|${k.POS_NO}`);
+      });
+      const maxUsed = Math.max(0, ...used.keys());
+      const isFree = (seq) => !used.has(seq);
+      const targets = todo.slice(0, AI_KEY_SAVE_MAX);
+      const pickedSeq = Number(edit.keyCellSeq) || 0;
+      if (pickedSeq > 0) {
+        if (!isFree(pickedSeq)) {
+          endAiSold(`${screenName} ${pickedSeq}번 칸에는 이미 '${used.get(pickedSeq).name}' 버튼이 있습니다. 다시 말씀해 주세요.`);
+          return;
+        }
+        // 메뉴가 여러 개면 고른 칸부터 비어 있는 칸에 차례로 넣는다
+        let seq = pickedSeq;
+        const rowsOut = [];
+        for (const i of targets) {
+          while (!isFree(seq) && seq <= 990) seq += 1;
+          if (seq > 990) break;
+          rowsOut.push({ ...i, seq, after: `${screenName} ${seq}번 칸에 추가` });
+          seq += 1;
+        }
+        const warns = [];
+        if (posCnt > 1) warns.push(`확인: 이 화면이 있는 포스 ${posCnt}대 전체에 같은 칸으로 넣습니다.`);
+        if (rowsOut.some((i) => i.keys.length > 0)) warns.push("확인: 이미 다른 자리에 놓인 메뉴입니다. 기존 버튼은 그대로 두고 하나 더 넣습니다.");
+        aiKeyConfirm(
+          storeCd,
+          { action, items: rowsOut, screenNo: String(screen.SCREEN_NO), screenName },
+          `메뉴 ${rowsOut.length}개를 ${screenName} 화면에 넣습니다. 저장을 누르면 바로 저장됩니다.`,
+          warns
+        );
+        return;
+      }
+      // 배치도: 마지막으로 쓰는 쪽까지(빈칸이 모자라면 한 쪽 더) 보여 준다. 한 쪽 = 5칸 x 6줄 (메뉴키 설정 화면과 같다)
+      const freeIn = (to) => Array.from({ length: to }, (_, n) => n + 1).filter(isFree).length;
+      let pages = Math.max(1, Math.ceil(maxUsed / 30));
+      if (freeIn(pages * 30) < targets.length) pages += 1;
+      pages = Math.min(pages, 33);
+      let rec = 0;
+      for (let seq = 1; seq <= pages * 30; seq += 1) {
+        if (isFree(seq)) {
+          rec = seq;
+          break;
+        }
+      }
+      const free = [];
+      const cells = [];
+      for (let p = 1; p <= pages; p += 1) {
+        const row = [];
+        for (let seq = (p - 1) * 30 + 1; seq <= p * 30; seq += 1) {
+          const u = used.get(seq);
+          if (!u) free.push(seq);
+          row.push({ seq, free: !u, rec: seq === rec, name: u ? u.name : "", part: !!u && u.pos.size < posCnt });
+        }
+        cells.push({ page: p, cells: row });
+      }
+      aiSoldPickCtx = { kind: "cell", edit: { ...edit, keyCodes: items.map((i) => i.code), keyScreenNo: String(screen.SCREEN_NO) }, free, storeCd };
+      aiSoldPickSeq.value += 1;
+      aiChatStep.value = "soldPick";
+      aiChatMessages.value.push({
+        role: "assistant",
+        content: `${screenName} 화면의 버튼 배치입니다.`,
+        keyRows: [],
+        keyHideTable: true,
+        keyAsk:
+          "넣을 자리의 번호를 골라 주세요. 번호가 있는 칸만 고를 수 있습니다." +
+          (rec ? ` (주황 = 추천 ${rec}번: 모든 포스에서 비어 있는 가장 위쪽 칸)` : "") +
+          (targets.length > 1 ? ` 메뉴 ${targets.length}개는 고른 칸부터 빈칸에 차례로 들어갑니다.` : ""),
+        keyCells: cells,
+        keySel: 0,
+        keyBack: aiKeyBackList(["screen", "menu"]),
+        soldSeq: aiSoldPickSeq.value,
+        soldStore: aiSoldStorePrefix(storeCd),
+        local: true,
+      });
+      scrollAiChatLog();
+      focusAiChatInput();
+    })
+    .catch((error) => {
+      aiChatLoading.value = false;
+      endAiSold(`화면의 버튼 배치를 확인하지 못했습니다. (${error?.message || "오류"}) 잠시 후 다시 말씀해 주세요.`);
+    });
+};
+// 배치도에서 칸 번호를 고른 경우
+// 화면 고르기에서 화면 버튼을 누름: 선택만 한다 (다른 화면을 누르면 바뀐다)
+const selectAiKeyScreen = (msg, o) => {
+  if (aiChatStep.value !== "soldPick" || aiChatLoading.value || !msg || !o || msg.soldSeq !== aiSoldPickSeq.value) return;
+  const target = aiChatMessages.value.find((m) => m.keyScreens && m.soldSeq === msg.soldSeq) || msg;
+  target.keyScreenSel = o.key;
+};
+const aiKeyScreenPicked = (msg) => (msg?.keyScreens || []).find((o) => o.key === msg.keyScreenSel) || null;
+// 배치도에서 번호를 누름: 그 칸을 선택만 한다 (다른 번호를 누르면 바뀐다)
+const selectAiKeyCell = (msg, seq) => {
+  if (aiChatStep.value !== "soldPick" || aiChatLoading.value || !msg || msg.soldSeq !== aiSoldPickSeq.value) return;
+  const target = aiChatMessages.value.find((m) => m.keyCells && m.soldSeq === msg.soldSeq) || msg;
+  target.keySel = seq;
+};
+const pickAiKeyCell = (seq) => {
+  const ctx = aiSoldPickCtx;
+  if (aiChatStep.value !== "soldPick" || !ctx || ctx.kind !== "cell" || aiChatLoading.value) return;
+  aiSoldPickCtx = null;
+  pushAiChatLocal("user", `${seq}번 칸`);
+  aiChatStep.value = "intent";
+  const summary = startAiKey({ ...ctx.edit, keyCellSeq: seq });
+  aiAssistHistory.value = [
+    ...aiAssistHistory.value,
+    { role: "user", content: `${seq}번 칸 선택` },
+    { role: "assistant", content: summary },
+  ].slice(-12);
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+// 위치 표의 줄 버튼([빼기]): 그 메뉴 하나로 같은 흐름(확인 표 → 저장)을 탄다. 바로 지우지 않는다
+const rowAiKey = (row, act) => {
+  const edit = aiKeyLastEdit;
+  if (aiChatLoading.value || !edit || !row || !act) return;
+  aiSoldPickCtx = null;
+  aiEditPending.value = null;
+  const said = `[${row.code}] ${row.name} ${act === "add" ? "메뉴키에 넣기" : "메뉴키에서 빼기"}`;
+  pushAiChatLocal("user", said);
+  aiChatStep.value = "intent";
+  const summary = startAiKey({ ...edit, keyAction: act, keyWant: "", target: String(row.name), keyCodes: [String(row.code)], keyScreenNo: "", keyScreen: "", keyCellSeq: 0 });
+  aiAssistHistory.value = [
+    ...aiAssistHistory.value,
+    { role: "user", content: said },
+    { role: "assistant", content: summary },
+  ].slice(-12);
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+// 앞 단계로 돌아가기: 매장·메뉴·화면·칸을 다시 고른다 (그 뒤 단계에서 고른 것만 지우고 같은 흐름을 다시 탄다)
+const backAiKey = (b) => {
+  const edit = aiKeyLastEdit;
+  if (aiChatLoading.value || !edit || !b) return;
+  aiSoldPickCtx = null;
+  aiEditPending.value = null;
+  pushAiChatLocal("user", b.label);
+  aiChatStep.value = "intent";
+  const want = String(edit.keyWant || (edit.keyAction === "ask" ? "" : edit.keyAction) || "").trim();
+  let next;
+  if (b.kind === "cell") next = { ...edit, keyCellSeq: 0 };
+  else if (b.kind === "screen") next = { ...edit, keyScreenNo: "", keyScreen: "", keyCellSeq: 0 };
+  else {
+    if (b.kind === "store") aiSoldNamedStore = null;
+    next = { ...edit, keyAction: want || "ask", keyWant: want, target: "", keyCodes: [], keyScreenNo: "", keyScreen: "", keyCellSeq: 0, keyIntroDone: true };
+  }
+  const summary = startAiKey(next);
+  aiAssistHistory.value = [
+    ...aiAssistHistory.value,
+    { role: "user", content: b.label },
+    { role: "assistant", content: summary },
+  ].slice(-12);
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+// 메뉴키 저장 (추가: putMenuKeys 지정한 칸, 삭제: removeMenuKeys)
+const saveAiKey = async () => {
+  const pending = aiEditPending.value;
+  if (aiChatStep.value !== "editConfirm" || !pending || !pending.key || aiChatLoading.value) return;
+  const { key } = pending;
+  if (key.storeCd !== aiSoldStoreCd()) {
+    endAiSold("매장이 바뀌어 메뉴키 작업을 멈췄습니다. 다시 말씀해 주세요.");
+    return;
+  }
+  pushAiChatLocal("user", "저장");
+  aiChatLoading.value = true;
+  const done = [];
+  const fails = [];
+  try {
+    if (key.action === "remove") {
+      const res = await aiKeyRemove(groupCd.value, key.storeCd, key.items.map((i) => i.code).join(","));
+      if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "저장 실패");
+      (res.data.List || []).forEach((r) => {
+        const it = key.items.find((i) => i.code === String(r.MENU_CD));
+        if (!it) return;
+        if (r.RESULT === "OK") done.push(it);
+        else fails.push(`[${it.code}] ${it.name}: ${r.RESULT === "NOTFOUND" ? "메뉴키에 없음" : r.MESSAGE || r.RESULT}`);
+      });
+    } else {
+      const res = await aiKeyPut(
+        groupCd.value,
+        key.storeCd,
+        key.screenNo,
+        key.items.map((i) => ({ MENU_CD: i.code, KEY_NAME: i.name, KEY_SEQ: String(i.seq) }))
+      );
+      if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "저장 실패");
+      const rows = res.data.List || [];
+      if (String(res.data.SAVED) !== "Y") {
+        // 한 곳이라도 다른 버튼이 있으면 아무것도 넣지 않는다
+        rows
+          .filter((r) => r.RESULT === "OCCUPIED" || r.RESULT === "INVALID" || r.RESULT === "ERROR")
+          .forEach((r) => {
+            const it = key.items.find((i) => i.code === String(r.MENU_CD));
+            fails.push(
+              `포스 ${r.POS_NO} ${r.KEY_SEQ}번 칸` +
+                (r.RESULT === "OCCUPIED" ? `에 다른 버튼('${r.OTHER_KEY_NAME || "-"}')이 있습니다` : `: ${r.MESSAGE || r.RESULT}`) +
+                (it ? ` ([${it.code}] ${it.name})` : "")
+            );
+          });
+        if (fails.length === 0) fails.push("넣을 수 없는 칸이 있습니다");
+        fails.unshift("한 포스라도 자리가 막혀 있으면 아무것도 넣지 않습니다");
+      } else {
+        key.items.forEach((it) => {
+          if (rows.some((r) => String(r.MENU_CD) === it.code && r.RESULT === "OK")) done.push(it);
+        });
+      }
+    }
+  } catch (error) {
+    fails.push(error?.message || "오류");
+  } finally {
+    aiChatLoading.value = false;
+  }
+  const what = aiKeyActionName(key.action);
+  for (const it of done) {
+    await writeAiMenuLog(
+      "UPDATE",
+      it.code,
+      JSON.stringify({ menuKey: it.pos }),
+      `AI 메뉴키 ${what} (매장 ${key.storeCd}${key.action === "add" ? `, 화면 ${key.screenNo}, ${it.seq}번 칸` : ""})`
+    );
+  }
+  aiAssistHistory.value = [];
+  endAiSold(
+    (done.length > 0
+      ? key.action === "remove"
+        ? `메뉴 ${done.length}개를 메뉴키에서 뺐습니다.`
+        : `메뉴 ${done.length}개를 ${key.screenName} 화면에 넣었습니다. (${done.map((i) => `${i.seq}번 칸`).join(", ")})`
+      : `메뉴키를 ${what}하지 못했습니다.`) +
+      (fails.length > 0 ? ` 처리하지 못한 내용: ${fails.join(" / ")}` : "") +
+      (done.length > 0 ? `\n※ ${AI_KEY_SCOPE_NOTE}` : "")
+  );
+};
+// 품절 요청을 끝낸다(안내만 하고 처리하지 않는 경우 포함). 이어서 처리할 메뉴가 있으면 넘어간다
+const endAiSold = (text) => {
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  pushAiChatLocal("assistant", text, true);
+  runAiEditQueue();
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+// 품절 처리 중 고르기(매장·메뉴): 잡아 둔 요청과 고르는 차례 번호 (지난 목록은 누를 수 없게)
+let aiSoldPickCtx = null;
+const aiSoldPickSeq = ref(0);
+const pickAiSold = (item) => {
+  const ctx = aiSoldPickCtx;
+  if (aiChatStep.value !== "soldPick" || !ctx || aiChatLoading.value) return;
+  aiSoldPickCtx = null;
+  pushAiChatLocal("user", String(item.label ?? ""));
+  let summary = "";
+  if (item.status) {
+    aiChatStep.value = "intent";
+    summary = ctx.bulk ? startAiSoldBulk(ctx.storeCd, item.status) : startAiSold({ ...ctx.edit, soldStatus: item.status });
+  } else if (item.store) {
+    aiSoldNamedStore = item.store;
+    summary = aiSoldOrKey(ctx.edit);
+  } else if (item.row) {
+    summary = aiSoldOrKey({
+      ...ctx.edit,
+      target: String(item.row.lngCode),
+      targetAliases: [],
+      ...(ctx.edit.keyAction ? { keyCodes: [String(item.row.lngCode)] } : {}),
+    });
+  } else if (item.screen) {
+    summary = startAiKey({ ...ctx.edit, keyScreenNo: String(item.screen.SCREEN_NO) });
+  } else if (typeof item.run === "function") {
+    summary = item.run();
+  }
+  aiAssistHistory.value = [
+    ...aiAssistHistory.value,
+    { role: "user", content: `${item.label} 선택` },
+    { role: "assistant", content: summary },
+  ].slice(-12);
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+// 상태 음영 상자 색: 판매중 녹색, 당일품절 주황, 계속품절 진한 빨강, 미노출 회색, 품절 대상 아님 옅은 회색
+const aiSoldStateColor = (num) =>
+  ({
+    0: { bg: "#dcfce7", fg: "#166534" },
+    1: { bg: "#ffedd5", fg: "#c2410c" },
+    2: { bg: "#dc2626", fg: "#ffffff" },
+    4: { bg: "#e5e7eb", fg: "#374151" },
+  })[num] || { bg: "#f1f5f9", fg: "#64748b" };
+// 본사 계정이면 어느 매장 이야기인지 문장 앞에 매장명을 붙인다 (매장 계정은 본인 매장뿐이라 붙이지 않는다)
+const aiSoldStorePrefix = (storeCd) => {
+  if (String(aiSoldUser().lngPositionType ?? "") !== "1") return "";
+  const name = aiSoldStoreName(storeCd);
+  return name ? `${name}의 ` : "";
+};
+// 바꿀 상태를 목록에서 고르게 한다 ('오늘만', '계속'처럼 입력해도 된다)
+const askAiSoldStatus = (content, ctx, withSale, storeCd) => {
+  const options = [
+    { key: "today", label: "오늘만 품절 (당일품절)", status: "today" },
+    { key: "keep", label: "계속 품절 (다시 풀 때까지)", status: "keep" },
+    { key: "hide", label: "미노출 (주문 화면에서 숨김)", status: "hide" },
+  ];
+  if (withSale) options.unshift({ key: "sale", label: "판매중", status: "sale" });
+  aiSoldPickCtx = { kind: "status", options, ...ctx };
+  aiSoldPickSeq.value += 1;
+  aiChatStep.value = "soldPick";
+  aiChatMessages.value.push({
+    role: "assistant",
+    content,
+    soldStore: aiSoldStorePrefix(storeCd),
+    soldPick: options,
+    soldSeq: aiSoldPickSeq.value,
+    local: true,
+  });
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+// 체크한 메뉴 여러 개를 한 번에 처리한다 (한 개면 한 개 처리와 같다)
+const pickAiSoldMany = (msg, all = false) => {
+  const ctx = aiSoldPickCtx;
+  if (aiChatStep.value !== "soldPick" || !ctx || ctx.kind !== "menu" || aiChatLoading.value) return;
+  const picked = (msg?.soldPick || []).filter((p) => p.row && (all || (msg.soldChecked || []).includes(p.key)));
+  if (picked.length === 0) return;
+  if (picked.length === 1) {
+    pickAiSold(picked[0]);
+    return;
+  }
+  aiSoldPickCtx = null;
+  pushAiChatLocal("user", `메뉴 ${picked.length}개 선택: ${picked.map((p) => p.row.strName).slice(0, 5).join(", ")}${picked.length > 5 ? " 외" : ""}`);
+  if (!ctx.edit.keyAction) aiSoldLastList = { storeCd: ctx.storeCd, codes: picked.map((p) => String(p.row.lngCode)) };
+  aiChatStep.value = "intent";
+  const summary = ctx.edit.keyAction
+    ? startAiKey({ ...ctx.edit, keyCodes: picked.map((p) => String(p.row.lngCode)) })
+    : startAiSoldBulk(ctx.storeCd, String(ctx.edit.soldStatus ?? ""));
+  aiAssistHistory.value = [
+    ...aiAssistHistory.value,
+    { role: "user", content: `메뉴 ${picked.length}개 선택` },
+    { role: "assistant", content: summary },
+  ].slice(-12);
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+// 고르는 중에 글자로 답한 경우: 매장 이름·메뉴코드·메뉴명이 하나로 정해지면 고른 것으로 본다. 아니면 AI 가 새 말로 처리한다
+const handleAiSoldLocalInput = (text) => {
+  const ctx = aiSoldPickCtx;
+  if (aiChatStep.value !== "soldPick" || !ctx) return false;
+  const t = String(text ?? "").trim();
+  if (/^(취소|그만)/.test(t)) {
+    pushAiChatLocal("user", t);
+    aiSoldPickCtx = null;
+    endAiSold(ctx.edit?.keyAction ? "메뉴키 작업을 취소했습니다." : "품절 처리를 취소했습니다.");
+    return true;
+  }
+  if (ctx.kind === "status") {
+    const key = /미노출|숨기|숨김/.test(t)
+      ? "hide"
+      : /계속/.test(t)
+        ? "keep"
+        : /오늘|당일|하루/.test(t)
+          ? "today"
+          : /판매|풀어|해제/.test(t)
+            ? "sale"
+            : "";
+    const hit = ctx.options.find((o) => o.key === key);
+    if (hit) {
+      pickAiSold(hit);
+      return true;
+    }
+  } else if (ctx.kind === "store") {
+    const hits = aiSoldMatchStores(t);
+    if (hits.length === 1) {
+      pickAiSold({ label: String(hits[0].name), store: hits[0] });
+      return true;
+    }
+    if (hits.length > 1) {
+      pushAiChatLocal("user", t);
+      aiSoldPickSeq.value += 1;
+      aiChatMessages.value.push({
+        role: "assistant",
+        content: `'${t}'에 해당하는 매장이 ${hits.length}개입니다. 골라 주세요.`,
+        soldPick: hits.slice(0, 10).map((x) => ({ key: `s${x.code}`, label: String(x.name), store: x })),
+        soldSeq: aiSoldPickSeq.value,
+        local: true,
+      });
+      scrollAiChatLog();
+      return true;
+    }
+  } else if (ctx.kind === "cell") {
+    const num = Number((t.match(/^(\d{1,3})\s*(번|번\s*칸|칸)?$/) || [])[1] || 0);
+    if (num > 0) {
+      if ((ctx.free || []).includes(num)) {
+        pickAiKeyCell(num);
+      } else {
+        pushAiChatLocal("user", t);
+        pushAiChatLocal("assistant", `${num}번 칸은 고를 수 없습니다. 배치도에서 번호가 보이는 칸을 골라 주세요.`, true);
+        scrollAiChatLog();
+      }
+      return true;
+    }
+  } else if (ctx.kind === "screen") {
+    const want = aiKeyNorm(t);
+    const hits = want ? (ctx.options || []).filter((o) => aiKeyNorm(o.screen.SCREEN_NM).includes(want)) : [];
+    if (hits.length === 1) {
+      pickAiSold(hits[0]);
+      return true;
+    }
+  } else if (ctx.kind === "menu") {
+    if (/^(전부|모두|전체|다)(요|\s|$)/.test(t)) {
+      const msg = [...aiChatMessages.value].reverse().find((x) => x.soldMulti && x.soldSeq === aiSoldPickSeq.value);
+      if (msg) {
+        pickAiSoldMany(msg, true);
+        return true;
+      }
+    }
+    const flat = t.replace(/\s+/g, "");
+    const hits = (ctx.rows || []).filter(
+      (r) => String(r.lngCode) === flat || String(r.strName ?? "").replace(/\s+/g, "") === flat
+    );
+    if (hits.length === 1) {
+      pickAiSold({ label: `[${hits[0].lngCode}] ${hits[0].strName}`, row: hits[0] });
+      return true;
+    }
+  }
+  // 고른 것이 아니면 새 말로 보고 AI 가 처리한다
+  aiSoldPickCtx = null;
+  aiChatStep.value = "intent";
+  return false;
+};
+// 품절 요청 처리 (반환값은 대화 기록용 요약). 매장 방식·지금 상태는 조회가 필요해 확인 표는 조금 뒤에 나온다
+const startAiSold = (editIn) => {
+  const edit = aiUseLastMenu(editIn);
+  const status = String(edit.soldStatus ?? "").trim();
+  const scope = String(edit.soldScope ?? "menu").trim() || "menu";
+  const storeCd = aiSoldStoreCd();
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  if (!storeCd) {
+    // 매장을 모르면 요청을 잡아 두고 매장을 고르게 한다 (고르면 이 요청을 이어서 처리한다)
+    const stores = aiSoldStoreList();
+    if (stores.length === 0) {
+      pushAiChatLocal("assistant", "품절은 매장별로 저장됩니다. 위쪽에서 매장을 고른 뒤 다시 말씀해 주세요.", true);
+      return "[품절] 매장을 고르지 않아 처리하지 않음";
+    }
+    const said = aiSoldMatchStores(aiSoldLastUserText());
+    const options = (said.length > 1 ? said : stores.length <= 10 ? stores : []).slice(0, 10);
+    aiSoldPickCtx = { kind: "store", edit };
+    aiSoldPickSeq.value += 1;
+    aiChatStep.value = "soldPick";
+    if (options.length > 0) {
+      aiChatMessages.value.push({
+        role: "assistant",
+        content: "품절은 매장별로 저장됩니다. 어느 매장인지 골라 주세요.",
+        soldPick: options.map((x) => ({ key: `s${x.code}`, label: String(x.name), store: x })),
+        soldSeq: aiSoldPickSeq.value,
+        local: true,
+      });
+    } else {
+      pushAiChatLocal(
+        "assistant",
+        `품절은 매장별로 저장됩니다. 어느 매장인지 매장 이름을 말씀해 주세요. (예: ${stores[0].name})`
+      );
+    }
+    return "[품절 준비] 매장 선택 대기";
+  }
+  // 품절 목록 보기
+  if (status === "list" || status === "listSold") {
+    const kw = aiSoldMatchStores(String(edit.target ?? "")).length > 0 ? "" : String(edit.target ?? "").trim();
+    return showAiSoldList(storeCd, kw, status === "listSold", edit.targetAliases || []);
+  }
+  // 방금 본 목록 전체를 가리키는 말 ('모두 판매 상태로'). 메뉴를 말하지 않고 상태만 말한 경우도 방금 목록이 있으면 그 목록으로 본다
+  if (
+    scope === "listed" ||
+    (scope === "menu" && !String(edit.target ?? "").trim() && AI_SOLD_STATUS[status] && aiSoldLastList && aiSoldLastList.storeCd === storeCd)
+  ) {
+    return startAiSoldBulk(storeCd, status);
+  }
+  // 코너·소분류 전체 품절은 아직 대신 처리하지 않는다 (매장 방식에 맞는 화면을 안내)
+  if (scope !== "menu") {
+    const what = scope === "corner" ? "코너" : "소분류";
+    pushAiChatLocal(
+      "assistant",
+      `'${edit.target || what}' ${what} 전체 품절은 아직 이 도우미가 대신 처리하지 못합니다. ` +
+        (scope === "corner"
+          ? "코너를 쓰는 매장은 '코너 영업정보 설정' 화면에서 코너의 판매상태를 바꿔 주세요. "
+          : "") +
+        "메뉴 이름을 하나씩 말씀하시면(예: '아메리카노 오늘 품절') 바로 처리해 드립니다.",
+      true
+    );
+    return `[품절] ${what} 전체 품절은 안내만 함: ${edit.target || "-"}`;
+  }
+  let rows = findAiEditTargets(edit.target, edit.targetAliases || []);
+  if (rows.length === 0) {
+    const loose = String(edit.target ?? "").replace(/\s+/g, "");
+    rows = aiMenuRows().filter((r) => aiSoldLooseHit(String(r.strName ?? "").replace(/\s+/g, ""), loose));
+  }
+  // 상태를 말하지 않고 이름만 말했는데 그 말이 들어간 메뉴가 더 있으면, 이름이 똑같은 메뉴 하나로 정하지 않고 모두 보여 주고 고르게 한다
+  if (rows.length === 1 && !AI_SOLD_STATUS[status]) {
+    const word = String(edit.target ?? "").replace(/\s+/g, "");
+    if (word.length >= 2 && String(rows[0].lngCode) !== word) {
+      const wide = aiMenuRows().filter((r) => String(r.strName ?? "").replace(/\s+/g, "").includes(word));
+      // 다른 표기로 찾은 메뉴(예: '라떼' → 'Latte')는 넓혀 찾은 목록에 없어도 빼지 않는다 (2026-12-09)
+      const first = rows[0];
+      const merged = wide.some((r) => String(r.lngCode) === String(first.lngCode)) ? wide : [first, ...wide];
+      if (merged.length > 1) rows = merged;
+    }
+  }
+  // 빼 달라고 한 말: 한 글자는 메뉴명이 그 글자로 시작할 때, 두 글자 이상은 메뉴명에 들어 있을 때 뺀다 (예: 'D/T 제외')
+  const excepts = (edit.targetExcept || []).map((x) => String(x ?? "").replace(/\s+/g, "").toLowerCase()).filter(Boolean);
+  if (excepts.length > 0 && rows.length > 1) {
+    const before = rows.length;
+    rows = rows.filter((r) => {
+      const name = String(r.strName ?? "").replace(/\s+/g, "").toLowerCase();
+      return !excepts.some((x) => (x.length === 1 ? name.startsWith(x) : name.includes(x)));
+    });
+    if (rows.length === 0) {
+      pushAiChatLocal("assistant", `'${edit.target}' 메뉴 ${before}개가 모두 제외 조건(${(edit.targetExcept || []).join(", ")})에 해당해 남는 메뉴가 없습니다. 조건을 다시 말씀해 주세요.`, true);
+      return `[품절] '${edit.target}' 제외: ${(edit.targetExcept || []).join(", ")} → 남는 메뉴 없음`;
+    }
+  }
+  const exceptNote = excepts.length > 0 ? ` (제외: ${(edit.targetExcept || []).join(", ")})` : "";
+  // 한두 글자 다른 이름이 있으면 그 메뉴인지 묻고, 없어도 하던 일을 기억해 고쳐 말한 이름으로 이어간다 (2026-12-10)
+  if (rows.length === 0 && String(edit.target ?? "").trim() && aiAskNearMenu(edit, storeCd)) {
+    return `[${edit.keyAction ? "메뉴키" : "품절"}] '${edit.target}' 메뉴 없음: 비슷한 이름 고르기 대기`;
+  }
+  if (rows.length === 0) {
+    pushAiChatLocal(
+      "assistant",
+      String(edit.target ?? "").trim()
+        ? `'${edit.target}' 메뉴를 찾지 못했습니다. 메뉴명이나 메뉴코드를 다시 확인해 주세요.`
+        : "품절 처리할 메뉴의 메뉴명이나 메뉴코드를 말씀해 주세요.",
+      true
+    );
+    if (!String(edit.target ?? "").trim()) {
+      const st = String(edit.soldStatus ?? "").trim();
+      aiNameWait = { kind: "sold", status: AI_SOLD_STATUS[st] ? st : "ask" };
+      return "[품절 준비] 할 일 품절 처리, 메뉴 이름 대기";
+    }
+    return `[품절] 대상 메뉴 없음: ${edit.target || "-"}`;
+  }
+  if (rows.length > 1) {
+    // 같은 말이 들어간 메뉴가 여러 개면 그 매장의 품절 대상 메뉴만 지금 상태·분류·판매가와 함께 보여 주고 고르게 한다
+    const found = rows;
+    aiChatStep.value = "soldWait";
+    aiChatLoading.value = true;
+    aiSoldFetchAll(storeCd)
+      .then(({ items }) => {
+        aiChatLoading.value = false;
+        const byCode = new Map(items.map((i) => [String(i.code), i.status]));
+        const targets = found.filter((r) => byCode.has(String(r.lngCode)));
+        const skipped = found.length - targets.length;
+        const storeName = aiSoldStoreName(storeCd);
+        if (targets.length === 0) {
+          endAiSold(
+            `'${edit.target}'에 해당하는 메뉴는 ${found.length}개 있지만${exceptNote}, ${storeName ? `${storeName}에서 ` : ""}품절 관리할 수 있는 메뉴는 없습니다. 품절은 포스 메뉴키나 테이블포스 분류에 배치된 메뉴만 처리할 수 있습니다.`
+          );
+          return;
+        }
+        if (targets.length === 1) {
+          aiChatStep.value = "intent";
+          startAiSold({ ...edit, target: String(targets[0].lngCode), targetAliases: [], targetExcept: [] });
+          scrollAiChatLog();
+          focusAiChatInput();
+          return;
+        }
+        const options = targets.slice(0, 40);
+        aiSoldPickCtx = { kind: "menu", edit, rows: options, storeCd };
+        aiSoldPickSeq.value += 1;
+        aiChatStep.value = "soldPick";
+        aiChatMessages.value.push({
+          role: "assistant",
+          content:
+            `'${edit.target}'에 해당하는 품절 대상 메뉴가 ${targets.length}개입니다${exceptNote}. 처리할 메뉴를 체크한 뒤 [선택한 메뉴 처리]를 눌러 주세요. 여러 개를 한 번에 고를 수 있고, '전부'라고 입력하면 모두 고릅니다.` +
+            (targets.length > options.length ? ` (앞 ${options.length}개만 표시. 없으면 메뉴 이름을 더 자세히 말씀해 주세요)` : "") +
+            (skipped > 0 ? ` 이름이 맞는 메뉴 가운데 ${skipped}개는 포스 메뉴키에 배치되지 않아 품절 대상이 아니므로 빼고 보여 드립니다.` : ""),
+          soldPick: options.map((r) => ({
+            key: `m${r.lngCode}`,
+            label:
+              `[${r.lngCode}] ${r.strName} · ${aiMainName(r.lngMainGroup) || "-"} > ${aiSubName(r.lngMainGroup, r.lngSubGroup) || "-"} · ${formatAiPrice(r.lngPrice)}원` +
+              (isAiInactive(r) ? " · 미사용" : ""),
+            row: r,
+            stateNum: byCode.get(String(r.lngCode)),
+            state: aiSoldLabel(byCode.get(String(r.lngCode))),
+          })),
+          soldSeq: aiSoldPickSeq.value,
+          soldStore: aiSoldStorePrefix(storeCd),
+          soldMulti: true,
+          soldChecked: [],
+          local: true,
+        });
+        scrollAiChatLog();
+        focusAiChatInput();
+      })
+      .catch((error) => {
+        aiChatLoading.value = false;
+        endAiSold(`판매상태를 확인하지 못했습니다. (${error?.message || "오류"}${aiErrWhere(error)}) 잠시 후 다시 말씀해 주세요.`);
+      });
+    return `[품절 준비] '${edit.target}' 후보 ${rows.length}개${exceptNote}, 선택 대기`;
+  }
+  const row = rows[0];
+  const title = `[${row.lngCode}] ${row.strName}`;
+  aiLastMenu = { code: String(row.lngCode), name: String(row.strName ?? "") };
+  // 메뉴재고 품절을 쓰는 메뉴는 재고 수량으로 품절이 정해지므로 안내만 한다
+  if (["1", "true", "Y"].includes(String(row.blnSoldOutYN ?? ""))) {
+    pushAiChatLocal(
+      "assistant",
+      `${title} 메뉴는 '메뉴재고 품절'을 쓰는 메뉴입니다. 이 메뉴의 품절은 메뉴재고 수량으로 정해지므로 이 도우미가 바꾸지 않습니다. 메뉴재고를 관리하는 곳에서 수량을 확인해 주세요.`,
+      true
+    );
+    return `[품절] ${title}: 메뉴재고 품절 메뉴라 안내만 함`;
+  }
+  if (status === "ask" || !AI_SOLD_STATUS[status]) {
+    askAiSoldStatus(
+      `${title} 메뉴를 어떤 상태로 바꿀까요? 아래에서 골라 주세요.`,
+      { edit: { ...edit, target: String(row.lngCode), targetAliases: [] } },
+      false,
+      storeCd
+    );
+    return `[품절 준비] ${title}: 당일품절·계속품절 가운데 어느 쪽인지 답 대기`;
+  }
+  // 매장 방식과 지금 상태를 확인한 뒤 확인 표를 보여 준다
+  aiChatStep.value = "soldWait";
+  aiChatLoading.value = true;
+  const after = aiSoldNum(AI_SOLD_STATUS[status]);
+  const seq = ++aiEditSeq;
+  aiSoldLookup(storeCd, row)
+    .then((info) => {
+      aiChatLoading.value = false;
+      if (!info.found) {
+        endAiSold(
+          `${title} 메뉴는 이 매장의 품절 대상 목록에 없습니다. 품절은 포스 메뉴키나 테이블포스 분류에 배치된 메뉴만 처리할 수 있습니다. 메뉴를 먼저 배치한 뒤 다시 말씀해 주세요.`
+        );
+        return;
+      }
+      if (info.before === after) {
+        endAiSold(`${title} 메뉴는 지금도 '${aiSoldLabel(after)}' 상태입니다. 바꿀 내용이 없습니다.`);
+        return;
+      }
+      aiEditPending.value = { seq, row, changes: {}, sold: { storeCd, mode: info.mode, before: info.before, after } };
+      const warns = [];
+      if (after === 4) warns.push("확인: 미노출로 바꾸면 주문 화면에 이 메뉴가 보이지 않습니다.");
+      aiChatMessages.value.push({
+        role: "assistant",
+        content: `${title} 메뉴의 판매상태를 아래와 같이 바꿉니다. 수정 저장을 누르면 바로 저장됩니다. (${aiSoldStoreName(storeCd) ? `${aiSoldStoreName(storeCd)}, ` : ""}${AI_SOLD_MODE_TEXT[info.mode] || "매장"}${info.corner ? `, ${info.corner}` : ""})`,
+        editRows: [{ label: "판매상태", before: aiSoldLabel(info.before), after: aiSoldLabel(after) }],
+        editWarns: warns,
+        editSeq: seq,
+        local: true,
+      });
+      aiChatStep.value = "editConfirm";
+      scrollAiChatLog();
+      focusAiChatInput();
+    })
+    .catch((error) => {
+      aiChatLoading.value = false;
+      endAiSold(`판매상태를 확인하지 못했습니다. (${error?.message || "오류"}${aiErrWhere(error)}) 잠시 후 다시 말씀해 주세요.`);
+    });
+  return `[품절 확인 대기] ${title}: 판매상태 → ${aiSoldLabel(after)}`;
+};
+// 품절 저장: 매장 방식에 맞는 기존 저장 API 를 쓴다 (둘 다 mstMenuSoldInfo 에 저장하고 변경 기록을 남긴다)
+const saveAiSold = async () => {
+  const pending = aiEditPending.value;
+  if (aiChatStep.value !== "editConfirm" || !pending || !pending.row || !pending.sold || aiChatLoading.value) return;
+  const { row, sold } = pending;
+  if (sold.storeCd !== aiSoldStoreCd()) {
+    endAiSold("매장이 바뀌어 품절 처리를 멈췄습니다. 다시 말씀해 주세요.");
+    return;
+  }
+  pushAiChatLocal("user", "수정 저장");
+  aiChatLoading.value = true;
+  let failText = "";
+  try {
+    const codes = Array.isArray(sold.items) ? sold.items.map((i) => String(i.code)) : [String(row.lngCode)];
+    if (sold.mode === 9) {
+      const res = await aiSoldTpSave(
+        groupCd.value,
+        sold.storeCd,
+        codes.map((c) => ({ MENU_CD: c, MENU_STATUS: String(sold.after) }))
+      );
+      if (String(res?.data?.Result) !== "00") failText = String(res?.data?.ResultMessage || "저장 실패");
+    } else {
+      const res = await aiSoldSaveMenu(
+        groupCd.value,
+        sold.storeCd,
+        codes.join("\u200B"),
+        codes.map(() => String(sold.after)).join("\u200B"),
+        aiSoldUserNo()
+      );
+      if (String(res?.data?.RESULT_CD) !== "00") failText = String(res?.data?.RESULT_NM || "저장 실패");
+    }
+  } catch (error) {
+    failText = error?.message || "오류";
+  } finally {
+    aiChatLoading.value = false;
+  }
+  if (failText) {
+    pushAiChatLocal("assistant", `판매상태를 바꾸지 못했습니다. (${failText}) 잠시 후 다시 시도해 주세요.`, true);
+    scrollAiChatLog();
+    focusAiChatInput();
+    return;
+  }
+  aiAssistHistory.value = [];
+  endAiSold(
+    (Array.isArray(sold.items)
+      ? `메뉴 ${sold.items.length}개를 '${aiSoldLabel(sold.after)}'(으)로 바꿨습니다.`
+      : `'${row.strName}' 메뉴를 '${aiSoldLabel(sold.after)}'(으)로 바꿨습니다.`) +
+      (sold.after === 1 ? " 당일품절은 오늘 하루만 적용됩니다." : "")
+  );
+};
+
 // 수정 요청 처리 (반환값은 대화 기록용 요약)
 const startAiEdit = (edit) => {
+  // 품절·판매 재개·미노출 요청은 품절 처리로 넘긴다 (2026-12-09)
+  // 이미 등록된 메뉴의 메뉴키 추가·삭제·위치 조회 (2026-12-09)
+  if (String(edit?.keyAction ?? "").trim()) return startAiKey(edit);
+  if (String(edit?.soldStatus ?? "").trim()) return startAiSold(edit);
+  aiEditWarnIn = readAiEditWarn(edit);
   const changes = readAiEditChanges(edit);
   const ask = readAiEditAsk(edit);
   const pending = aiEditPending.value;
@@ -6362,7 +8576,16 @@ const startAiEdit = (edit) => {
     pushAiChatLocal("assistant", AI_EDIT_BLOCK_TEXT, true);
     return "[수정] 저장하지 않은 변경이 있어 수정 불가";
   }
-  const rows = findAiEditTargets(edit.target, edit.targetAliases || []);
+  let rows = findAiEditTargets(edit.target, edit.targetAliases || []);
+  // 같은 이름의 메뉴가 여러 개인데 지금 판매가로 가리켰으면('5000원짜리') 그 판매가의 메뉴만 남긴다 (2026-12-09)
+  const targetPrice =
+    edit.targetPrice === undefined || edit.targetPrice === null || String(edit.targetPrice).trim() === ""
+      ? -1
+      : Number(edit.targetPrice);
+  if (rows.length > 1 && targetPrice >= 0) {
+    const byPrice = rows.filter((r) => Number(r.lngPrice) === targetPrice);
+    if (byPrice.length > 0) rows = byPrice;
+  }
   // 준비 중인 메뉴를 다시 가리키면(예: 확인 표를 본 뒤 '판매가는 6000원') 이전에 말한 변경과 합친다
   if (rows.length === 1 && pending && pending.row && String(rows[0].lngCode) === String(pending.row.lngCode)) {
     return prepareAiEdit(pending.row, { ...pending.changes, ...changes }, ask);
@@ -6414,6 +8637,37 @@ const pickAiEditTarget = (row) => {
 // 대상 메뉴가 정해졌을 때: 분류 확인 → (필요하면 소분류 선택) → 변경 전/후 확인
 const prepareAiEdit = (row, changes, ask = []) => {
   const c = { ...changes };
+  // 메뉴명 앞·뒤에 붙일 글자: 지금 메뉴명(또는 함께 말한 새 메뉴명)에 붙인다. 이미 붙어 있으면 다시 붙이지 않는다 (2026-12-09)
+  const affixBase = c.strName !== undefined ? c.strName : String(row.strName ?? "");
+  const affix = { prefix: c.namePrefix || "", suffix: c.nameSuffix || "" };
+  if (affix.prefix || affix.suffix) {
+    c.strName =
+      (affix.prefix && !affixBase.startsWith(affix.prefix) ? affix.prefix : "") +
+      affixBase +
+      (affix.suffix && !affixBase.endsWith(affix.suffix) ? affix.suffix : "");
+  }
+  delete c.namePrefix;
+  delete c.nameSuffix;
+  // 메뉴명 확인 문장: 이번 요청에 메뉴명 변경이 있으면 새로 받은 것, 없으면 같은 메뉴를 준비하던 앞의 것을 이어받는다
+  const prevPending = aiEditPending.value;
+  let nameWarn = null;
+  if (aiEditWarnIn.has) {
+    if (aiEditWarnIn.warn) {
+      let suggestName = "";
+      if (aiEditWarnIn.suggest) {
+        suggestName =
+          aiEditWarnIn.kind === "suffix"
+            ? String(row.strName ?? "") + aiEditWarnIn.suggest
+            : aiEditWarnIn.kind === "prefix"
+            ? aiEditWarnIn.suggest + String(row.strName ?? "")
+            : aiEditWarnIn.suggest;
+      }
+      nameWarn = { warn: aiEditWarnIn.warn, suggestName };
+    }
+  } else if (prevPending && prevPending.row && String(prevPending.row.lngCode) === String(row.lngCode)) {
+    nameWarn = prevPending.nameWarn || null;
+  }
+  aiEditWarnIn = { has: false, warn: "", suggest: "", kind: "name" };
   const notes = [];
   if (c.lngMainGroup && !aiMainName(c.lngMainGroup)) {
     notes.push("말씀하신 대분류를 찾지 못했습니다.");
@@ -6444,7 +8698,7 @@ const prepareAiEdit = (row, changes, ask = []) => {
   }
   if (c.blnInactive !== undefined && isAiInactive(row) === (c.blnInactive === "1")) delete c.blnInactive;
 
-  aiEditPending.value = { seq: ++aiEditSeq, row, changes: c };
+  aiEditPending.value = { seq: ++aiEditSeq, row, changes: c, nameWarn: c.strName !== undefined ? nameWarn : null };
   const title = `[${row.lngCode}] ${row.strName}`;
   if (notes.length > 0) pushAiChatLocal("assistant", notes.join(" "), true);
 
@@ -6518,6 +8772,21 @@ const prepareAiEdit = (row, changes, ask = []) => {
 const showAiEditConfirm = () => {
   const { row, changes } = aiEditPending.value;
   const after = { ...row, ...changes };
+  // 저장 전에 한 번 더 확인할 것: 오타·뜻 모를 메뉴명(AI 판단), 지금 값과 크게 다른 판매가 (2026-12-09)
+  const warns = [];
+  const nameWarn = aiEditPending.value.nameWarn;
+  if (nameWarn && changes.strName !== undefined) {
+    const suggest = nameWarn.suggestName && nameWarn.suggestName !== changes.strName ? nameWarn.suggestName : "";
+    aiEditPending.value.suggestName = suggest;
+    warns.push(
+      `확인: ${nameWarn.warn}` +
+        (suggest
+          ? ` 추천 메뉴명은 '${suggest}' 입니다. 추천 메뉴명으로 하려면 '추천'이라고 입력하고, 입력하신 그대로면 수정 저장을 눌러 주세요.`
+          : " 입력하신 그대로 맞으면 수정 저장을 눌러 주세요.")
+    );
+  }
+  const priceWarn = aiEditPriceWarn(row, changes);
+  if (priceWarn) warns.push(`확인: ${priceWarn}`);
   const rows = AI_EDIT_FIELDS.filter(
     (f) => f.key in changes || (f.key === "lngSubGroup" && "lngMainGroup" in changes)
   ).map((f) => ({
@@ -6529,13 +8798,14 @@ const showAiEditConfirm = () => {
     role: "assistant",
     content: `[${row.lngCode}] ${row.strName} 메뉴를 아래와 같이 수정합니다. 수정 저장을 누르면 바로 저장됩니다.`,
     editRows: rows,
+    editWarns: warns,
     editSeq: aiEditPending.value.seq,
     local: true,
   });
   aiChatStep.value = "editConfirm";
   return `[수정 확인 대기] [${row.lngCode}] ${row.strName}: ${rows
     .map((r) => `${r.label} ${r.before} → ${r.after}`)
-    .join(", ")}`;
+    .join(", ")}${warns.length > 0 ? ` (확인 요청: ${warns.join(" ")})` : ""}`;
 };
 
 const cancelAiEdit = () => {
@@ -6545,12 +8815,15 @@ const cancelAiEdit = () => {
   aiChatStep.value = "intent";
   aiAssistHistory.value = [];
   pushAiChatLocal("assistant", "수정을 취소했습니다. 원하시는 작업을 입력해 주세요.", true);
+  runAiEditQueue();
   scrollAiChatLog();
   focusAiChatInput();
 };
 
 // 수정 저장: 메뉴 목록에서 그 행을 선택하고(상세정보 표시) 값을 그리드에 넣은 뒤 기존 저장 로직(확인창 없이)으로 저장
 const saveAiEdit = async () => {
+  if (aiEditPending.value?.key) return saveAiKey();
+  if (aiEditPending.value?.sold) return saveAiSold();
   if (blockCommonMenuEdit()) return; // 매장 계정 + 공통 메뉴는 조회만
   const pending = aiEditPending.value;
   if (aiChatStep.value !== "editConfirm" || !pending || !pending.row || aiChatLoading.value) return;
@@ -6619,6 +8892,10 @@ const saveAiEdit = async () => {
     aiAssistHistory.value = [];
     pushAiChatLocal("assistant", `'${changes.strName || row.strName}' 메뉴를 수정했습니다.`, true);
     aiChatSavedAndIdle.value = true;
+    if (aiEditQueue.length > 0) {
+      aiChatSavedAndIdle.value = false;
+      runAiEditQueue();
+    }
   } else {
     pushAiChatLocal("assistant", failText, true);
   }
@@ -6778,6 +9055,19 @@ const handleAiEditLocalInput = (text) => {
     }
   }
   if (aiChatStep.value === "editConfirm") {
+    if (pending.row && pending.suggestName && /^추천/.test(String(text || "").trim())) {
+      pushAiChatLocal("user", text);
+      aiEditWarnIn = { has: true, warn: "", suggest: "", kind: "name" };
+      const summary = prepareAiEdit(pending.row, { ...pending.changes, strName: pending.suggestName });
+      aiAssistHistory.value = [
+        ...aiAssistHistory.value,
+        { role: "user", content: "추천 메뉴명으로 변경" },
+        { role: "assistant", content: summary || "처리했습니다." },
+      ].slice(-(AI_ASSIST_MAX_MESSAGES - 1));
+      scrollAiChatLog();
+      focusAiChatInput();
+      return true;
+    }
     if (AI_CHAT_CONFIRM_WORDS.includes(text) || /^(수정\s*)?저장/.test(text)) {
       saveAiEdit();
       return true;
@@ -6802,8 +9092,9 @@ const AI_REGISTER_REASK = {
 
 // 시작·조회·수정·질문 단계 입력: 작업 종류를 AI(chatAssist)로 판단한다
 // keepStep: 등록 중에 들어온 조회·질문이면 그 등록 단계 (답한 뒤 그 단계로 돌아감)
-const sendAiAssist = async (text, keepStep = "") => {
-  if (!keepStep && handleAiEditLocalInput(text)) return;
+// fromQueue: 여러 메뉴 수정의 다음 문장을 화면이 대신 보내는 경우 (대기열을 건드리지 않는다)
+const sendAiAssist = async (text, keepStep = "", fromQueue = false) => {
+  if (!keepStep && (handleAiSoldLocalInput(text) || handleAiEditLocalInput(text))) return;
   const userMsgIndex = aiChatMessages.value.length;
   pushAiChatLocal("user", text);
   const history = [...aiAssistHistory.value, { role: "user", content: text }].slice(
@@ -6825,6 +9116,24 @@ const sendAiAssist = async (text, keepStep = "") => {
       throw new Error(errorText);
     }
     aiChatTestMode.value = res.data.RESULT_NM === "TEST_MODE";
+    const nameWait = aiNameWait;
+    aiNameWait = null;
+    const waitEdit = res.data.EDIT || {};
+    const waitHandled = res.data.INTENT === "edit" && (String(waitEdit.soldStatus ?? "").trim() || String(waitEdit.keyAction ?? "").trim());
+    if (nameWait && !keepStep && !waitHandled && res.data.INTENT !== "register" && aiIsBareName(text) && aiNameResolves(text)) {
+      // 메뉴 이름을 물은 뒤 이름만 답한 경우: AI가 되묻거나 조회로 답해도 물어 둔 일(품절·메뉴키)로 이어간다
+      res.data.INTENT = "edit";
+      res.data.EDIT_MORE = [];
+      res.data.EDIT = {
+        target: String(text).trim(),
+        targetAliases: [],
+        targetExcept: [],
+        soldStatus: nameWait.kind === "sold" ? nameWait.status : "",
+        soldScope: "menu",
+        keyAction: nameWait.kind === "key" ? nameWait.want : "",
+        keyScreen: "",
+      };
+    }
     const intent = res.data.INTENT;
     if (keepStep) {
       let sideSummary;
@@ -6843,7 +9152,18 @@ const sendAiAssist = async (text, keepStep = "") => {
       return;
     }
     // 매장 계정 + 공통 메뉴: 등록·수정 요청은 안내만 하고 조회·매출·질문만 처리
-    if (isCommonMenuReadOnly.value && (intent === "register" || intent === "edit")) {
+    // 메뉴키·품절은 메뉴 마스터가 아니라 그 매장이 직접 관리하는 설정이라 조회 전용 계정도 할 수 있다 (2026-12-09)
+    const storeKeyEdit = intent === "edit" && !!String(res.data.EDIT?.keyAction ?? "").trim();
+    const storeSoldEdit = intent === "edit" && !!String(res.data.EDIT?.soldStatus ?? "").trim();
+    // 메뉴키는 「메뉴키 설정」 화면 권한이 있는 계정만 (계정의 메뉴 목록을 못 읽은 경우는 막지 않는다)
+    if (isCommonMenuReadOnly.value && storeKeyEdit && !aiKeyScreenAllowed()) {
+      const noKey = "메뉴키 설정 화면 권한이 없습니다. 관리자에게 문의해 주세요.";
+      aiEditPending.value = null;
+      pushAiChatLocal("assistant", noKey, true);
+      aiAssistHistory.value = [...history, { role: "assistant", content: noKey }];
+      return;
+    }
+    if (isCommonMenuReadOnly.value && (intent === "register" || intent === "edit") && !storeKeyEdit && !storeSoldEdit) {
       aiEditPending.value = null;
       pushAiChatLocal("assistant", COMMON_MENU_READONLY_TEXT, true);
       aiAssistHistory.value = [...history, { role: "assistant", content: COMMON_MENU_READONLY_TEXT }];
@@ -6873,13 +9193,25 @@ const sendAiAssist = async (text, keepStep = "") => {
     }
     let summary;
     if (intent === "edit") {
+      // 한 문장에 메뉴 여러 개: 두 번째부터 대기열에 두고 하나씩 처리한다. 확인 중에 값만 고쳐 말한 경우는 대기열을 그대로 둔다
+      const moreEdits = (Array.isArray(res.data.EDIT_MORE) ? res.data.EDIT_MORE : [])
+        .map((t) => String(t || "").trim())
+        .filter(Boolean)
+        .slice(0, 9);
+      if (!fromQueue && (moreEdits.length > 0 || !aiEditPending.value)) aiEditQueue = moreEdits;
+      if (!fromQueue && moreEdits.length > 0) {
+        pushAiChatLocal("assistant", `메뉴 ${moreEdits.length + 1}개를 순서대로 수정합니다. 하나씩 확인해 주세요.`, true);
+      }
       summary = startAiEdit(res.data.EDIT || {});
     } else {
       aiEditPending.value = null;
+      if (!fromQueue) aiEditQueue = [];
       aiChatStep.value = "intent";
       summary = await runAiInfoIntent(intent, res.data);
     }
     aiAssistHistory.value = [...history, { role: "assistant", content: summary || "처리했습니다." }];
+    // 첫 메뉴를 못 찾았으면 다음 요청으로 넘어간다
+    if (intent === "edit" && aiChatStep.value === "intent") runAiEditQueue();
   } catch (error) {
     // 실패한 질문은 대화에서 빼고 입력창에 되돌린다
     aiChatMessages.value.splice(userMsgIndex);
@@ -7565,6 +9897,7 @@ const resetAiChat = () => {
   aiChatHistoryStart.value = 0;
   aiAssistHistory.value = [];
   aiEditPending.value = null;
+  aiEditQueue = [];
   aiChatPendingImage.value = null;
   aiChatPendingLang.value = null;
   aiChatSavedAndIdle.value = false;
@@ -7930,7 +10263,7 @@ const sendAiChat = async () => {
   // 저장 뒤 새 대화를 시작했으면 닫아도 초기화하지 않는다
   aiChatSavedAndIdle.value = false;
   // 시작(작업 판단)·조회·질문·메뉴 수정 단계는 chatAssist 로 처리한다 (등록 단계는 아래 기존 chatMenu 흐름)
-  if (["intent", "editPick", "editMain", "editSub", "editValue", "editConfirm"].includes(aiChatStep.value)) {
+  if (["intent", "editPick", "editMain", "editSub", "editValue", "editConfirm", "soldPick"].includes(aiChatStep.value)) {
     aiChatText.value = "";
     await sendAiAssist(text);
     scrollAiChatLog();
@@ -7966,7 +10299,7 @@ const sendAiChat = async () => {
     (aiChatStep.value === "detailAsk" && handleAiChatDetailAskInput(text)) ||
     (aiChatStep.value === "final" && handleAiChatFinalInput(text)) ||
     (aiChatStep.value === "settingRef" && handleAiChatSettingRefInput(text)) ||
-    (["menuKeyStore", "menuKeyScreen"].includes(aiChatStep.value) && handleAiChatMenuKeyInput(text)))
+    (["menuKeyStore", "menuKeyScreen", "menuKeyCell"].includes(aiChatStep.value) && handleAiChatMenuKeyInput(text)))
   ) {
     aiChatText.value = "";
     scrollAiChatLog();
@@ -8030,6 +10363,27 @@ const sendAiChat = async () => {
       throw new Error(errorText);
     }
     aiChatTestMode.value = res.data.RESULT_NM === "TEST_MODE";
+    // 등록을 그만두고 다른 일을 하려는 말(예: '메뉴키 추가로'): 작성 중이던 메뉴는 버리고 도우미가 그 말을 이어서 처리한다 (2026-12-09)
+    if (res.data.STEP === "leave") {
+      aiChatMessages.value.pop(); // 방금 넣은 내 말풍선은 도우미가 다시 넣는다
+      aiChatItems.value = finishedItems;
+      aiChatStep.value = "intent";
+      const leftName = String(prevCurrent?.strName ?? "").trim();
+      if (leftName) {
+        const note = `[메뉴 등록 중단] 사용자가 새 메뉴 등록을 그만두고 다른 일을 요청함, 대상 메뉴 ${leftName}`;
+        const hist = [...aiAssistHistory.value];
+        const last = hist[hist.length - 1];
+        if (last && last.role === "assistant") hist[hist.length - 1] = { ...last, content: `${last.content}\n${note}` };
+        else {
+          // 서버는 user 로 시작해 user/assistant 가 번갈아 오는 기록만 받는다
+          if (hist.length % 2 === 0) hist.push({ role: "user", content: `${leftName} 새 메뉴 등록` });
+          hist.push({ role: "assistant", content: note });
+        }
+        aiAssistHistory.value = hist;
+      }
+      await sendAiAssist(text);
+      return;
+    }
     // 서버로 다시 보낼 때는 한 메시지(content), 화면에는 확인·질문 두 말풍선(parts)
     // AI가 안내 문장을 비워 보내면 다음 단계(STEP)에 맞는 질문으로 대신한다
     const AI_STEP_FALLBACK_ASK = {
@@ -9597,6 +11951,33 @@ const excelButton = async () => {
 </script>
 
 <style scoped>
+/* 메뉴키·품절 대화의 버튼 구분 (2026-12-09): 선택지와 같은 색이라 다음에 누를 버튼을 알아보기 어려웠다
+   진행 = 연두(채움), 돌아가기 = 옅은 회색 점선. 밝은·어두운 화면에서 같은 색으로 보이게 색을 직접 정한다 */
+.mst003-chat-bubble .pnc-sub-btn.mst003-key-go {
+  color: #ffffff;
+  border-color: #4d7c0f;
+  background-color: #65a30d;
+  font-weight: 700;
+}
+.mst003-chat-bubble .pnc-sub-btn.mst003-key-go:hover:not(:disabled) {
+  background-color: #4d7c0f;
+}
+.mst003-chat-bubble .pnc-sub-btn.mst003-key-go:disabled {
+  opacity: 0.5;
+}
+.mst003-chat-bubble .pnc-sub-btn.mst003-key-back {
+  color: #475569;
+  border: 1px dashed #94a3b8;
+  background-color: #f8fafc;
+  box-shadow: none;
+}
+.mst003-chat-bubble .pnc-sub-btn.mst003-key-back:hover:not(:disabled) {
+  background-color: #e2e8f0;
+}
+.mst003-chat-bubble .pnc-sub-btn.mst003-key-back:disabled {
+  opacity: 0.5;
+}
+
 .mst003-page {
   --mst003-label-col: 7rem;
   --mst003-item-gap: 0.75rem;
@@ -11019,5 +13400,65 @@ const excelButton = async () => {
   font-size: 0.875rem;
   border: 1px solid #cbd5e1;
   border-radius: 0.375rem;
+}
+/* 메뉴키 표 (2026-12-09): PC 는 표 그대로, 좁은 화면(모바일)은 가로로 밀리지 않게 메뉴마다 한 묶음으로 세로 표시 */
+.mst003-key-table .mst003-key-nowrap {
+  white-space: nowrap;
+}
+.mst003-key-table .mst003-key-price {
+  text-align: right;
+}
+.mst003-key-table .mst003-key-pos {
+  white-space: pre-line;
+  min-width: 13rem;
+}
+@media (max-width: 640px) {
+  .mst003-key-table,
+  .mst003-key-table tbody {
+    display: block;
+    width: 100%;
+    border: 0;
+  }
+  .mst003-key-table thead {
+    display: none;
+  }
+  .mst003-key-table tr {
+    display: block;
+    margin-top: 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    overflow: hidden;
+  }
+  .mst003-key-table td {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    border: 0;
+    border-top: 1px solid #e2e8f0;
+    padding: 5px 8px;
+    text-align: left;
+    white-space: normal;
+    min-width: 0;
+  }
+  .mst003-key-table td:first-child {
+    border-top: 0;
+  }
+  .mst003-key-table td::before {
+    content: attr(data-label);
+    flex: none;
+    width: 4.2rem;
+    color: #64748b;
+    font-weight: 600;
+  }
+  .mst003-key-table .mst003-key-nowrap,
+  .mst003-key-table .mst003-key-price {
+    white-space: normal;
+    text-align: left;
+  }
+  .mst003-key-table .mst003-key-pos {
+    white-space: pre-line;
+    min-width: 0;
+  }
 }
 </style>
