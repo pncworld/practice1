@@ -15,6 +15,7 @@ import MST37_075INS from "@/views/MIMASTER/MST37_075INS.vue";
 import MST37_076INS from "@/views/MIMASTER/MST37_076INS.vue";
 import MST37_077INS from "@/views/MIMASTER/MST37_077INS.vue";
 import MST37_078INS from "@/views/MIMASTER/MST37_078INS.vue";
+import MST37_079INS from "@/views/MIMASTER/MST37_079INS.vue";
 import MST04_001INS from "@/views/MIMASTER/MST04_001INS.vue";
 import MST04_002INS from "@/views/MIMASTER/MST04_002INS.vue";
 import MST04_014INS from "@/views/MIMASTER/MST04_014INS.vue";
@@ -211,6 +212,10 @@ export default function masterRouter() {
     {
       path: "MST37_078INS.xml",
       component: MST37_078INS,
+    },
+    {
+      path: "MST37_079INS.xml",
+      component: MST37_079INS,
     },
     {
       path: "MST01_032INS.xml",
