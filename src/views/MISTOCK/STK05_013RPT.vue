@@ -86,6 +86,7 @@
         :progid="1"
         :rowData="rowData"
         :reload="reload"
+        @realgridname="onMainGridName"
         :setStateBar="false"
         :documentTitle="'STK05_013RPT'"
         @updatedRowData="updatedRowData"
@@ -231,6 +232,21 @@ const detailPop = useFloatPopup({
 const popupGridName = ref("");
 const onPopupGridName = (name) => {
   popupGridName.value = name;
+};
+
+// 목록 그리드 이름 — 다시 조회할 때 헤더 전체선택 체크를 풀기 위해 (2026-12-10)
+const mainGridName = ref("");
+const onMainGridName = (name) => {
+  mainGridName.value = name;
+};
+/** 헤더 전체선택(chk 칸) 체크 해제 — 새 데이터는 모두 미선택이므로 헤더도 맞춤 */
+const resetMainHeaderCheck = () => {
+  try {
+    const col = rgGetInstance(mainGridName.value)?.gridView?.columnByField?.("chk");
+    if (col) col.checked = false;
+  } catch (_) {
+    /* ignore */
+  }
 };
 
 const onDetailHeadDown = (event) => {
@@ -410,6 +426,7 @@ const searchButton = async () => {
       Selected: false,
     }));
     afterSearch.value = true;
+    nextTick(() => resetMainHeaderCheck());
   } catch (error) {}
 };
 

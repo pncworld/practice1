@@ -25,6 +25,17 @@
       </div>
     </template>
 
+    <!-- 둘째 장부터: 어느 출고의 이어지는 장인지 표시 -->
+    <div
+      v-if="!isFirst"
+      style="display:flex;justify-content:space-between;align-items:center;margin:0 0 6px;font-weight:700;font-size:13px;">
+      <span>거래명세서(주문출고) - 앞 장에서 계속</span>
+      <span>
+        <template v-if="page.moveNo">출고번호 {{ page.moveNo }} · </template>출고일자 {{ formatDate(page.moveDate) }}
+        · {{ page.voucherPage }} / {{ page.voucherPageCount }}
+      </span>
+    </div>
+
     <table class="po-sheet__party-table">
       <colgroup>
         <col class="po-party-lbl" />
@@ -113,15 +124,20 @@
         <tr v-if="!page.lines.length">
           <td colspan="8" class="po-sheet__empty-line">출고 품목이 없습니다.</td>
         </tr>
-      </tbody>
-      <tfoot v-if="isLast">
-        <tr>
+        <!-- 합계는 마지막 장에 한 번만. tfoot 은 종이를 넘치면 브라우저가 장마다 다시 그려서 본문 행으로 둠 -->
+        <tr v-if="isLast">
           <td colspan="5" class="po-sheet__sum-label">합계</td>
           <td class="po-col-price">{{ formatAmt(page.sumSupply) }}</td>
           <td class="po-col-price">{{ formatAmt(page.sumTax) }}</td>
           <td class="po-col-amt">{{ formatAmt(page.sumTotal) }}</td>
         </tr>
-      </tfoot>
+        <!-- 장이 이어질 때: 다음 장에 계속 -->
+        <tr v-else>
+          <td colspan="8" style="text-align:center;font-weight:700;">
+            - 다음 장에 계속 ({{ page.voucherPage }} / {{ page.voucherPageCount }}) -
+          </td>
+        </tr>
+      </tbody>
     </table>
 
     <div v-if="isLast && (page.comments || page.demandComments)" class="po-sheet__comments">

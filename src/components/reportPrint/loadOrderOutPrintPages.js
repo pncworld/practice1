@@ -5,7 +5,6 @@
  * (프로시저는 일부 매장그룹만 출고번호를 돌려줌 → 없으면 매장·일자 기준으로 묶임, Crystal 과 같음)
  */
 import { getOrderOutPrint } from "@/api/mistock";
-import { splitVoucherIntoSheets } from "./loadPurchaseOrderPrintPages";
 
 function toNum(v) {
   if (v === null || v === undefined || v === "") return 0;
@@ -29,6 +28,45 @@ function won(v) {
  * @param {object[]} checkedRows 조회 그리드에서 체크한 행 (lngStoreCode, lngDesStoreCode, strMoveNo)
  * @param {{ storeCd?: string|number, desStoreCd?: string|number, sdate?: string, edate?: string, shipCd?: string|number }} [opts]
  */
+/*
+ * A4 한 장에 들어가는 품목 줄 수 (2026-12-10 실제 인쇄로 맞춤)
+ * - 첫 장: 제목·배송기사·공급자 표가 있어 22줄
+ * - 둘째 장부터: 제목 없이 계속 표시·공급자 표만 있어 26줄
+ * - 마지막 장은 합계·메모 자리를 남겨 위 값에서 2줄 뺌
+ * 앞 장부터 꽉 채우고, 마지막 장에 합계가 들어갈 자리가 없으면 한 장 더 씀
+ */
+const ORDER_OUT_FIRST = 22;
+const ORDER_OUT_CONT = 26;
+const ORDER_OUT_LAST_RESERVE = 2;
+
+function splitOrderOutSheets(base) {
+  const lines = Array.isArray(base.lines) ? base.lines : [];
+  const chunks = [];
+  let i = 0;
+  while (i < lines.length || chunks.length === 0) {
+    const cap = chunks.length === 0 ? ORDER_OUT_FIRST : ORDER_OUT_CONT;
+    const rest = lines.length - i;
+    if (rest <= cap - ORDER_OUT_LAST_RESERVE) {
+      chunks.push(lines.slice(i));
+      break;
+    }
+    // 남은 줄이 이 장에 다 들어가지만 합계 자리가 없으면 1줄 남겨 다음 장으로
+    const take = rest <= cap ? rest - 1 : cap;
+    chunks.push(lines.slice(i, i + take));
+    i += take;
+  }
+  const count = chunks.length;
+  return chunks.map((chunk, idx) => ({
+    ...base,
+    key: `${base.key}__p${idx + 1}`,
+    voucherPage: idx + 1,
+    voucherPageCount: count,
+    isFirstPage: idx === 0,
+    isLastPage: idx === count - 1,
+    lines: chunk,
+  }));
+}
+
 export async function loadOrderOutPrintPages(groupCd, checkedRows, opts = {}) {
   const rows = (Array.isArray(checkedRows) ? checkedRows : []).filter(
     (r) => str(r, "strMoveNo") && str(r, "lngStoreCode") && str(r, "lngDesStoreCode")
@@ -118,7 +156,7 @@ export async function loadOrderOutPrintPages(groupCd, checkedRows, opts = {}) {
     v.sumSupply = v.lines.reduce((a, l) => a + l.supply, 0);
     v.sumTax = v.lines.reduce((a, l) => a + l.tax, 0);
     v.sumTotal = v.lines.reduce((a, l) => a + l.total, 0);
-    pages.push(...splitVoucherIntoSheets(v, { linesPerFirstPage: 34, linesPerPage: 44, linesPerLastPage: 32 }));
+    pages.push(...splitOrderOutSheets(v));
   }
   return pages;
 }
