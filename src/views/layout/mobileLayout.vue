@@ -24,7 +24,7 @@
           id="content"></component>
       </router-view>
     </main>
-    <div class="m-panel" v-show="notice">
+    <div class="m-panel" v-show="notice && !showDetailNotice">
       <div
         v-show="!showDetailNotice"
         @scroll="handleScroll2"
