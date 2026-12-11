@@ -120,7 +120,7 @@
             <tr
               v-for="row in listRows"
               :key="row.lngSeqID"
-              :class="{ 'is-important': isImportantRow(row) }"
+              :class="{ 'is-important': isImportantRow(row), 'is-unread': isUnreadRow(row) }"
               @click="openDetail(row.lngSeqID)">
               <td>
                 <span v-if="isImportantRow(row)" class="nt-badge nt-badge--important">
@@ -134,7 +134,8 @@
               <td class="text-left nt-subject">
                 <span class="nt-subject-text">
                   <span v-if="sortType === '2' && String(row.strTopDist) === '1'" class="nt-badge nt-badge--top">상단</span>
-                  {{ row.strSubject }}
+                  <span class="nt-subject-title">{{ row.strSubject }}</span>
+                  <span v-if="isUnreadRow(row)" class="nt-new" title="아직 읽지 않은 새 공지">N</span>
                 </span>
               </td>
               <td>
@@ -719,6 +720,7 @@ import {
   saveNoticeFileInsert,
   setNoticeReadInfo,
   setNoticeUserRead,
+  getNoticeUnreadCount,
   uploadNoticeFile,
 } from "@/api/minotice";
 import CkEditor from "@/components/ckEditor.vue";
@@ -1045,7 +1047,30 @@ const loadListRows = async (args) => {
   return old.data.List || [];
 };
 
+/* 안 읽은 새 공지 N 표시 (2026-12-11)
+ * 상단 공지사항 버튼 숫자와 같은 기준(최근 30일, 이 계정이 안 읽은 공지)의 공지 번호를 받아 목록 제목 뒤에 N 을 붙인다.
+ * 프로시저가 번호(strUnreadSeqs)를 안 주거나 조회에 실패하면 N 을 안 보인다 */
+const unreadSeqs = ref(new Set());
+const isUnreadRow = (row) => unreadSeqs.value.has(String(row?.lngSeqID ?? ""));
+const loadUnreadSeqs = () => {
+  if (!groupCd.value || !user.value.lngSequence) return;
+  getNoticeUnreadCount(groupCd.value, String(user.value.lngPosition ?? ""), adminId.value, String(user.value.lngSequence))
+    .then((res) => {
+      if (res?.data?.RESULT_CD !== "00") return;
+      const raw = String(res.data.List?.[0]?.strUnreadSeqs ?? "");
+      unreadSeqs.value = new Set(raw.split(",").map((x) => x.trim()).filter(Boolean));
+    })
+    .catch(() => {});
+};
+const markSeqRead = (seq) => {
+  if (!unreadSeqs.value.has(String(seq))) return;
+  const next = new Set(unreadSeqs.value);
+  next.delete(String(seq));
+  unreadSeqs.value = next;
+};
+
 const loadList = async () => {
+  loadUnreadSeqs();
   fitRows.value = calcFitRows();
   const so = appliedSearch.value?.option || "00";
   const sv = appliedSearch.value?.value || "";
@@ -1170,7 +1195,10 @@ const openDetail = async (seq) => {
     setNoticeReadInfo(seq, groupCd.value, user.value.lngPosition, user.value.lngSequence).catch(() => {});
     // 계정 단위 읽음 기록 → 끝나면 상단 공지사항 버튼의 숫자를 다시 세게 알림 (BasicLayout 이 받음)
     setNoticeUserRead(groupCd.value, String(user.value.lngPosition ?? ""), String(seq), String(user.value.lngSequence ?? ""))
-      .then(() => window.dispatchEvent(new Event("pnc-notice-read")))
+      .then(() => {
+        markSeqRead(seq);
+        window.dispatchEvent(new Event("pnc-notice-read"));
+      })
       .catch(() => {});
   } catch {
     alertMsg("공지를 불러오지 못했습니다.", "error");
@@ -2295,12 +2323,19 @@ onActivated(() => {
   overflow: hidden;
 }
 .nt-subject-text {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   white-space: nowrap;
   color: #0f172a;
   font-weight: 500;
+}
+/* 제목이 길면 제목만 줄이고, 뒤의 N 표시는 남긴다 */
+.nt-subject-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .nt-table tr.is-important .nt-subject-text {
   font-weight: 700;
@@ -2335,7 +2370,27 @@ onActivated(() => {
   background: #fee2e2;
   color: #b91c1c;
 }
+/* 안 읽은 새 공지: 제목 굵게 + 제목 뒤 빨간 N */
+.nt-table tbody tr.is-unread .nt-subject-text {
+  font-weight: 700;
+}
+.nt-new {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1rem;
+  height: 1rem;
+  margin-left: 0.3rem;
+  border-radius: 9999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1;
+}
 .nt-badge--top {
+  flex: 0 0 auto;
   margin-right: 0.3rem;
   background: #e2e8f0;
   color: #334155;

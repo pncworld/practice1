@@ -141,23 +141,12 @@ export async function insertPageLog(progdata) {
   //const store = useStore()
   const currenttime = new Date();
   const inserttime = formatDateTime2(currenttime);
-  const userGroup = store.state.userData.lngCompanyCode;
+  // 2026-12-11: 매장그룹 칸에 회사 코드(lngCompanyCode)가 들어가던 것을 매장그룹으로 바로잡음
+  const userGroup = store.state.userData.lngStoreGroup;
   const userStoreCd = store.state.userData.lngPosition;
   const userId = store.state.userData.lngSequence;
-  let userIp = "0.0.0.0"; // 기본값
-
-  const userip = async () => {
-    try {
-      const result = await fetch("https://api64.ipify.org", { timeout: 3000 });
-      const data = await result.text();
-      userIp = data;
-    } catch (err) {
-      //console.warn("IP 가져오기 실패:", err);
-      // userIp는 기본값 유지
-    }
-  };
-
-  await userip();
+  // 2026-12-11: 접속 IP 는 API 서버(savePageLog)가 직접 넣는다. 외부 사이트(api64.ipify.org) 조회는 하지 않는다
+  const userIp = "";
   //comsole.log("내 IP:", userIp);
 
   const progname = progdata.strUrl.split("::")[1].split(".xml")[0];
@@ -195,20 +184,8 @@ export async function insertPageLog2(
   const userGroup = lngStoreGroup;
   const userStoreCd = lngStoreCode;
   const userId = userid;
-  let userIp = "0.0.0.0"; // 기본값
-
-  const userip = async () => {
-    try {
-      const result = await fetch("https://api64.ipify.org", { timeout: 3000 });
-      const data = await result.text();
-      userIp = data;
-    } catch (err) {
-      //console.warn("IP 가져오기 실패:", err);
-      // userIp는 기본값 유지
-    }
-  };
-
-  await userip();
+  // 2026-12-11: 접속 IP 는 API 서버(savePageLog)가 직접 넣는다. 외부 사이트(api64.ipify.org) 조회는 하지 않는다
+  const userIp = "";
 
   const progname = page.split(".xml")[0];
   const progid = "0";

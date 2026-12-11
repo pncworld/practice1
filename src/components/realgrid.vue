@@ -608,6 +608,16 @@ const props = defineProps({
     type: String,
     default: "",
   },
+  /** (선택) 새 글 N 뱃지를 붙일 컬럼 ID. 비우면 기존과 같다 (2026-12-11) */
+  newBadgeColId: {
+    type: String,
+    default: "",
+  },
+  /** (선택) 행 데이터에서 새 글 여부를 담은 필드 이름. 값이 "1"·"Y"·true 이면 뱃지 표시 */
+  newBadgeField: {
+    type: String,
+    default: "",
+  },
   /** 0 이하면 전체 표시. 양수면 그 길이에서 … 자름 */
   hoverTooltipMaxLength: {
     type: Number,
@@ -3128,6 +3138,16 @@ const runFuncshowGrid = async () => {
     ////console.log(labelingcolumn);
   }
 
+  // opt-in: 새 글 N 뱃지 여부 필드 (그리드 정보에 없는 필드라 데이터에만 추가)
+  const rgNewBadgeField = String(props.newBadgeField || "").trim();
+  if (
+    String(props.newBadgeColId || "").trim() &&
+    rgNewBadgeField &&
+    !fields.some((f) => f.fieldName === rgNewBadgeField)
+  ) {
+    fields.push({ fieldName: rgNewBadgeField, dataType: "text" });
+  }
+
   dataProvider.setFields(fields);
 
   const rgColWidthScaleMap = props.mergeColumnWidthScale2 || {};
@@ -4478,6 +4498,42 @@ const runFuncshowGrid = async () => {
       if (rowGroupSpanColumn) {
         rowGroupSpanColumn.mergeRule = { criteria: maskdata };
       }
+    }
+  }
+
+  // opt-in: 새 글 N 뱃지 (newBadgeColId + newBadgeField 를 넘긴 화면만)
+  const rgNewBadgeColId = String(props.newBadgeColId || "").trim();
+  if (rgNewBadgeColId && rgNewBadgeField) {
+    const badgeCol = columns.find((c) => c.fieldName === rgNewBadgeColId);
+    if (badgeCol) {
+      const escHtml = (v) =>
+        String(v ?? "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      badgeCol.renderer = {
+        type: "html",
+        callback: function (grid, model) {
+          let isNew = false;
+          try {
+            const flag = grid.getValue(model.index.itemIndex, rgNewBadgeField);
+            isNew = flag === true || flag === 1 || flag === "1" || flag === "Y";
+          } catch (e) {
+            isNew = false;
+          }
+          return (
+            '<span style="display:inline-flex;align-items:center;max-width:100%;vertical-align:middle;">' +
+            '<span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+            escHtml(model?.value) +
+            "</span>" +
+            (isNew
+              ? '<span title="아직 읽지 않은 새 글" style="flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin-left:5px;border-radius:9999px;background:#ef4444;color:#fff;font-size:10px;font-weight:700;line-height:1;">N</span>'
+              : "") +
+            "</span>"
+          );
+        },
+      };
     }
   }
 

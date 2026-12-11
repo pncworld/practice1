@@ -127,7 +127,6 @@ import {
   getFavoriteList,
   login,
 } from "../api/common";
-import { insertLoginLog } from "@/customFunc/customFunc";
 import { mergeThemeLogoFromPersistedSession } from "@/utils/mergeSessionUserData";
 import { IDLE_LOGOUT_MESSAGE, isIdleLogoutLanding } from "@/utils/idleLogout";
 
@@ -165,17 +164,7 @@ const login2 = async () => {
       store.dispatch("setToken", response.data.loginSession[0].SessionToken);
       //comsole.log(response.data.loginSession[0]);
       //console.trace();
-      /* 접속 로그(외부 IP 조회 포함) 저장 실패로 로그인이 막히지 않게 한다 */
-      try {
-        await insertLoginLog(
-          username.value,
-          password.value,
-          response.data.loginSession[0].lngStoreGroup,
-          response.data.loginSession[0].lngPosition
-        );
-      } catch (logError) {
-        console.warn("로그인 로그 저장 실패", logError);
-      }
+      /* 로그인 기록(성공·실패)은 API 서버가 getLoginSession 안에서 직접 남긴다 */
 
       message.value = "로그인 성공";
 

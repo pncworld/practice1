@@ -81,9 +81,9 @@
       @click="showMobileNotice"
       class="m-tab-btn"
       :class="{ 'is-on': clickIcon == 2 }">
-      <span class="m-tab-ico"
+      <span class="m-tab-ico m-tab-ico--badge"
         ><font-awesome-icon :icon="['far', 'bell']"
-      /></span>
+      /><span v-if="noticeUnread > 0" class="m-tab-count" aria-label="안 읽은 공지">{{ noticeUnread > 99 ? "99+" : noticeUnread }}</span></span>
       <div>공지사항</div>
     </button>
     <button
@@ -246,6 +246,11 @@ const props = defineProps({
   changeSalesIconState: {
     type: Boolean,
     default: false,
+  },
+  // 안 읽은 공지 수 (2026-12-11). 안 넘기면 0 = 숫자 표시 없음
+  noticeUnread: {
+    type: Number,
+    default: 0,
   },
 });
 
@@ -537,6 +542,25 @@ html[data-mtheme="dark"] .m-theme-btn {
   transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
+/* 공지사항 탭: 안 읽은 공지 수 */
+.m-tab-ico--badge {
+  position: relative;
+}
+.m-tab-count {
+  position: absolute;
+  top: -0.15rem;
+  left: calc(50% + 0.3rem);
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1rem;
+  text-align: center;
+}
 .m-tab-btn:active .m-tab-ico {
   background: var(--m-surface-2, #eef2f7);
   transform: scale(0.94);

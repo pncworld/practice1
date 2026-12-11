@@ -113,6 +113,8 @@
                 <Realgrid
                   :progname="'MainDashBoard_VUE'"
                   :progid="3"
+                  :newBadgeColId="'strSubject'"
+                  :newBadgeField="'strNewYn'"
                   :rowStateeditable="false"
                   :setStateBar="false"
                   @clickedRowData="openNoticeDetail"
@@ -204,7 +206,7 @@
 
 <script setup>
 import { MainDashBoard, MainDashBoard2, MainDashBoard3 } from "@/api/common";
-import { getNoticeList2 } from "@/api/minotice";
+import { getNoticeList2, getNoticeUnreadCount, setNoticeUserRead } from "@/api/minotice";
 import { getNoticeDocDetail, getPopupNotice } from "@/api/minotice";
 import SalesAnalysisDashboard from "@/components/SalesAnalysisDashboard.vue";
 import DashboardSalesAiInline from "@/components/salesAi/DashboardSalesAiInline.vue";
@@ -419,6 +421,7 @@ onMounted(async () => {
       );
       // ////console.log(res2);
       rowData3.value = res2.data.List;
+      markHomeNoticeUnread();
       rowData4.value = res2.data.List2;
     }
 
@@ -444,6 +447,46 @@ onMounted(async () => {
     store.dispatch("convertLoading", false);
   }
 });
+
+/* 공지사항 표의 안 읽은 공지 N 뱃지 (2026-12-11)
+ * 표 조회(MainDashBoard2)가 돌려주는 공지 번호(lngSeqID)로 안 읽은 공지를 찾는다.
+ * 공지 번호가 없으면(예전 API) 뱃지를 붙이지 않는다 — 제목으로 짐작해 다른 줄에 붙이지 않기 위해
+ * 안 읽은 공지는 strNewYn = "1" → 그리드가 제목 뒤에 N 뱃지를 그린다 (realgrid newBadgeColId·newBadgeField) */
+const markHomeNoticeUnread = async () => {
+  try {
+    const u = store.state.userData || {};
+    const rows = Array.isArray(rowData3.value) ? rowData3.value : [];
+    if (!rows.length || !u.lngStoreGroup || !u.lngSequence) return;
+    const res = await getNoticeUnreadCount(
+      String(u.lngStoreGroup),
+      String(u.lngPosition ?? ""),
+      String(u.lngUserAdminID ?? ""),
+      String(u.lngSequence)
+    );
+    if (res?.data?.RESULT_CD !== "00") return;
+    const unread = new Set(
+      String(res.data.List?.[0]?.strUnreadSeqs ?? "").split(",").map((x) => x.trim()).filter(Boolean)
+    );
+    if (!unread.size) return;
+    rowData3.value = rows.map((row) => {
+      const seq = String(row?.lngSeqID ?? "").trim();
+      if (!seq) return row;
+      return { ...row, strNewYn: unread.has(seq) ? "1" : "0" };
+    });
+  } catch (e) {
+    /* 표시만 못 하는 것이므로 무시 */
+  }
+};
+/** 표에서 공지를 읽은 뒤: 계정 읽음 기록 → 상단 공지 버튼 숫자 다시 세기, 그 줄의 N 뱃지 지우기 */
+const markHomeNoticeRead = (seqNo) => {
+  const u = store.state.userData || {};
+  setNoticeUserRead(String(u.lngStoreGroup), String(u.lngPosition ?? ""), String(seqNo), String(u.lngSequence ?? ""))
+    .then(() => window.dispatchEvent(new Event("pnc-notice-read")))
+    .catch(() => {});
+  rowData3.value = (rowData3.value || []).map((row) =>
+    String(row?.lngSeqID ?? "") === String(seqNo) && row.strNewYn === "1" ? { ...row, strNewYn: "0" } : row
+  );
+};
 
 const getNoticeSeq = (row) => {
   if (!row || typeof row !== "object") return "";
@@ -571,6 +614,7 @@ const openNoticeDetail = async (payload) => {
     noticeDetailDate.value = detail.dtmWriteDate ?? "";
     noticeDetailBody.value = detail.strBody ?? "";
     showNoticeDetail.value = true;
+    markHomeNoticeRead(seqNo);
   } catch (error) {
     console.error("[homePage2] notice detail load", error);
   } finally {

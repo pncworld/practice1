@@ -36,6 +36,7 @@
     <button type="button" class="side-link" @click="showNotice">
       <font-awesome-icon :icon="['far', 'bell']" />
       <span>공지사항</span>
+      <span v-if="noticeUnread > 0" class="side-count" aria-label="안 읽은 공지">{{ noticeUnread > 99 ? "99+" : noticeUnread }}</span>
     </button>
 
     <div class="side-scroll">
@@ -258,6 +259,14 @@ const toggleSubMenu = (e) => {
 const groupMenu = ref([]);
 
 const emit = defineEmits(["MenuState", "SalesMenus", "OrderMenus", "showNotice"]);
+// 안 읽은 공지 수 (2026-12-11). 안 넘기면 0 = 숫자 표시 없음
+// eslint-disable-next-line no-undef
+defineProps({
+  noticeUnread: {
+    type: Number,
+    default: 0,
+  },
+});
 watch(
   () => store.state.mobileCategory,
   () => {
@@ -532,6 +541,20 @@ const logout = () => {
   touch-action: manipulation;
 }
 
+/* 공지사항 줄: 안 읽은 공지 수 */
+.side-count {
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-left: auto;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+}
 .side-link:active {
   background: var(--m-surface-2, #f1f5f9);
 }

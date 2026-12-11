@@ -79,6 +79,7 @@
                 <span v-if="I.IMPORTANT_YN == '1'" class="m-badge">중요</span>
                 <span v-if="noticeSortType === '2' && I.TOP_YN == '1'" class="m-badge m-badge--top">상단</span>
                 <span class="m-notice-text">{{ I.TITLE_NM }}</span>
+                <span v-if="isUnreadNotice(I)" class="m-new-badge m-new-badge--notice" aria-label="안 읽은 새 공지">N</span>
               </div>
               <div class="m-notice-meta">{{ I.WRITER_NM }}</div>
               <div class="m-notice-sub">
@@ -153,6 +154,7 @@
     v-show="showTotalMenu"
     @MenuState="MenuState"
     @showNotice="showNotice2"
+    :noticeUnread="noticeUnreadCnt"
     @SalesMenus="SalesMenus"
     @OrderMenus="OrderMenus"></MobileTotalMenu>
   <MobileMenu
@@ -160,6 +162,7 @@
     id="stickyElement"
     v-if="showMobileMenu"
     @showNotice="showNotice"
+    :noticeUnread="noticeUnreadCnt"
     @showpersonal="showpersonal"
     @showorder="showorder"
     @showMenu3="showMenu3"
@@ -195,6 +198,7 @@ import { isNewProgram } from "../MOBILE/component/mobileNewProgram";
 import "../MOBILE/mobileTheme.css";
 import { disposeMobileTheme, initMobileTheme } from "../MOBILE/mobileTheme";
 import { getNoticeDetail, getNoticeList, getNoticeListSorted } from "@/api/mobile";
+import { getNoticeUnreadCount } from "@/api/minotice";
 import { insertMobilePageLog } from "@/customFunc/customFunc";
 import { fixNoticeHtml, fixNoticeUrl, hideLocalImages } from "@/utils/noticeAssetUrl";
 const store = useStore();
@@ -309,7 +313,31 @@ const clearNoticeSearch = () => {
   reloadNotices();
 };
 
+/* 안 읽은 공지 (2026-12-11): 웹 상단 공지 버튼과 같은 기준(최근 30일, 이 계정이 안 읽은 공지)
+ * 하단 공지사항 탭·왼쪽 메뉴에 숫자, 목록에 N. 권한 그룹은 모바일 로그인 정보에 없어 0 으로 넘기면 프로시저가 사용자 번호로 찾는다.
+ * 실패하면 숫자·N 을 안 보인다 */
+const noticeUnreadCnt = ref(0);
+const noticeUnreadSeqs = ref(new Set());
+const isUnreadNotice = (row) => noticeUnreadSeqs.value.has(String(row?.NOTICE_ID ?? ""));
+const loadNoticeUnread = async () => {
+  const u = store.state.userData || {};
+  if (!u.GROUP_CD || !u.USER_NO) return;
+  try {
+    const res = await withTimeout(
+      getNoticeUnreadCount(String(u.GROUP_CD), String(u.STORE_CD ?? ""), "0", String(u.USER_NO))
+    );
+    if (res?.data?.RESULT_CD !== "00") return;
+    const row = res.data.List?.[0] || {};
+    const n = Number(row.lngUnreadCnt);
+    noticeUnreadCnt.value = Number.isFinite(n) && n > 0 ? n : 0;
+    noticeUnreadSeqs.value = new Set(String(row.strUnreadSeqs ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+  } catch {
+    /* 표시만 못 하는 것이므로 무시 */
+  }
+};
+
 const showNotice = async (value) => {
+  if (value) loadNoticeUnread();
   notice.value = value;
   showDetailNotice.value = false;
 
@@ -420,6 +448,8 @@ const showNoticeDetail = async (e) => {
     e
   );
   DetailNotice.value = res.data.List[0];
+  // 상세 조회가 계정 읽음 기록을 남긴다 → 숫자·N 다시 받기
+  loadNoticeUnread();
   if (res.data.List2.length > 0) {
     downloadFileLeng.value = res.data.List2.length;
     downloadFileUrl.value = fixNoticeUrl(res.data.List2[0].FILE_URL);
@@ -620,6 +650,7 @@ const notices = ref([]);
 
 onMounted(async () => {
   initMobileTheme(); /* 저장된 밝게/어둡게 적용 */
+  loadNoticeUnread();
   if (scrollContainer.value) {
     scrollContainer.value.addEventListener("scroll", handleScroll); // 스크롤 컨테이너에 이벤트 등록
     lastScrollY.value = scrollContainer.value.scrollTop;
@@ -765,6 +796,12 @@ const movePage = async (e, e2) => {
 }
 .m-badge--top {
   background: #64748b;
+}
+/* 안 읽은 새 공지 N: 제목 뒤 */
+.m-new-badge--notice {
+  flex-shrink: 0;
+  margin-left: 0;
+  margin-right: 0;
 }
 
 /* 2026-12-10 공지 목록 위: 정렬 탭 + 검색 결과 줄 (스크롤해도 위에 붙어 있게) */
