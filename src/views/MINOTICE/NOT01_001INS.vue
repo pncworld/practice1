@@ -296,12 +296,18 @@
             <div class="nt-field">
               <input
                 v-model="form.password"
-                type="password"
-                class="nt-input"
-                autocomplete="new-password"
-                placeholder="4자리 이상" />
+                type="text"
+                class="nt-input nt-input--secret"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="4자리 이상"
+                @input="onSecretInput($event, form, 'password', 'form')"
+                @compositionend="onSecretInput($event, form, 'password', 'form')" />
             </div>
-            <div class="nt-help nt-span2">수정·삭제할 때 이 비밀번호를 확인합니다.</div>
+            <div class="nt-help nt-span2">
+              수정·삭제할 때 이 비밀번호를 확인합니다.
+              <span v-if="secretHint.form" class="nt-secret-hint">한글은 입력되지 않습니다. 한/영 키를 확인하세요.</span>
+            </div>
           </div>
         </div>
 
@@ -472,10 +478,14 @@
           <input
             ref="pwdInput"
             v-model="pwdDialog.value"
-            type="password"
-            class="nt-input"
+            type="text"
+            class="nt-input nt-input--secret"
             autocomplete="off"
+            spellcheck="false"
+            @input="onSecretInput($event, pwdDialog, 'value', 'dialog')"
+            @compositionend="onSecretInput($event, pwdDialog, 'value', 'dialog')"
             @keydown.enter.prevent="confirmPassword" />
+          <p v-if="secretHint.dialog" class="nt-secret-hint">한글은 입력되지 않습니다. 한/영 키를 확인하세요.</p>
         </div>
         <div class="nt-dialog-foot">
           <button class="pnc-sub-btn pnc-sub-btn--gray" @click="pwdDialog.open = false">취소</button>
@@ -1298,6 +1308,23 @@ const newForm = () => ({
 });
 
 const form = reactive(newForm());
+
+/* 공지 비밀번호 입력란 (2026-12-11)
+ * type="password" 로 두면 브라우저가 로그인 비밀번호로 보고 "비밀번호를 저장하시겠습니까?" 를 띄운다.
+ * 그래서 일반 입력란으로 두고 글자만 가린다(CSS). 일반 입력란은 한글이 들어갈 수 있어 영문·숫자·기호 외에는 지운다. */
+const secretHint = reactive({ form: false, dialog: false });
+const stripSecret = (v) => String(v ?? "").replace(/[^\x21-\x7E]/g, "");
+/** 사용자가 입력한 경우에만 정리한다 (불러온 기존 비밀번호는 건드리지 않음). 한글 조합 중에는 기다렸다가 조합이 끝나면 지운다 */
+const onSecretInput = (e, target, key, hintKey) => {
+  if (e.isComposing) return;
+  const v = String(e.target.value ?? "");
+  const c = stripSecret(v);
+  if (c !== v) {
+    target[key] = c;
+    e.target.value = c;
+    secretHint[hintKey] = true;
+  } else if (!v) secretHint[hintKey] = false;
+};
 const removedFileSeqs = ref([]);
 const editorInitial = ref("");
 const editorBody = ref("");
@@ -2003,6 +2030,15 @@ onActivated(() => {
 }
 
 /* 입력 */
+/* 글자를 가리는 일반 입력란 (공지 비밀번호) */
+.nt-input--secret {
+  -webkit-text-security: disc;
+}
+.nt-secret-hint {
+  margin-left: 0.5rem;
+  color: #c2410c;
+  font-size: 0.75rem;
+}
 .nt-input {
   box-sizing: border-box;
   width: 100%;
