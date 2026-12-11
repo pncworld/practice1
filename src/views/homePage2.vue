@@ -130,16 +130,18 @@
     </div>
     <!-- page-scroll -->
 
+    <!-- 2026-12-10: 본문(po-content, z-index 1) 안에 있으면 상단 메뉴·왼쪽 메뉴가 팝업 위로 올라와 눌림 → body 로 옮겨 맨 앞에 -->
+    <Teleport to="body">
     <div
       v-if="showNoticeDetail"
-      class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[70]">
+      class="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[10050]">
       <div class="hp-notice-modal">
         <div class="hp-notice-modal-header">
           <div class="title-section !mb-0">
             <div class="icon"></div>
             <div class="f20 text">공지사항 상세조회</div>
           </div>
-          <button class="button primary" @click="closeNoticeDetail">목록보기</button>
+          <button class="button primary" @click="closeNoticeDetail">닫기</button>
         </div>
 
         <div class="hp-notice-meta">
@@ -156,6 +158,47 @@
         <div class="hp-notice-body content-wrapper" v-html="noticeDetailBody"></div>
       </div>
     </div>
+    </Teleport>
+
+    <!-- 2026-12-10 로그인 후 팝업공지 (공지 등록 때 '팝업공지 사용' + 기간 안 + 공지 대상인 글, MiPlatform 로그인 팝업과 같은 조건) -->
+    <Teleport to="body">
+      <div v-if="popupNoticeOpen && popupNotices.length" class="hp-pop-overlay">
+        <!-- 팝업공지는 공지마다 창을 따로 띄운다. 각 창은 따로 옮기고, 크기를 바꾸고, 닫는다 -->
+        <div
+          v-for="n in popupNotices"
+          :key="n.lngSeqID"
+          :ref="(el) => setPopupEl(n.lngSeqID, el)"
+          class="hp-pop"
+          :style="popupWinStyle(n.lngSeqID)"
+          role="dialog"
+          :aria-label="n.strSubject"
+          @pointerdown="raisePopup(n.lngSeqID)">
+          <div class="hp-pop-head" @pointerdown="startPopupDrag($event, n.lngSeqID)">
+            <svg class="hp-pop-bell" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9z" />
+              <path d="M10 20a2 2 0 0 0 4 0" />
+            </svg>
+            <div class="hp-pop-titlebox">
+              <!-- 구분이 중요인 공지에만 "중요"를 붙인다 (프로시저가 strImportant 를 주지 않으면 "공지안내") -->
+              <div class="hp-pop-tag">{{ String(n.strImportant) === "1" ? "중요 공지안내" : "공지안내" }}</div>
+              <div class="hp-pop-title">{{ n.strSubject }}</div>
+              <div class="hp-pop-meta">{{ n.strWriteName }}</div>
+            </div>
+            <button class="hp-pop-x" aria-label="닫기" @click="closePopupNotice(n)">
+              <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+          <div class="hp-pop-body content-wrapper" v-html="popupHtml(n)"></div>
+          <div class="hp-pop-foot">
+            <button class="hp-pop-link" @click="hidePopupToday(n)">오늘 하루 보지 않기</button>
+            <div class="hp-pop-foot-right">
+              <button class="pnc-sub-btn" @click="openPopupNoticeDetail(n)">자세히 보기</button>
+              <button class="pnc-sub-btn pnc-sub-btn--gray" @click="closePopupNotice(n)">닫기</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
   <!-- po-page -->
 </template>
@@ -163,7 +206,7 @@
 <script setup>
 import { MainDashBoard, MainDashBoard2, MainDashBoard3 } from "@/api/common";
 import { getNoticeList2 } from "@/api/minotice";
-import { getNoticeDocDetail } from "@/api/minotice";
+import { getNoticeDocDetail, getPopupNotice } from "@/api/minotice";
 import SalesAnalysisDashboard from "@/components/SalesAnalysisDashboard.vue";
 import DashboardSalesAiInline from "@/components/salesAi/DashboardSalesAiInline.vue";
 import StoreGroupWelcomePopup from "@/components/StoreGroupWelcomePopup.vue";
@@ -172,7 +215,7 @@ import { matchesSalesAnalysisHomeTempBypass } from "@/constants/salesAnalysisDas
 import Chart from "@/components/chart.vue";
 import Realgrid from "@/components/realgrid.vue";
 import { rgGetInstance } from "@/components/realgridInstanceRegistry.js";
-import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, reactive, ref } from "vue";
 
 /**
  * 과거(이전달) vs 현재 그리드 다시 그리기 (2026-11-26: 다른 화면에 갔다가 홈으로 오면 그리드가 빈 회색 칸으로 보임)
@@ -219,6 +262,7 @@ const WELCOME_POPUP_GROUP = 3071;
  */
 
 import { useStore } from "vuex";
+import { fixNoticeHtml, hideLocalImages } from "@/utils/noticeAssetUrl";
 
 const store = useStore();
 
@@ -545,11 +589,192 @@ const closeNoticeDetail = () => {
   showNoticeDetail.value = false;
 };
 
+/* ------------------------------------------------------------------
+ * 2026-12-10 로그인 후 팝업공지
+ * - 로그인(브라우저 탭 세션)당 한 번만 조회해서 띄움
+ * - [오늘 하루 보지 않기]: 이 계정·이 공지는 오늘 다시 띄우지 않음 (localStorage)
+ * - [자세히 보기]: 공지사항 화면을 열고 그 글 상세로 (sessionStorage 로 번호 전달)
+ * ------------------------------------------------------------------ */
+const popupNotices = ref([]);
+/* 팝업공지는 한 건씩 따로 띄운다. 닫으면 다음 공지가 뜬다 (여러 건을 한 번에 닫고 지나치지 않게) */
+const popupNoticeOpen = ref(false);
+const popupHtml = (n) => hideLocalImages(fixNoticeHtml(n?.strBody));
+const popupTodayKey = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+const popupHideKey = (seq) =>
+  `pnc.notice.popupHide.${store.state.userData?.lngSequence ?? ""}.${seq}`;
+
+const loadPopupNotice = async () => {
+  const u = store.state.userData;
+  if (!u?.lngStoreGroup || !u?.lngPosition || u?.lngUserAdminID == null) return;
+  // 홈 화면이 다시 만들어져도(탭 이동 등) 팝업은 한 번만 불러온다. 새로 고침하면 아직 안 닫은 공지가 다시 뜬다
+  const loadedFor = String(u.lngSequence ?? "");
+  if (window.__pncNoticePopupLoadedFor === loadedFor) return;
+  window.__pncNoticePopupLoadedFor = loadedFor;
+  const seenList = readPopupSeen(); // 이번 접속에서 이미 닫은 공지는 다시 띄우지 않는다
+  try {
+    const res = await getPopupNotice(u.lngStoreGroup, u.lngPosition, u.lngUserAdminID);
+    const today = popupTodayKey();
+    const seen = new Set();
+    popupNotices.value = (res?.data?.List || []).filter((n) => {
+      const key = String(n.lngSeqID);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      if (seenList.includes(key)) return false;
+      try {
+        return localStorage.getItem(popupHideKey(key)) !== today;
+      } catch {
+        return true;
+      }
+    });
+    layoutPopups();
+    popupNoticeOpen.value = popupNotices.value.length > 0;
+  } catch (error) {
+    console.error("[homePage2] popup notice load", error);
+  }
+};
+
+/* 팝업공지 창: 공지마다 따로 뜬다.
+ * - 처음 배치: 3건까지는 가로로 나란히(창 폭을 화면에 맞춰 줄임), 그보다 많거나 화면이 좁으면 계단식으로 겹쳐 놓음
+ * - 이동: 색 있는 머리띠를 끈다. 크기: 창 오른쪽 아래 모서리를 끈다 (CSS resize). 누른 창이 맨 앞으로 온다 */
+const popupWin = reactive({}); // 공지 번호 → { x, y, w, z, moved }
+const popupEls = {};
+let popupZ = 10;
+const setPopupEl = (seq, el) => {
+  if (el) popupEls[seq] = el;
+  else delete popupEls[seq];
+};
+const layoutPopups = () => {
+  const list = popupNotices.value;
+  const n = list.length;
+  const W = window.innerWidth;
+  const H = window.innerHeight;
+  const GAP = 24;
+  const rowW = Math.min(704, Math.floor((W - GAP * (n + 1)) / n));
+  Object.keys(popupWin).forEach((k) => delete popupWin[k]);
+  if (n <= 3 && rowW >= 420) {
+    const left0 = Math.round((W - (n * rowW + (n - 1) * GAP)) / 2);
+    const top = Math.max(24, Math.round(H * 0.1));
+    list.forEach((it, i) => {
+      popupWin[it.lngSeqID] = { x: left0 + i * (rowW + GAP), y: top, w: rowW, z: ++popupZ, moved: false };
+    });
+    return;
+  }
+  const w = Math.min(704, W - 32);
+  const STEP = 44; // 뒤 창의 머리띠(제목)가 보일 만큼 어긋나게
+  const x0 = Math.max(16, Math.round((W - w) / 2 - (STEP * (n - 1)) / 2));
+  const y0 = Math.max(16, Math.round(H * 0.06));
+  popupZ += n;
+  list.forEach((it, i) => {
+    // 첫 공지가 맨 앞
+    popupWin[it.lngSeqID] = { x: x0 + i * STEP, y: y0 + i * STEP, w, z: popupZ - i, moved: false };
+  });
+};
+const popupWinStyle = (seq) => {
+  const p = popupWin[seq];
+  if (!p) return {};
+  return {
+    left: p.x + "px",
+    top: p.y + "px",
+    width: p.w + "px",
+    zIndex: p.z,
+    maxHeight: p.moved ? "none" : `calc(100vh - ${p.y + 24}px)`,
+  };
+};
+const raisePopup = (seq) => {
+  const p = popupWin[seq];
+  if (p && p.z !== popupZ) p.z = ++popupZ;
+};
+const startPopupDrag = (e, seq) => {
+  if (e.button !== 0 || e.target.closest("button")) return;
+  const el = popupEls[seq];
+  const p = popupWin[seq];
+  if (!el || !p) return;
+  const rect = el.getBoundingClientRect();
+  const ox = e.clientX - rect.left;
+  const oy = e.clientY - rect.top;
+  // 지금 높이를 고정해 두고 옮긴다 (아래로 끌 때 창이 줄어들지 않게)
+  if (!p.moved) {
+    el.style.height = rect.height + "px";
+    p.moved = true;
+  }
+  const move = (ev) => {
+    p.x = Math.min(Math.max(ev.clientX - ox, 80 - rect.width), window.innerWidth - 80);
+    p.y = Math.min(Math.max(ev.clientY - oy, 0), window.innerHeight - 48);
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  e.preventDefault();
+};
+
+const popupSeenKey = () => `pnc.notice.popupSeen.${store.state.userData?.lngSequence ?? ""}`;
+const readPopupSeen = () => {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(popupSeenKey()) || "[]");
+    return Array.isArray(v) ? v.map(String) : [];
+  } catch {
+    return [];
+  }
+};
+/** 그 공지 창을 닫는다: 이번 접속에서 본 것으로 기록하고 목록에서 뺀다. 다른 공지 창은 그대로 둔다 */
+const finishPopup = (n) => {
+  const seq = n?.lngSeqID;
+  if (seq == null) return;
+  try {
+    sessionStorage.setItem(popupSeenKey(), JSON.stringify([...new Set([...readPopupSeen(), String(seq)])]));
+  } catch {
+    /* ignore */
+  }
+  popupNotices.value = popupNotices.value.filter((it) => String(it.lngSeqID) !== String(seq));
+  delete popupWin[seq];
+  if (!popupNotices.value.length) popupNoticeOpen.value = false;
+};
+const closePopupNotice = (n) => finishPopup(n);
+/** 오늘 하루 보지 않기: 그 공지 한 건에만 적용 */
+const hidePopupToday = (n) => {
+  try {
+    if (n?.lngSeqID != null) localStorage.setItem(popupHideKey(n.lngSeqID), popupTodayKey());
+  } catch {
+    /* ignore */
+  }
+  finishPopup(n);
+};
+const openPopupNoticeDetail = (n) => {
+  const seq = n?.lngSeqID;
+  if (!seq) return;
+  try {
+    sessionStorage.setItem("pnc.notice.openSeq", String(seq));
+  } catch {
+    /* ignore */
+  }
+  // 이 공지 창만 닫는다. 남은 팝업공지 창은 그대로 떠 있다
+  finishPopup(n);
+  moveNoticePage();
+  // 공지 화면이 이미 열려 있는 경우에도 그 공지 상세를 열도록 알린다 (NOT01_001INS 가 받음)
+  window.dispatchEvent(new Event("pnc-notice-open"));
+};
+
+onMounted(() => {
+  loadPopupNotice();
+});
+// 자세히 보기로 공지 화면에 다녀온 뒤 홈으로 돌아오면, 아직 안 본 팝업공지를 이어서 띄운다
+onActivated(() => {
+  if (popupNotices.value.length && !popupNoticeOpen.value) popupNoticeOpen.value = true;
+});
+
 const moveNoticePage = (e) => {
   store.state.moveOtherTab = {
     strUrl: "MINOTICE::NOT01_001INS.xml",
     lngProgramID: 800101,
     strTitle: "공지사항 목록",
+    reuseExisting: true, // 이미 열려 있으면 안내 창 없이 그 탭으로
   };
 };
 
@@ -793,5 +1018,140 @@ const formatNumber = (num) => {
   padding: 0.75rem;
   overflow: auto;
   min-height: 24rem;
+}
+
+/* 2026-12-10 로그인 후 팝업공지 (body 로 Teleport) */
+.hp-pop-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10060;
+  background: rgba(15, 23, 42, 0.45);
+}
+.hp-pop {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  max-width: calc(100vw - 1rem);
+  min-width: 20rem;
+  min-height: 14rem;
+  background: #fff;
+  border: 2px solid var(--theme-from, #318cec);
+  border-radius: 0.75rem;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.4);
+  overflow: hidden;
+  resize: both;
+  color: #0f172a;
+  animation: hp-pop-in 0.22s ease-out;
+}
+@keyframes hp-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.hp-pop-head {
+  flex: none; /* 창 크기를 바꿔도 머리띠 높이는 그대로 */
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.85rem 0.75rem 0.85rem 1.1rem;
+  background: var(--theme-from, #318cec);
+  color: #fff;
+}
+.hp-pop-tag {
+  margin-bottom: 0.1rem;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  opacity: 0.85;
+}
+.hp-pop-x {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.4rem;
+  color: #fff;
+}
+.hp-pop-x:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.hp-pop-x svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+/* 머리띠를 끌어서 창을 옮긴다 */
+.hp-pop-head {
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+.hp-pop-titlebox {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.hp-pop-bell {
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin-top: 0.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.hp-pop-title {
+  font-size: 1.3rem;
+  font-weight: 700;
+  line-height: 1.4;
+  word-break: keep-all;
+}
+.hp-pop-meta {
+  margin-top: 0.15rem;
+  font-size: 0.85rem;
+  opacity: 0.85;
+}
+.hp-pop-body {
+  flex: 1 1 auto;
+  min-height: 10rem;
+  padding: 1rem 1.25rem;
+  overflow: auto;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.hp-pop-body :deep(img) {
+  max-width: 100%;
+  height: auto;
+}
+.hp-pop-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid #e2e8f0;
+}
+.hp-pop-foot-right {
+  display: flex;
+  gap: 0.4rem;
+}
+.hp-pop-link {
+  font-size: 0.85rem;
+  color: #64748b;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 </style>

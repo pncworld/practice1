@@ -652,6 +652,7 @@ const openNoticeList = () => {
     strUrl: "MINOTICE::NOT01_001INS.xml",
     lngProgramID: 800101,
     strTitle: "공지사항 목록",
+    reuseExisting: true, // 이미 열려 있으면 안내 창 없이 그 탭으로
   };
 };
 
@@ -945,7 +946,10 @@ watch(
       selectCategory(
         store.state.moveOtherTab.strUrl,
         store.state.moveOtherTab.lngProgramID,
-        store.state.moveOtherTab.strTitle
+        store.state.moveOtherTab.strTitle,
+        store.state.moveOtherTab.reuseExisting === true,
+        store.state.moveOtherTab.forceNew === true,
+        store.state.moveOtherTab.afterTabId
       );
     }
     store.state.moveOtherTab = "";
@@ -979,8 +983,43 @@ const menuIconKey = (name) => {
   const hit = MENU_ICON_RULES.find(([, re]) => re.test(n));
   return hit ? hit[0] : "default";
 };
-const selectCategory = (strUrl, lngProgramID2, strTitle) => {
+/**
+ * 메뉴 탭 열기.
+ * 2026-12-11 변경: 같은 메뉴 탭이 이미 열려 있으면 "메뉴 중복 안내" 창 없이 그 탭으로 바로 이동한다.
+ *   같은 화면을 하나 더 열 때는 탭 줄의 + 버튼(BasicLayout.vue)을 쓴다.
+ * @param reuseExisting (선택) 예전 opt-in 값. 지금은 기본 동작이 같아서 넘겨도 결과가 같다 (호출부 호환용)
+ * @param forceNew (선택, 기본 false) true 면 이미 열려 있어도 새 탭으로 하나 더 연다.
+ *   store.state.moveOtherTab 에 forceNew: true 를 넣어 켠다
+ * @param afterTabId (선택) 새 탭을 이 탭(lngProgramID) 바로 오른쪽에 넣는다. 없거나 못 찾으면 맨 뒤 (기존과 같음)
+ */
+// eslint-disable-next-line no-unused-vars
+const selectCategory = (strUrl, lngProgramID2, strTitle, reuseExisting = false, forceNew = false, afterTabId = "") => {
   //comsole.log(strUrl, lngProgramID2, strTitle);
+  const existingTab =
+    forceNew === true
+      ? null
+      : tabs.value.find(
+          (tab) => tab.lngProgramID.split("_")[0] == lngProgramID2
+        );
+  if (existingTab) {
+    // 이미 열린 탭으로 이동 (예전 안내 창의 [기존 화면 이동]과 같은 처리)
+    currentTab.value = strTitle;
+    emit("emittab", tabs.value);
+    emit("activeTab", {
+      strUrl: strUrl,
+      lngProgramID: existingTab.lngProgramID,
+      strTitle: strTitle,
+    });
+    router.push({
+      path:
+        "/" +
+        existingTab.strUrl.split("::")[0] +
+        "/" +
+        existingTab.strUrl.split("::")[1],
+      query: { index: existingTab.lngProgramID },
+    });
+    return;
+  }
   if (tabs.value.length >= 10) {
     Swal.fire({
       title: "탭 제한",
@@ -993,69 +1032,24 @@ const selectCategory = (strUrl, lngProgramID2, strTitle) => {
   }
   currentTab.value = strTitle;
 
-  const existingTab = tabs.value.find(
-    (tab) => tab.lngProgramID.split("_")[0] == lngProgramID2
-  );
-  //comsole.log(existingTab);
-  if (existingTab) {
-    Swal.fire({
-      title: "메뉴 중복 안내",
-      text: "선택 메뉴는 이미 열린 화면이 있습니다.기존 화면으로 이동하거나 새 화면으로 열 수 있습니다",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "기존 화면 이동",
-      cancelButtonText: "새 화면 열기",
-    }).then((result) => {
-      if (result.isConfirmed) {
-        //comsole.log(lngProgramID2);
-        //comsole.log(tabs.value);
-        const matchingTabs = tabs.value.filter((tab) =>
-          tab.lngProgramID.startsWith(lngProgramID2)
-        );
-        const tab = { lngProgramID: matchingTabs[0].lngProgramID };
-        emit("emittab", tabs.value);
-        emit("activeTab", {
-          strUrl: strUrl,
-          lngProgramID: matchingTabs[0].lngProgramID,
-          strTitle: strTitle,
-        });
-        router.push({
-          path:
-            "/" +
-            matchingTabs[0].strUrl.split("::")[0] +
-            "/" +
-            matchingTabs[0].strUrl.split("::")[1],
-          query: { index: tab.lngProgramID },
-        });
-      } else if (result.dismiss === Swal.DismissReason.cancel) {
-        const uuid = v4();
-        const lngProgramIdv4 = lngProgramID2 + "_" + uuid;
-        const newTab = { strUrl, lngProgramID: lngProgramIdv4, strTitle };
-
-        emit("activeTab", newTab);
-        tabs.value.push(newTab);
-        emit("emittab", tabs.value);
-        router.push({
-          path: "/" + strUrl.split("::")[0] + "/" + strUrl.split("::")[1],
-          query: { index: lngProgramIdv4 },
-        });
-      } else {
-        return;
-      }
-    });
+  const uuid = v4();
+  const lngProgramIdv4 = lngProgramID2 + "_" + uuid;
+  //comsole.log(lngProgramIdv4);
+  const newTab = { strUrl, lngProgramID: lngProgramIdv4, strTitle };
+  const afterIdx = afterTabId
+    ? tabs.value.findIndex((tab) => tab.lngProgramID === afterTabId)
+    : -1;
+  if (afterIdx >= 0) {
+    tabs.value.splice(afterIdx + 1, 0, newTab);
   } else {
-    const uuid = v4();
-    const lngProgramIdv4 = lngProgramID2 + "_" + uuid;
-    //comsole.log(lngProgramIdv4);
-    const newTab = { strUrl, lngProgramID: lngProgramIdv4, strTitle };
     tabs.value.push(newTab);
-    emit("emittab", tabs.value);
-    emit("activeTab", newTab);
-    router.push({
-      path: "/" + strUrl.split("::")[0] + "/" + strUrl.split("::")[1],
-      query: { index: lngProgramIdv4 },
-    });
   }
+  emit("emittab", tabs.value);
+  emit("activeTab", newTab);
+  router.push({
+    path: "/" + strUrl.split("::")[0] + "/" + strUrl.split("::")[1],
+    query: { index: lngProgramIdv4 },
+  });
 
   // const matchingtab = categories.value
   //   .flatMap((item) => item.subcategories)

@@ -120,14 +120,29 @@
               v-for="tab in tabs"
               :key="tab.lngProgramID"
               class="po-tab-item"
-              :class="{ active: currentActiveTab.lngProgramID === tab.lngProgramID }"
+              :class="{ active: currentActiveTab.lngProgramID === tab.lngProgramID, 'has-tint': !!tabTints[tab.lngProgramID] }"
+              :style="tabTints[tab.lngProgramID]"
               @click="setActiveTab(tab)"
             >
               <span class="title">{{ tab.strTitle }}</span>
+              <!-- 같은 화면 하나 더 열기: 선택된 탭에만 보인다 (2026-12-11, 메뉴 중복 안내 창 대신) -->
+              <button
+                v-if="currentActiveTab.lngProgramID === tab.lngProgramID"
+                class="po-tab-add"
+                type="button"
+                aria-label="같은 화면 하나 더 열기"
+                @click.stop="openSameTab(tab)"
+                @mouseenter="showTabAddTip"
+                @mouseleave="tabAddTip = null"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2" /><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" /><path d="M14.5 11.5v6M11.5 14.5h6" /></svg>
+              </button>
               <button class="btn-close" @click.stop="removeTab(tab)"></button>
             </div>
           </div>
 
+          <!-- 동일 탭 열기 버튼 설명: 오른쪽 아이콘들의 설명과 같은 모양. 탭 줄이 넘치는 부분을 잘라내므로 화면 기준 위치로 띄운다 -->
+          <div v-if="tabAddTip" class="po-tab-add-tip" :style="tabAddTip">같은 화면 하나 더 열기</div>
           <div v-if="tabsHintShow" class="po-tabs-hint" role="status" @click="tabsHintShow = false">
             탭이 많으면 탭 줄에서 마우스 휠을 굴리거나 &lt; &gt; 버튼으로 넘길 수 있습니다
           </div>
@@ -143,6 +158,14 @@
             >
               <!-- 아이콘: 도우미 창과 같은 로봇 (2026-11-27 요청, 글자 AI 아이콘이 뭉개져 보여 바꿈) -->
               <SalesAiRobot :size="26" />
+            </button>
+            <!-- 공지사항 바로 가기 (2026-12-11). 이미 열려 있으면 그 탭으로 이동 -->
+            <button class="btn-action tab-notice" type="button" aria-label="공지사항" @click="openNoticeTab">
+              <svg viewBox="0 0 24 24" class="tab-notice-ico" aria-hidden="true">
+                <path d="M6 9a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4S6 14 6 9z" />
+                <path d="M10 19a2 2 0 0 0 4 0" />
+              </svg>
+              <span v-if="noticeUnread > 0" class="tab-notice-badge">{{ noticeUnread > 99 ? "99+" : noticeUnread }}</span>
             </button>
             <button class="btn-action prev" :class="{ 'is-off': !tabsCanLeft }" type="button" aria-label="이전 탭" @click="moveleft">
               <i class="ico ico-prev"></i>
@@ -203,6 +226,7 @@
 
 <script setup>
 import BasicMenu from "@/components/BasicMenu.vue";
+import { getNoticeUnreadCount } from "@/api/minotice";
 import DashboardSalesAi from "@/components/DashboardSalesAi.vue";
 import SalesAiRobot from "@/components/salesAi/SalesAiRobot.vue";
 import { matchesSalesAnalysisHomeTempBypass } from "@/constants/salesAnalysisDashboardApi.js";
@@ -321,6 +345,111 @@ const closeOtherTab = () => {
 };
 const route = useRoute();
 const store = useStore();
+
+/* 공지사항 버튼 숫자: 이 계정이 최근 30일 안에 안 읽은 공지 수 (2026-12-11)
+ * 로그인(화면 틀이 뜰 때)·공지를 읽은 직후·10분마다 다시 센다. API 가 없거나 실패하면 숫자를 안 보인다 */
+const noticeUnread = ref(0);
+let noticeUnreadTimer = null;
+const loadNoticeUnread = () => {
+  const u = store.state.userData || {};
+  if (!u.lngStoreGroup || !u.lngSequence) return;
+  getNoticeUnreadCount(
+    String(u.lngStoreGroup),
+    String(u.lngPosition ?? ""),
+    String(u.lngUserAdminID ?? ""),
+    String(u.lngSequence)
+  )
+    .then((res) => {
+      if (res?.data?.RESULT_CD !== "00") return;
+      const n = Number(res.data.List?.[0]?.lngUnreadCnt);
+      noticeUnread.value = Number.isFinite(n) && n > 0 ? n : 0;
+    })
+    .catch(() => {});
+};
+onMounted(() => {
+  loadNoticeUnread();
+  window.addEventListener("pnc-notice-read", loadNoticeUnread);
+  noticeUnreadTimer = setInterval(loadNoticeUnread, 10 * 60 * 1000);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener("pnc-notice-read", loadNoticeUnread);
+  if (noticeUnreadTimer) clearInterval(noticeUnreadTimer);
+});
+
+/* 같은 프로그램을 두 개 이상 열면 그 탭들을 같은 파스텔 색으로 묶어 보여 준다 (2026-12-11)
+ * - 하나만 열린 프로그램은 기존 색 그대로
+ * - 상단 테마가 파랑 계열이라 파랑은 뺐다. 한 번 정해진 색은 그 묶음이 풀릴 때까지 유지 */
+const TAB_TINTS = [
+  ["#fde7d3", "#f59e0b"], // 살구
+  ["#dcf5e3", "#22c55e"], // 민트
+  ["#f3e3fb", "#a855f7"], // 라벤더
+  ["#fff3bf", "#eab308"], // 레몬
+  ["#fbdde6", "#ec4899"], // 분홍
+  ["#d5f3f1", "#14b8a6"], // 청록
+];
+const tabBaseId = (tab) => String(tab?.lngProgramID ?? "").split("_")[0];
+const tabTintIndex = new Map(); // 프로그램 번호 → 색 번호
+const tabTints = computed(() => {
+  const counts = {};
+  tabs.value.forEach((t) => {
+    const id = tabBaseId(t);
+    counts[id] = (counts[id] || 0) + 1;
+  });
+  // 묶음이 풀린 프로그램은 색을 돌려준다
+  [...tabTintIndex.keys()].forEach((id) => {
+    if (!(counts[id] >= 2)) tabTintIndex.delete(id);
+  });
+  // 새로 묶인 프로그램에는 가장 덜 쓰인 색을 준다
+  Object.keys(counts).forEach((id) => {
+    if (counts[id] < 2 || tabTintIndex.has(id)) return;
+    const used = TAB_TINTS.map(() => 0);
+    tabTintIndex.forEach((i) => (used[i] += 1));
+    tabTintIndex.set(id, used.indexOf(Math.min(...used)));
+  });
+  const out = {};
+  tabs.value.forEach((t) => {
+    const i = tabTintIndex.get(tabBaseId(t));
+    if (i === undefined) return;
+    out[t.lngProgramID] = { "--tab-tint": TAB_TINTS[i][0], "--tab-tint-strong": TAB_TINTS[i][1] };
+  });
+  return out;
+});
+
+/** 동일 탭 열기 버튼 설명 위치 (버튼 바로 아래, 화면 기준) */
+const tabAddTip = ref(null);
+const showTabAddTip = (e) => {
+  const rc = e.currentTarget.getBoundingClientRect();
+  tabAddTip.value = { left: rc.left + rc.width / 2 + "px", top: rc.bottom + 6 + "px" };
+};
+
+/** 탭의 + 버튼: 같은 메뉴를 새 탭으로 하나 더 연다 (BasicMenu 의 moveOtherTab 감시가 처리, 탭 10개 제한 그대로) */
+const openSameTab = (tab) => {
+  tabAddTip.value = null;
+  if (!tab || !tab.strUrl) return;
+  store.state.moveOtherTab = {
+    strUrl: tab.strUrl,
+    lngProgramID: String(tab.lngProgramID).split("_")[0],
+    strTitle: tab.strTitle,
+    forceNew: true,
+    afterTabId: tab.lngProgramID, // 원래 탭 바로 오른쪽에 넣는다
+  };
+  // 탭을 열면 탭 줄이 맨 오른쪽으로 넘어가므로(emittab), 새로 생긴 탭이 보이게 되돌린다
+  setTimeout(() => {
+    scrollContainer.value
+      ?.querySelector(".po-tab-item.active")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, 150);
+};
+
+/** 탭 줄 공지사항 버튼: 사용자 메뉴 > 공지사항과 같은 탭 열기 (BasicMenu 의 moveOtherTab 감시가 처리) */
+const openNoticeTab = () => {
+  store.state.moveOtherTab = {
+    strUrl: "MINOTICE::NOT01_001INS.xml",
+    lngProgramID: 800101,
+    strTitle: "공지사항 목록",
+    reuseExisting: true,
+  };
+};
 
 /** AI 매출 도우미 (DashboardSalesAi)
  *  - 기본 대시보드: 화면 왼쪽에 AI 창이 붙어 있어 버튼 없음
@@ -661,6 +790,91 @@ watch(
 .tab-sales-ai {
   color: #ffffff;
   margin-right: 6px;
+}
+/* 선택된 탭의 + (같은 화면 하나 더 열기) — 닫기 X 바로 앞 */
+.po-tab-add {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.po-tab-add svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--theme-from, #318cec); /* 상단 테마색 */
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.po-tab-add:hover {
+  background: color-mix(in srgb, var(--theme-from, #318cec) 16%, #fff);
+}
+/* 동일 탭 열기 버튼 설명 — layout.css 의 .tab-actions .btn-action 설명과 같은 색·크기 */
+.po-tab-add-tip {
+  position: fixed;
+  z-index: 60;
+  transform: translateX(-50%);
+  padding: 5px 9px;
+  border-radius: 6px;
+  background: #111827;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.2);
+}
+/* 같은 프로그램 탭 묶음 색: 선택 안 된 탭은 파스텔 바탕, 선택된 탭은 흰 바탕 + 위쪽 색 줄 */
+.po-tab-item.has-tint {
+  background: var(--tab-tint);
+}
+.po-tab-item.has-tint:hover {
+  background: color-mix(in srgb, var(--tab-tint) 70%, #fff);
+}
+.po-tab-item.has-tint.active,
+.po-tab-item.has-tint.active:hover {
+  background: var(--white, #fff);
+  box-shadow: inset 0 3px 0 var(--tab-tint-strong);
+}
+/* 공지사항 버튼 숫자 (안 읽은 공지 수) */
+.tab-notice-badge {
+  position: absolute;
+  top: -3px;
+  right: -5px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #ef4444;
+  color: #ffffff;
+  /* 상단 테마가 빨강 계열이어도 묻히지 않게 흰 테두리를 두른다 */
+  box-shadow: 0 0 0 1.5px #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  pointer-events: none;
+  box-sizing: border-box;
+}
+/* 탭 줄 공지사항(종) 아이콘 — 옆 아이콘과 같은 20px, 흰 선 */
+.tab-notice-ico {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: #ffffff;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .layout {

@@ -211,3 +211,119 @@ export const deleteFiles = (filename) => {
     }
   );
 };
+
+// ===== 2026-12-10 공지사항 화면 개편 (기존 함수는 변경 없음) =====
+
+/** 공지 저장 + 예약공지 — payload 키는 NOT01_001INS.asmx/saveNoticeDocReserve 파라미터와 같음 */
+export const saveNoticeDocReserve = (payload) => {
+  return api2.post(
+    "/MINOTICE/NOT01_001INS.asmx/saveNoticeDocReserve",
+    payload
+  );
+};
+
+/** 공지 읽음 기록 (웹) */
+export const setNoticeReadInfo = (seqno, groupCd, storeCd, userSeq) => {
+  return api2.post("/MINOTICE/NOT01_001INS.asmx/setNoticeReadInfo", {
+    SEQNO: seqno,
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    USER_SEQ: userSeq,
+  });
+};
+
+/** 매장별 공지 확인 여부 — unreadOnly "1" 이면 미확인 매장만 */
+export const getNoticeReadStatus = (seqno, groupCd, unreadOnly) => {
+  return api2.post("/MINOTICE/NOT01_001INS.asmx/getNoticeReadStatus", {
+    SEQNO: seqno,
+    GROUP_CD: groupCd,
+    UNREAD_ONLY: unreadOnly,
+  });
+};
+
+/** 로그인 후 띄울 팝업공지 */
+export const getPopupNotice = (groupCd, storeCd, adminId) => {
+  return api2.post("/MINOTICE/NOT01_001INS.asmx/getPopupNotice", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    ADMIN_ID: adminId,
+  });
+};
+
+/** 공지 첨부·본문 이미지 업로드 → API 서버 Storage/Notice/{연도}/{매장그룹}/ */
+export const uploadNoticeFile = (formData) => {
+  return api2.post("/MINOTICE/FileUpload.ashx", formData, {
+    headers: {
+      "Content-Type": "multipart/form-data",
+    },
+  });
+};
+
+/** 공지 목록 (정렬 옵션) sortType: 1=상단게시 먼저(기존), 2=등록순 / pageSize: 한 페이지 건수 — usp_VUE_NOT01_001INS_GET_LIST */
+export const getNoticeListSorted = (groupCd, storeCd, adminId, index, searchOption, searchValue, lang, sortType, pageSize) => {
+  return api2.post("/MINOTICE/NOT01_001INS.asmx/getNoticeListSorted", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    ADMIN_ID: adminId,
+    INDEX: index,
+    SEARCHO: searchOption,
+    SEARCHV: searchValue,
+    LANG: lang,
+    SORT_TYPE: sortType,
+    PAGE_SIZE: pageSize || 20, // 한 페이지 건수 (화면 높이에 맞춤, 5~100)
+  });
+};
+
+/** 안 읽은 공지 수 (계정 단위, 최근 30일) — 상단 공지사항 버튼 숫자 표시 */
+export const getNoticeUnreadCount = (groupCd, storeCd, adminId, userNo) => {
+  return api2.post("/MINOTICE/NOT01_001INS.asmx/getNoticeUnreadCount", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    ADMIN_ID: adminId,
+    USER_NO: userNo,
+  });
+};
+
+/** 웹에서 공지를 읽으면 계정 단위 읽음 기록 (모바일과 같은 기록) */
+export const setNoticeUserRead = (groupCd, storeCd, seqno, userNo) => {
+  return api2.post("/MINOTICE/NOT01_001INS.asmx/setNoticeUserRead", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    SEQNO: seqno,
+    USER_NO: userNo,
+  });
+};
+
+/** 공지 목록 — 상세 조회 조건(구분·유형·작성기간) 포함. 조건이 있을 때만 쓴다 */
+export const getNoticeListFiltered = (groupCd, storeCd, adminId, index, searchOption, searchValue, lang, sortType, pageSize, filter) => {
+  return api2.post("/MINOTICE/NOT01_001INS.asmx/getNoticeListFiltered", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    ADMIN_ID: adminId,
+    INDEX: index,
+    SEARCHO: searchOption,
+    SEARCHV: searchValue,
+    LANG: lang,
+    SORT_TYPE: sortType,
+    PAGE_SIZE: pageSize || 20,
+    IMPORTANT: filter?.important || "",
+    NOTICE_TYPE: filter?.noticeType || "",
+    WRITE_FROM: filter?.from || "",
+    WRITE_TO: filter?.to || "",
+  });
+};
+
+/** 공지 건수 — 상세 조회 조건(구분·유형·작성기간) 포함 */
+export const getNoticeDocCountFiltered = (groupCd, storeCd, adminId, searchOption, searchValue, filter) => {
+  return api2.post("/MINOTICE/NOT01_001INS.asmx/getNoticeDocCountFiltered", {
+    GROUP_CD: groupCd,
+    STORE_CD: storeCd,
+    ADMIN_ID: adminId,
+    SEARCHO: searchOption,
+    SEARCHV: searchValue,
+    IMPORTANT: filter?.important || "",
+    NOTICE_TYPE: filter?.noticeType || "",
+    WRITE_FROM: filter?.from || "",
+    WRITE_TO: filter?.to || "",
+  });
+};

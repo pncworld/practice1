@@ -252,3 +252,18 @@ export const getVanFeeList = (groupcd, storecd, sdate, edate) => {
     EDATE: edate,
   });
 };
+
+// 2026-12-10 모바일 공지 목록 (정렬 옵션, 기존 getNoticeList 는 변경 없음)
+// sortType: 1=상단게시 먼저(기존), 2=등록순 / searchType: 0 없음, 1 제목, 2 본문, 3 작성자, 4 유형
+export const getNoticeListSorted = (groupcd, storecd, userno, index, block, searchtype, search, sortType) => {
+  return api2.post("/MOBILE/NOTICE_DOC_LIST.asmx/getNoticeListSorted", {
+    GROUP_CD: groupcd,
+    STORE_CD: storecd,
+    USER_NO: userno,
+    INDEX: index,
+    BLOCK: block,
+    SEARCH_TYPE: searchtype,
+    SEARCH: search,
+    SORT_TYPE: sortType,
+  });
+};

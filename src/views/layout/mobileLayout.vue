@@ -30,6 +30,40 @@
         @scroll="handleScroll2"
         ref="scrollArea"
         class="overflow-y-auto">
+        <!-- 2026-12-10 목록 위: 정렬 탭 + (검색 중일 때) 검색 결과 줄. 스크롤해도 위에 붙음 -->
+        <div class="m-notice-tools">
+          <div class="m-sort-tabs" role="tablist" aria-label="정렬">
+            <button
+              v-for="o in NOTICE_SORTS"
+              :key="o.value"
+              type="button"
+              role="tab"
+              class="m-sort-tab"
+              :class="{ 'is-on': noticeSortType === o.value }"
+              :aria-selected="noticeSortType === o.value"
+              @click.stop="changeNoticeSort(o.value)">
+              {{ o.label }}
+            </button>
+          </div>
+          <div v-if="noticeSortNote" class="m-notice-note">{{ noticeSortNote }}</div>
+          <div v-if="searchNotice" class="m-notice-result">
+            <div class="m-notice-result-head">
+              <span class="m-notice-result-word"><b>"{{ searchNotice }}"</b> 검색 결과</span>
+              <button type="button" class="m-notice-result-clear" @click.stop="clearNoticeSearch">✕ 전체 보기</button>
+            </div>
+            <div class="m-chip-row">
+              <button
+                v-for="o in NOTICE_SEARCH_TYPES"
+                :key="o.value"
+                type="button"
+                class="m-chip"
+                :class="{ 'is-on': noticeSearchType === o.value }"
+                @click.stop="changeNoticeSearchType(o.value)">
+                {{ o.label }}
+              </button>
+            </div>
+          </div>
+        </div>
         <div class="m-empty" v-if="blnNoticeList">공지사항이 없습니다.</div>
 
         <div class="m-list" v-if="!blnNoticeList">
@@ -43,6 +77,7 @@
             <div class="m-notice-main">
               <div class="m-notice-title">
                 <span v-if="I.IMPORTANT_YN == '1'" class="m-badge">중요</span>
+                <span v-if="noticeSortType === '2' && I.TOP_YN == '1'" class="m-badge m-badge--top">상단</span>
                 <span class="m-notice-text">{{ I.TITLE_NM }}</span>
               </div>
               <div class="m-notice-meta">{{ I.WRITER_NM }}</div>
@@ -110,7 +145,7 @@
         </div>
       </div>
       <div class="m-detail-body">
-        <div v-html="DetailNotice.NOTICE_CT"></div>
+        <div v-html="hideLocalImages(fixNoticeHtml(DetailNotice.NOTICE_CT))"></div>
       </div>
     </div>
   </div>
@@ -159,8 +194,9 @@ import { isNewProgram } from "../MOBILE/component/mobileNewProgram";
 /* 모바일 색 테마 (밝게/어둡게) — 웹 화면에는 영향 없음 */
 import "../MOBILE/mobileTheme.css";
 import { disposeMobileTheme, initMobileTheme } from "../MOBILE/mobileTheme";
-import { getNoticeDetail, getNoticeList } from "@/api/mobile";
+import { getNoticeDetail, getNoticeList, getNoticeListSorted } from "@/api/mobile";
 import { insertMobilePageLog } from "@/customFunc/customFunc";
+import { fixNoticeHtml, fixNoticeUrl, hideLocalImages } from "@/utils/noticeAssetUrl";
 const store = useStore();
 
 const notice = ref(false);
@@ -188,28 +224,104 @@ const MenuState = (e) => {
   personal.value = e;
   order.value = e;
 };
+/* ------------------------------------------------------------------
+ * 2026-12-10 공지 목록 정렬·검색 항목
+ * - 정렬 1: 상단게시 먼저(기존) / 2: 등록순(최신 글 먼저). 마지막 선택을 기억
+ * - 검색 항목 1 제목 / 2 본문 / 3 작성자 / 4 유형 (검색어가 있을 때만 적용)
+ * - 새 API 가 아직 없거나 오류면 기존 목록 API 로 조회
+ * ------------------------------------------------------------------ */
+const NOTICE_SORTS = [
+  { value: "1", label: "상단게시 먼저" },
+  { value: "2", label: "등록순" },
+];
+const NOTICE_SEARCH_TYPES = [
+  { value: "1", label: "제목" },
+  { value: "2", label: "본문" },
+  { value: "3", label: "작성자" },
+  { value: "4", label: "유형" },
+];
+const NOTICE_SORT_KEY = "pnc.m.notice.sortType";
+const noticeSortType = ref(
+  (() => {
+    try {
+      return localStorage.getItem(NOTICE_SORT_KEY) === "2" ? "2" : "1";
+    } catch {
+      return "1";
+    }
+  })()
+);
+const noticeSearchType = ref("1");
+
+// 공통 api 모듈은 오류 시 응답을 끝내지 않으므로 시간 제한을 둔다. 한 번 실패하면 이번 접속 동안 기존 API 만 사용
+const noticeSortedApiOk = ref(true);
+const withTimeout = (p, ms = 5000) =>
+  Promise.race([p, new Promise((resolve) => setTimeout(() => resolve(null), ms))]);
+
+const fetchNotices = async (index, word) => {
+  const u = store.state.userData;
+  const st = word ? noticeSearchType.value : 0;
+  if (noticeSortedApiOk.value) {
+    try {
+      const res = await withTimeout(
+        getNoticeListSorted(u.GROUP_CD, u.STORE_CD, u.USER_NO, index, pageIndex2.value, st, word, noticeSortType.value)
+      );
+      if (res?.data?.RESULT_CD === "00") return res.data.List || [];
+    } catch {
+      /* 아래 기존 조회로 */
+    }
+    noticeSortedApiOk.value = false;
+  }
+  const old = await getNoticeList(u.GROUP_CD, u.STORE_CD, u.USER_NO, index, pageIndex2.value, st, word);
+  return old.data.List || [];
+};
+
+const reloadNotices = async () => {
+  pageIndex.value = 0;
+  const list = await fetchNotices(0, searchNotice.value);
+  blnNoticeList.value = list.length == 0;
+  notices.value = list;
+  if (scrollContainer3.value) scrollContainer3.value.scrollTop = 0;
+};
+
+const changeNoticeSort = (v) => {
+  if (noticeSortType.value === v) return;
+  noticeSortType.value = v;
+  try {
+    localStorage.setItem(NOTICE_SORT_KEY, v);
+  } catch {
+    /* ignore */
+  }
+  reloadNotices();
+};
+// 새 정렬 API 가 아직 없어 기존 목록으로 조회한 경우, 등록순을 골라도 기존 순서임을 밝힌다
+const noticeSortNote = computed(() =>
+  !noticeSortedApiOk.value && noticeSortType.value === "2" ? "등록순은 서버 반영 후 적용됩니다. 지금은 상단게시 먼저 순서입니다." : ""
+);
+/* 검색 결과 줄: 검색 범위(제목/본문/작성자/유형)를 바꾸면 같은 검색어로 다시 조회, [전체 보기] 로 검색 해제 */
+const changeNoticeSearchType = (v) => {
+  if (noticeSearchType.value === v) return;
+  noticeSearchType.value = v;
+  reloadNotices();
+};
+const clearNoticeSearch = () => {
+  searchNotice.value = "";
+  noticeSearchType.value = "1";
+  reloadNotices();
+};
+
 const showNotice = async (value) => {
   notice.value = value;
   showDetailNotice.value = false;
 
   pageIndex.value = 0;
-  const res = await getNoticeList(
-    store.state.userData.GROUP_CD,
-    store.state.userData.STORE_CD,
-    store.state.userData.USER_NO,
-    pageIndex.value,
-    pageIndex2.value,
-    0,
-    ""
-  );
+  const list = await fetchNotices(pageIndex.value, "");
 
-  //comsole.log(res);
-  if (res.data.List.length == 0) {
+  if (list.length == 0) {
     blnNoticeList.value = true;
   } else {
     blnNoticeList.value = false;
   }
-  notices.value = res.data.List;
+  notices.value = list;
 };
 
 const showNotice2 = (e) => {
@@ -265,23 +377,14 @@ const resetScreen = (e) => {
 watch(notice, async () => {
   //comsole.log(store.state.userData);
   if (notice.value == true) {
-    const res = await getNoticeList(
-      store.state.userData.GROUP_CD,
-      store.state.userData.STORE_CD,
-      store.state.userData.USER_NO,
-      pageIndex.value,
-      pageIndex2.value,
-      0,
-      ""
-    );
+    const list = await fetchNotices(pageIndex.value, "");
 
-    //comsole.log(res);
-    if (res.data.List.length == 0) {
+    if (list.length == 0) {
       blnNoticeList.value = true;
     } else {
       blnNoticeList.value = false;
     }
-    notices.value = res.data.List;
+    notices.value = list;
   }
 });
 
@@ -319,7 +422,7 @@ const showNoticeDetail = async (e) => {
   DetailNotice.value = res.data.List[0];
   if (res.data.List2.length > 0) {
     downloadFileLeng.value = res.data.List2.length;
-    downloadFileUrl.value = res.data.List2[0].FILE_URL;
+    downloadFileUrl.value = fixNoticeUrl(res.data.List2[0].FILE_URL);
     downloadFileName.value = res.data.List2[0].FILE_NM;
   } else {
     downloadFileLeng.value = 0;
@@ -482,17 +585,9 @@ const handleScroll3 = async (e) => {
   if (scrollTop + clientHeight >= scrollHeight - 1) {
     pageIndex.value = pageIndex.value + 1;
     //pageIndex2.value = pageIndex2.value + 15;
-    const res = await getNoticeList(
-      store.state.userData.GROUP_CD,
-      store.state.userData.STORE_CD,
-      store.state.userData.USER_NO,
-      pageIndex.value,
-      pageIndex2.value,
-      searchNotice.value == "" ? 0 : 1,
-      searchNotice.value
-    );
+    const more = await fetchNotices(pageIndex.value, searchNotice.value);
 
-    notices.value.push(...res.data.List);
+    notices.value.push(...more);
   }
 
   // 하단 탭: 본문과 같은 방식 (updateBottomNav)
@@ -514,17 +609,9 @@ const searchNow = async (e) => {
   pageIndex.value = 0;
   pageIndex2.value = 15;
   //comsole.log(searchNotice.value);
-  const res = await getNoticeList(
-    store.state.userData.GROUP_CD,
-    store.state.userData.STORE_CD,
-    store.state.userData.USER_NO,
-    pageIndex.value,
-    pageIndex2.value,
-    searchNotice.value == "" ? 0 : 1,
-    searchNotice.value
-  );
-  //comsole.log(res);
-  notices.value = res.data.List;
+  const list = await fetchNotices(pageIndex.value, searchNotice.value);
+  blnNoticeList.value = list.length == 0;
+  notices.value = list;
 };
 const notices = ref([]);
 /**
@@ -672,130 +759,91 @@ const movePage = async (e, e2) => {
   flex-shrink: 0;
   padding: 0.05rem 0.4rem;
   border-radius: 999px;
-  background: #ef4444;
+  background: #ea580c; /* 중요 = 주황. 빨강은 유형 긴급에만 */
   color: #fff;
   font-size: calc(0.65rem * var(--m-fs, 1));
 }
-
-.m-notice-meta {
-  margin-top: 0.35rem;
-  font-size: calc(0.75rem * var(--m-fs, 1));
-  color: var(--m-text-3, #64748b);
+.m-badge--top {
+  background: #64748b;
 }
 
-.m-notice-sub {
-  margin-top: 0.15rem;
-  font-size: calc(0.7rem * var(--m-fs, 1));
-  color: var(--m-text-4, #94a3b8);
-}
-
-.m-menu {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  min-height: 3.5rem;
-  padding: 0.95rem 1rem;
-  color: var(--m-text, #1e293b);
-  font-size: calc(0.95rem * var(--m-fs, 1));
-  font-weight: 600;
-  text-align: left;
-  touch-action: manipulation;
-  transition: background-color 0.15s ease;
-}
-
-.m-menu svg {
-  color: var(--m-text-4, #cbd5e1);
-  font-size: calc(0.75rem * var(--m-fs, 1));
-}
-
-.m-detail {
-  min-height: 100%;
-  padding: 4.2rem 0 5.5rem;
+/* 2026-12-10 공지 목록 위: 정렬 탭 + 검색 결과 줄 (스크롤해도 위에 붙어 있게) */
+.m-notice-tools {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   background: var(--m-bg, #f8fafc);
 }
-
-.m-detail h1 {
-  padding: 0.25rem 1.1rem 0.6rem;
-  font-size: calc(1.25rem * var(--m-fs, 1));
-  font-weight: 800;
-  color: var(--m-text, #0f172a);
-  text-align: left;
+.m-sort-tabs {
+  display: flex;
+  padding: 0 0.75rem;
+  border-bottom: 1px solid var(--m-border, #e2e8f0);
 }
-
-.m-detail-meta {
-  padding: 0 1.1rem 0.9rem;
-  font-size: calc(0.8rem * var(--m-fs, 1));
+.m-sort-tab {
+  height: 2.6rem;
+  margin-right: 1.25rem;
+  border-bottom: 2px solid transparent;
+  font-size: calc(0.9rem * var(--m-fs, 1));
+  font-weight: 500;
   color: var(--m-text-3, #64748b);
-  text-align: left;
 }
-
-.m-detail-row {
+.m-sort-tab.is-on {
+  border-bottom-color: var(--m-text, #0f172a);
+  font-weight: 700;
+  color: var(--m-text, #0f172a);
+}
+.m-notice-note {
+  padding: 0.4rem 0.75rem 0;
+  font-size: calc(0.75rem * var(--m-fs, 1));
+  color: #b45309;
+}
+.m-notice-result {
+  padding: 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--m-border, #e2e8f0);
+}
+.m-notice-result-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 0.25rem;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
 }
-
-.m-attach {
-  display: inline-flex;
+.m-notice-result-word {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: calc(0.9rem * var(--m-fs, 1));
+  color: var(--m-text, #0f172a);
+}
+.m-notice-result-clear {
   flex-shrink: 0;
-  align-items: center;
-  gap: 0.35rem;
-  min-height: 2.75rem;
-  padding: 0 0.875rem;
+  height: 1.9rem;
+  padding: 0 0.7rem;
+  border: 1px solid var(--m-border, #cbd5e1);
   border-radius: 999px;
-  background: var(--m-accent-weak, #eff4ff);
-  color: var(--m-accent, #2563eb);
-  font-size: calc(0.8125rem * var(--m-fs, 1));
-  font-weight: 700;
-  touch-action: manipulation;
-  transition: background-color 0.15s ease;
-}
-
-.m-attach:active {
-  background: var(--m-accent-weak, #dbe7ff);
-}
-
-/* 첨부 파일이 없을 때: 누를 수 없는 상태로 보이게 */
-.m-attach.is-none {
-  background: var(--m-surface-2, #f1f5f9);
-  color: var(--m-text-4, #94a3b8);
-}
-
-.m-detail-body {
-  min-height: 24rem;
-  margin: 0 0.75rem;
-  padding: 1rem;
-  border: 1px solid var(--m-border, #e2e8f0);
-  border-radius: 1rem;
   background: var(--m-surface, #fff);
-  color: var(--m-text-2, #334155);
-  font-size: calc(0.9375rem * var(--m-fs, 1));
-  line-height: 1.6;
-  text-align: left;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
+  font-size: calc(0.8rem * var(--m-fs, 1));
+  color: var(--m-text-3, #64748b);
 }
-
-/* 공지 본문 안의 이미지·표가 화면 밖으로 넘치지 않게 */
-.m-detail-body :deep(img),
-.m-detail-body :deep(video) {
-  max-width: 100%;
-  height: auto;
+.m-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
 }
-
-.m-detail-body :deep(table) {
-  display: block;
-  max-width: 100%;
-  overflow-x: auto;
+.m-chip {
+  height: 1.9rem;
+  padding: 0 0.8rem;
+  border: 1px solid var(--m-border, #cbd5e1);
+  border-radius: 999px;
+  background: var(--m-surface, #fff);
+  color: var(--m-text, #0f172a);
+  font-size: calc(0.8rem * var(--m-fs, 1));
 }
-
-@media (prefers-reduced-motion: reduce) {
-  .m-notice,
-  .m-menu,
-  .m-attach {
-    transition: none;
-  }
+.m-chip.is-on {
+  border-color: #0b5cad;
+  background: #0b5cad;
+  color: #fff;
+  font-weight: 600;
 }
 </style>

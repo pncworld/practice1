@@ -119,7 +119,43 @@ const props = defineProps({
     type: String,
     default: "여기에 입력하세요.",
   },
+  /**
+   * 2026-12-10 (선택) 본문 이미지 서버 업로드
+   * - 넘기지 않으면: 기존처럼 이미지를 Base64 로 본문에 넣음
+   * - 넘기면: (file: File) => Promise<string 이미지주소> 로 서버에 올리고 그 주소를 <img src> 로 넣음
+   */
+  uploadImage: {
+    type: Function,
+    default: null,
+  },
+  /** (선택) 빈 본문 안내 문구. 넘기지 않으면 기존 문구 */
+  placeholder: {
+    type: String,
+    default: "Type or paste your content here!",
+  },
 });
+
+/** uploadImage 를 넘긴 화면에서만 쓰는 업로드 어댑터 */
+function ServerImageUploadPlugin(editorInstance) {
+  editorInstance.plugins.get("FileRepository").createUploadAdapter = (loader) => ({
+    upload: async () => {
+      const file = await loader.file;
+      const url = await props.uploadImage(file);
+      if (!url) throw new Error("이미지 주소를 받지 못했습니다.");
+      return { default: url };
+    },
+    abort: () => {},
+  });
+}
+
+/** uploadImage 가 있으면 Base64·Simple 업로드 어댑터 대신 서버 업로드 어댑터, 없으면 목록 그대로 */
+const withUploadPlugins = (plugins) =>
+  props.uploadImage
+    ? [
+        ...plugins.filter((p) => p !== Base64UploadAdapter && p !== SimpleUploadAdapter),
+        ServerImageUploadPlugin,
+      ]
+    : plugins;
 
 onMounted(() => {
   editorData.value = props.content;
@@ -161,7 +197,7 @@ const config = computed(() => {
       ],
       shouldNotGroupWhenFull: false,
     },
-    plugins: [
+    plugins: withUploadPlugins([
       Alignment,
       Autoformat,
       AutoImage,
@@ -225,7 +261,7 @@ const config = computed(() => {
       TextTransformation,
       TodoList,
       Underline,
-    ],
+    ]),
     balloonToolbar: [
       "bold",
       "italic",
@@ -343,7 +379,7 @@ const config = computed(() => {
         },
       ],
     },
-    placeholder: "Type or paste your content here!",
+    placeholder: props.placeholder,
     table: {
       contentToolbar: [
         "tableColumn",
