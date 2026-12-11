@@ -883,4 +883,126 @@ const movePage = async (e, e2) => {
   color: #fff;
   font-weight: 600;
 }
+/* 공지사항 개편(20261211) 때 빠진 스타일 복구: 공지 목록 보조 글, 매출조회·발주관리 목록 버튼, 공지 상세 */
+.m-notice-meta {
+  margin-top: 0.35rem;
+  font-size: calc(0.75rem * var(--m-fs, 1));
+  color: var(--m-text-3, #64748b);
+}
+
+.m-notice-sub {
+  margin-top: 0.15rem;
+  font-size: calc(0.7rem * var(--m-fs, 1));
+  color: var(--m-text-4, #94a3b8);
+}
+
+.m-menu {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.95rem 1rem;
+  color: var(--m-text, #1e293b);
+  font-size: calc(0.95rem * var(--m-fs, 1));
+  font-weight: 600;
+  text-align: left;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease;
+}
+
+.m-menu svg {
+  color: var(--m-text-4, #cbd5e1);
+  font-size: calc(0.75rem * var(--m-fs, 1));
+}
+
+.m-detail {
+  min-height: 100%;
+  padding: 4.2rem 0 5.5rem;
+  background: var(--m-bg, #f8fafc);
+}
+
+.m-detail h1 {
+  padding: 0.25rem 1.1rem 0.6rem;
+  font-size: calc(1.25rem * var(--m-fs, 1));
+  font-weight: 800;
+  color: var(--m-text, #0f172a);
+  text-align: left;
+}
+
+.m-detail-meta {
+  padding: 0 1.1rem 0.9rem;
+  font-size: calc(0.8rem * var(--m-fs, 1));
+  color: var(--m-text-3, #64748b);
+  text-align: left;
+}
+
+.m-detail-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 0.25rem;
+}
+
+.m-attach {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2.75rem;
+  padding: 0 0.875rem;
+  border-radius: 999px;
+  background: var(--m-accent-weak, #eff4ff);
+  color: var(--m-accent, #2563eb);
+  font-size: calc(0.8125rem * var(--m-fs, 1));
+  font-weight: 700;
+  touch-action: manipulation;
+  transition: background-color 0.15s ease;
+}
+
+.m-attach:active {
+  background: var(--m-accent-weak, #dbe7ff);
+}
+
+/* 첨부 파일이 없을 때: 누를 수 없는 상태로 보이게 */
+.m-attach.is-none {
+  background: var(--m-surface-2, #f1f5f9);
+  color: var(--m-text-4, #94a3b8);
+}
+
+.m-detail-body {
+  min-height: 24rem;
+  margin: 0 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--m-border, #e2e8f0);
+  border-radius: 1rem;
+  background: var(--m-surface, #fff);
+  color: var(--m-text-2, #334155);
+  font-size: calc(0.9375rem * var(--m-fs, 1));
+  line-height: 1.6;
+  text-align: left;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+/* 공지 본문 안의 이미지·표가 화면 밖으로 넘치지 않게 */
+.m-detail-body :deep(img),
+.m-detail-body :deep(video) {
+  max-width: 100%;
+  height: auto;
+}
+
+.m-detail-body :deep(table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .m-notice,
+  .m-menu,
+  .m-attach {
+    transition: none;
+  }
+}
 </style>
