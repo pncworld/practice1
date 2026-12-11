@@ -327,9 +327,13 @@ export async function sendSalesAiText(text) {
     // 고객 답은 서버가 '[고객]'으로 시작한다. 화면에는 떼고 보여 주고, 기록에는 남겨 서버가 다음 질문을 사내 AI 로 보낼지·Claude 대화에서 뺄지 판단하게 한다
     const isCustomer = String(data.REPLY || "").startsWith("[고객]") || data.CONDITION?.TOPIC === "CUSTOMER";
     const reply = String(data.REPLY || "").replace(/^\[고객\]\s*/, "");
+    // 서버가 답 본문(REPLY_MAIN: 안내·※ 기호를 뺀 글)을 주면 그것과 참고 칸(NOTES)으로 나눠 보여 준다. 없으면(옛 서버) 기존대로 REPLY 그대로 (2026-12-11)
+    const notes = Array.isArray(data.NOTES) ? data.NOTES.map((n) => String(n || "").trim()).filter(Boolean) : [];
+    const mainText = String(data.REPLY_MAIN || "").replace(/^\[고객\]\s*/, "");
     state.messages.push({
       role: "ai",
-      text: reply,
+      text: mainText || reply,
+      notes: mainText ? notes : [],
       condition: data.CONDITION || null,
       columns: Array.isArray(data.COLUMNS) ? data.COLUMNS : [],
       rows: Array.isArray(data.List) ? data.List : [],

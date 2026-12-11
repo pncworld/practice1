@@ -50,6 +50,17 @@
             <span v-for="(part, pIdx) in menuNoticeParts(msg.text)" :key="pIdx" :class="part.cls">{{ part.text }}</span>
           </div>
           <div v-else class="sac-text">{{ msg.role === "user" ? msg.text : aiBreakLines(msg.text) }}</div>
+          <!-- 참고 칸: 프로그램이 붙이는 안내(조회 기간·등록일 등)를 답 아래에 기호 없이 한 줄씩 (2026-12-11 요청) -->
+          <div v-if="msg.notes && msg.notes.length" class="sac-notes">
+            <div class="sac-notes__title">
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                <path d="M12 11v6M12 7.5v.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              참고
+            </div>
+            <div v-for="(note, nIdx) in msg.notes" :key="nIdx" class="sac-notes__item">{{ note }}</div>
+          </div>
           <!-- 메뉴 관리 도우미로 못 하는 요청: 메뉴코드등록 화면 열기 (2026-11-27) -->
           <button
             v-if="msg.menuScreenLink"
@@ -1425,6 +1436,41 @@ async function downloadExcel(msg) {
   word-break: keep-all;
   overflow-wrap: anywhere;
   line-height: 1.7;
+}
+
+/* 참고 칸 (2026-12-11 요청) */
+.sac-notes {
+  margin-top: 0.6rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.92em;
+  line-height: 1.65;
+}
+
+.sac-notes__title {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+.sac-notes__title svg {
+  width: 1em;
+  height: 1em;
+}
+
+.sac-notes__item {
+  white-space: pre-wrap;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.sac-notes__item + .sac-notes__item {
+  margin-top: 0.3rem;
 }
 
 /* 메뉴 관리 안내 강조 (2026-11-30 요청) */
