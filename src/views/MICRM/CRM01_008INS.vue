@@ -236,6 +236,7 @@ import {
   changeCardNo,
   getCardChangeInfo,
   getCardChangeList,
+  getCrmPolicy,
   validCardNo,
 } from "@/api/micrm";
 import CustomerSearch from "@/components/customerSearch.vue";
@@ -282,7 +283,25 @@ import { useStore } from "vuex";
 
 onMounted(async () => {
   const pageLog = await insertPageLog(store.state.activeTab2);
+  loadCardLen();
 });
+
+/**
+ * 카드번호 자릿수 (2026-12-11) — 고객정보(CRM01_001INS)와 같은 기준
+ * usp_crmGetCardLenInfo: 공통코드 442 에 등록된 매장그룹은 99(자릿수 제한 없음), 아니면 crmPolicy.lngCardLen
+ * 정책을 못 받으면 예전처럼 16자리로 검사한다.
+ */
+const CARD_NO_MAX = 16; // 중복검사·교체 프로시저 카드번호 파라미터가 varchar(16)
+const cardLen = ref(16);
+const loadCardLen = async () => {
+  try {
+    const res = await getCrmPolicy(store.state.userData.lngStoreGroup);
+    const len = Number(res.data.List?.[0]?.lngCardLen);
+    if (len > 0) cardLen.value = len;
+  } catch (error) {
+    // 정책 조회 실패 시 기본 16자리 유지
+  }
+};
 
 const reload = ref(false);
 const rowData = ref([]);
@@ -432,10 +451,19 @@ const lngCustNo = async (e) => {
 
 const checkCard = ref(false);
 const checkCardNo = async () => {
-  if (pcond2.value.length != 16) {
+  const newCard = String(pcond2.value ?? "");
+  let cardLenMsg = "";
+  if (cardLen.value == 99) {
+    if (newCard.length == 0) cardLenMsg = "카드번호를 입력해주세요.";
+    else if (newCard.length > CARD_NO_MAX)
+      cardLenMsg = `카드번호는 ${CARD_NO_MAX}자리까지 입력할 수 있습니다.`;
+  } else if (newCard.length != cardLen.value) {
+    cardLenMsg = `카드번호 ${cardLen.value}자리를 입력해주세요.`;
+  }
+  if (cardLenMsg) {
     Swal.fire({
       title: "경고",
-      text: "카드번호 16자리를 입력해주세요.",
+      text: cardLenMsg,
       icon: "warning",
       confirmButtonText: "확인",
     });
