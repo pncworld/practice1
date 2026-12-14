@@ -1,352 +1,508 @@
-<!-- /*--############################################################################
-  # Filename : MST37_073INS.vue
-  # Description : 마스터관리 > 메뉴 마스터 > 메뉴 등록 관리
-  # Date :2026-09-03
-  # Author : 권지안
-################################################################################*/ -->
+/*--############################################################################
+# Filename : MST37_073INS.vue
+# Description : 마스터관리 > 메뉴 마스터 > 메뉴 등록 관리 (테이블POS 메뉴 관리)
+#               테이블포스 오피스 입력 가이드(12-office-input-guide)에 있는 값만 다룸. 탭오더에만 있는 기능은 넣지 않음
+#               매장은 위에서 한 번만 고름. 화면 탭 [메뉴] [로고·대기화면]
+#               [메뉴] 왼쪽 메뉴 목록 → 오른쪽 탭 (이름은 탭오더 메뉴 등록 관리와 같게)
+#                 상품 기본정보 : 맵기·뱃지·19세·정가 (lngType 1, MST37_075INS) + 주문 조건 (lngType 0·2, MST37_076INS)
+#                 상품 상세정보 : 요약 설명 (다국어 9) / 상품 고시정보 : 원산지 13 · 영양정보 11 / 팝업정보 : 안내 팝업 10 (MST37_077INS)
+#                 추천상품 : 메뉴에 추천 그룹 붙이기 (lngType 3) + 그룹 만들기·수정 팝업 (slsConTable, MST37_078INS)
+#               [로고·대기화면] MST37_tpIdlePanel (MST37_079INS 와 같은 내용)
+#               저장은 기존 화면과 같은 API. 기존 화면(074~079)은 그대로 둠
+# Date : 2026-09-03 (2026-12-14 테이블POS 메뉴 속성 화면들을 한 화면으로 모음)
+################################################################################*/
 <template>
-  <div
-    class="mst73-page box-border flex h-full max-w-full min-h-0 flex-col gap-3 overflow-hidden pb-1">
-    <div
-      class="flex shrink-0 flex-wrap items-center justify-between gap-3 overflow-y-hidden">
+  <div class="tp">
+    <div class="flex justify-between items-center w-full overflow-y-hidden">
       <PageName></PageName>
-      <div class="flex flex-wrap items-center justify-end gap-2 pr-5 mr-9">
-        <button type="button" class="button search md:w-auto w-14">조회</button>
-        <button type="button" class="button save w-auto">저장</button>
-        <button type="button" class="button copy w-auto">메뉴 복사</button>
+      <div class="flex justify-center mr-9 space-x-2 pr-5">
+        <button @click="searchButton" class="button search md:w-auto w-14">조회</button>
+        <button v-if="section === 'menu'" @click="saveMenu" class="button save md:w-auto w-14">저장</button>
+        <button v-else type="button" class="button save md:w-auto" @click="deployIdle">태블릿에 적용</button>
       </div>
     </div>
 
-    <div
-      class="z-10 w-full min-w-0 shrink-0 overflow-x-auto rounded-lg bg-gray-200 px-12 py-4">
-      <div class="mst73-search-grid min-w-0">
-        <div class="mst73-cell">
-          <span class="mst73-sg-label">매장명</span>
-          <div class="mst73-cell-field mst73-pick-slot min-w-0">
-            <PickStore
-              compactSearchBar
-              main-name="매장명"
-              :hidesub="hidesub"
-              :hideAttr="hideAttr"
-              @update:storeGroup="lngStoreGroup"
-              @update:storeCd="handleStoreCd"
-              @storeNm="handlestoreNm"
-              @update:ischanged="handleinitAll"
-              @update:ischanged2="searchinit">
-            </PickStore>
-          </div>
-        </div>
+    <div class="tp-cond">
+      <div class="tp-cond__store">
+        <PickStore
+          compactSearchBar
+          main-name="매장명"
+          :hidesub="true"
+          :hideAttr="true"
+          :compactStoreComboMaxRem="18"
+          :storeDropdownMinWidthRem="18"
+          dynamicStoreClass3="!w-[8rem]"
+          @update:storeGroup="(e) => (groupCd = e)"
+          @update:storeCd="onStore"></PickStore>
       </div>
+      <template v-if="section === 'menu'">
+        <div class="tp-cond__item">
+          <span class="tp-label">대분류</span>
+          <select v-model="filterMain" class="tp-input w-36" @change="filterSub = ''">
+            <option value="">전체</option>
+            <option v-for="g in mainGroups" :key="g.GroupCd" :value="String(g.GroupCd)">{{ g.majorGroupNm }}</option>
+          </select>
+        </div>
+        <div class="tp-cond__item">
+          <span class="tp-label">중분류</span>
+          <select v-model="filterSub" class="tp-input w-36">
+            <option value="">전체</option>
+            <option v-for="g in subGroupsOfMain" :key="g.sublngMajor + '_' + g.GroupCd" :value="String(g.GroupCd)">
+              {{ g.subGroupNm }}
+            </option>
+          </select>
+        </div>
+        <div class="tp-cond__item">
+          <span class="tp-label">메뉴</span>
+          <input v-model="filterText" type="text" class="tp-input w-44" placeholder="메뉴코드 / 메뉴명" />
+        </div>
+        <div class="tp-cond__item">
+          <span class="tp-label">설정</span>
+          <select v-model="filterSet" class="tp-input w-36">
+            <option value="">전체</option>
+            <option value="any">설정된 메뉴만</option>
+            <option value="none">설정 안 된 메뉴만</option>
+          </select>
+        </div>
+      </template>
     </div>
 
-    <div
-      class="grid min-h-0 min-w-0 flex-1 grid-cols-1 gap-4 px-4 pb-2 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)] lg:gap-6 lg:px-6">
-      <div class="flex min-h-0 min-w-0 flex-col">
-        <div
-          class="mb-2 flex min-h-[2.75rem] flex-none items-center justify-between border-b border-gray-300 pb-2">
-          <h2 class="text-lg font-bold leading-none tracking-tight text-gray-900">
-            메뉴 목록
-          </h2>
-          <div class="flex gap-2">
-            <button type="button" class="whitebutton mst73-sub-btn" @click="addRow">
-              추가
-            </button>
-            <button type="button" class="whitebutton mst73-sub-btn" @click="deleteRow">
-              삭제
-            </button>
-          </div>
-        </div>
+    <!-- 화면 탭 -->
+    <div class="tp-sections">
+      <button type="button" class="tp-section" :class="{ 'is-active': section === 'menu' }" @click="openSection('menu')">메뉴</button>
+      <button type="button" class="tp-section" :class="{ 'is-active': section === 'idle' }" @click="openSection('idle')">
+        로고·대기화면
+      </button>
+    </div>
 
-        <div class="mst73-filter-stack mb-2 w-full min-w-0">
-          <div class="mst73-cell">
-            <span class="mst73-sg-label">메뉴명/코드</span>
-            <div class="mst73-cell-field min-w-0">
-              <input
-                type="text"
-                class="mst73-control w-full"
-                v-model="listSearch"
-                placeholder="" />
+    <!-- ===================== 메뉴 ===================== -->
+    <div v-show="section === 'menu'" class="tp-body">
+      <!-- 메뉴 목록 -->
+      <div class="tp-list">
+        <table class="tp-table">
+          <thead>
+            <tr>
+              <th class="w-24">메뉴코드</th>
+              <th>메뉴명</th>
+              <th class="w-20">판매가</th>
+              <th class="w-12" title="맵기 · 뱃지 · 19세 · 정가">표시</th>
+              <th class="w-12" title="주문 조건">조건</th>
+              <th class="w-12" title="상품 요약">요약</th>
+              <th class="w-12" title="원산지 · 영양정보">고시</th>
+              <th class="w-12" title="추천 그룹">추천</th>
+              <th class="w-12" title="안내 팝업">팝업</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-if="viewMenus.length === 0">
+              <td colspan="9" class="tp-empty">
+                {{ searched ? "조회된 메뉴가 없습니다." : "매장을 고르고 조회 버튼을 눌러 주세요." }}
+              </td>
+            </tr>
+            <tr
+              v-for="m in viewMenus"
+              :key="m.menuCd"
+              class="cursor-pointer"
+              :class="{ 'is-selected': cur && cur.menuCd === m.menuCd }"
+              @click="pickMenu(m)">
+              <td>{{ m.menuCd }}</td>
+              <td class="text-left">{{ m.menuNm }}<span v-if="m.inactive" class="tp-off">미사용</span></td>
+              <td class="text-right">{{ formatPrice(m.lngPrice) }}</td>
+              <td><span v-if="hasDisp(m.menuCd)" class="tp-dot">●</span></td>
+              <td><span v-if="hasOrder(m.menuCd)" class="tp-dot">●</span></td>
+              <td><span v-if="hasText(m.menuCd, 9)" class="tp-dot">●</span></td>
+              <td><span v-if="hasText(m.menuCd, 13) || hasText(m.menuCd, 11)" class="tp-dot">●</span></td>
+              <td>{{ (linkMap.get(m.menuCd) || []).length || "" }}</td>
+              <td><span v-if="hasText(m.menuCd, 10)" class="tp-dot">●</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- 메뉴 입력 -->
+      <div class="tp-editor">
+        <div v-if="!cur" class="tp-empty text-center">
+          {{ searched ? "왼쪽에서 메뉴를 고르세요." : "매장을 고르고 조회 버튼을 눌러 주세요." }}
+        </div>
+        <template v-else>
+          <div class="tp-editor__head">
+            <div>
+              <span class="font-bold">{{ cur.menuCd }} {{ cur.menuNm }}</span>
+              <span v-if="cur.inactive" class="tp-off">미사용</span>
+              <span class="text-sm text-gray-500 ml-2">{{ cur.majorGroupNm }} &gt; {{ cur.subGroupNm }} · 판매가 {{ formatPrice(cur.lngPrice) }}원</span>
             </div>
+            <span v-if="dirty" class="tp-changed">저장 전</span>
           </div>
-        </div>
-
-        <div class="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-gray-300 bg-white">
-          <div class="mst73-list-head">
-            <span>상품코드</span>
-            <span>상품명</span>
-          </div>
-          <div class="mst73-list-body">
+          <div class="tp-tabs">
             <button
-              v-for="item in filteredMenuList"
-              :key="item.productCode"
+              v-for="t in TABS"
+              :key="t.key"
               type="button"
-              class="mst73-list-row"
-              :class="{ 'is-active': selectedCode === item.productCode }"
-              @click="selectMenu(item)">
-              <span>{{ item.productCode }}</span>
-              <span>{{ item.productNameKo }}</span>
+              class="tp-tab"
+              :class="{ 'is-active': tab === t.key }"
+              @click="tab = t.key">
+              {{ t.label }}<span v-if="tabError(t.key)" class="tp-tab__err">!</span>
             </button>
-            <div v-if="!filteredMenuList.length" class="mst73-list-empty">
-              조회된 메뉴가 없습니다.
-            </div>
           </div>
-        </div>
-      </div>
 
-      <div class="flex min-h-0 min-w-0 flex-col">
-        <div class="flex flex-none gap-1 border-b border-gray-300">
-          <button
-            v-for="tab in tabs"
-            :key="tab.id"
-            type="button"
-            class="contents_tab-button"
-            :class="{ 'text-blue-600': activeTab === tab.id }"
-            @click="activeTab = tab.id">
-            {{ tab.label }}
-          </button>
-        </div>
-
-        <div class="mst73-detail-panel min-h-0 flex-1 overflow-x-hidden overflow-y-auto pr-1 pt-3">
-          <div v-show="activeTab === 'basic'" class="min-w-0">
-            <div class="mst73-section-title">기본정보</div>
-            <div class="mst73-form-grid mt-3 w-full">
-              <div class="mst73-form-label mst73-form-label--required">*메뉴 코드</div>
-              <div class="mst73-form-value">
-                <input class="mst73-control w-full disabled:bg-gray-100" type="text" v-model="form.productCode" disabled />
-              </div>
-              <div class="mst73-form-label mst73-form-label--required">*메뉴명 (국)</div>
-              <div class="mst73-form-value">
-                <input class="mst73-control w-full" type="text" v-model="form.productNameKo" />
-              </div>
-
-              <div class="mst73-form-label">메뉴 주방 출력명</div>
-              <div class="mst73-form-value">
-                <input class="mst73-control w-full" type="text" v-model="form.kitchenName" />
-              </div>
-              <div class="mst73-form-label">메뉴명 (영)</div>
-              <div class="mst73-form-value">
-                <input class="mst73-control w-full" type="text" v-model="form.productNameEn" />
-              </div>
-
-              <div class="mst73-form-label">상품 정가</div>
-              <div class="mst73-form-value">
-                <input class="mst73-control w-full" type="text" v-model="form.listPrice" />
-              </div>
-              <div class="mst73-form-label">판매가</div>
-              <div class="mst73-form-value">
-                <input class="mst73-control w-full" type="text" v-model="form.salePrice" />
+          <!-- 상품 기본정보 -->
+          <div v-show="tab === 'basic'" class="tp-form">
+            <div class="tp-form__row">
+              <label class="tp-form__label">상품 정가</label>
+              <div class="tp-form__field">
+                <input v-model.trim="f.listPrice" v-bind="numAttr(f.listPrice)" class="!w-28" /> 원
+                <p class="tp-note">판매가보다 클 때만 판매가 옆에 취소선 정가로 보입니다. 결제 금액은 판매가입니다.</p>
+                <p v-if="listPriceHidden" class="tp-warn-text">정가가 판매가 이하라 태블릿에 보이지 않습니다.</p>
               </div>
             </div>
-
-            <div class="mst73-section-title mt-5">판매설정</div>
-            <div class="mst73-form-grid mt-3 w-full">
-              <div class="mst73-form-label mst73-form-label--required">*카테고리 선택</div>
-              <div class="mst73-field-span3 mst73-form-value flex min-w-0 gap-2">
-                <select class="mst73-control min-w-0 flex-1" v-model="form.category">
-                  <option value="hidden2">히든메뉴2(세트)</option>
-                  <option value="hidden1">히든메뉴1</option>
-                  <option value="main">메인메뉴</option>
-                  <option value="drink">주류</option>
+            <div class="tp-form__row">
+              <label class="tp-form__label">상품 특성</label>
+              <div class="tp-form__field">
+                <label class="tp-check"><input type="checkbox" v-model="f.adult" />19세 표시</label>
+                <span class="tp-label ml-5 mr-1">맵기</span>
+                <select v-model.number="f.spicy" class="tp-input w-24">
+                  <option v-for="n in SPICY" :key="n" :value="n">{{ n === 0 ? "없음" : n + "단계" }}</option>
                 </select>
-                <button type="button" class="whitebutton mst73-sub-btn shrink-0">
-                  세트메뉴옵션추가
+                <p class="tp-note">19세는 메뉴명 끝 빨간 '19', 맵기는 고추 아이콘 수로 보입니다. 표시만 바뀝니다 (테마2).</p>
+              </div>
+            </div>
+            <div class="tp-form__row">
+              <label class="tp-form__label">뱃지</label>
+              <div class="tp-form__field">
+                <div class="tp-chips">
+                  <button
+                    v-for="t in tags"
+                    :key="t.code"
+                    type="button"
+                    class="tp-chip"
+                    :class="{ 'is-on': f.tags.includes(t.code) }"
+                    @click="toggleTag(t.code)">
+                    <span v-if="f.tags.includes(t.code)" class="tp-chip__no">{{ f.tags.indexOf(t.code) + 1 }}</span>
+                    {{ t.name }}
+                  </button>
+                  <button
+                    v-for="c in unknownTags"
+                    :key="'u' + c"
+                    type="button"
+                    class="tp-chip is-unknown"
+                    title="이름이 없는 뱃지 코드라 태블릿에 보이지 않습니다. 누르면 뺍니다."
+                    @click="toggleTag(c)">
+                    {{ c }} (이름 없음)
+                  </button>
+                  <span v-if="tags.length === 0" class="tp-note">등록된 뱃지가 없습니다. [뱃지 관리]에서 먼저 만드세요.</span>
+                </div>
+                <p class="tp-note">누른 순서대로 메뉴 사진 왼쪽 위에 보입니다. 메뉴당 2개 안팎을 권합니다.</p>
+              </div>
+            </div>
+            <div class="tp-form__row">
+              <label class="tp-form__label">주문 수량</label>
+              <div class="tp-form__field">
+                <span class="mr-1">최소</span>
+                <input v-model.trim="f.minQty" v-bind="numAttr(f.minQty, maxError || onlyOneError)" /> 개
+                <span class="ml-5 mr-1">한 번에 최대</span>
+                <input v-model.trim="f.maxQty" v-bind="numAttr(f.maxQty, maxError)" /> 개
+                <p class="tp-note">최소는 주문 버튼에서, 최대는 담을 때 막습니다. 장바구니만 셉니다.</p>
+              </div>
+            </div>
+            <div class="tp-form__row">
+              <label class="tp-form__label">인분</label>
+              <div class="tp-form__field">
+                <input v-model.trim="f.serving" v-bind="numAttr(f.serving)" /> 인분
+                <p class="tp-note">이 메뉴 1개가 몇 인분인지. 매장 설정 '주문당 최소 인분'과 함께 쓰입니다.</p>
+              </div>
+            </div>
+            <div class="tp-form__row">
+              <label class="tp-form__label">필요주문금액설정</label>
+              <div class="tp-form__field">
+                <label class="tp-check mr-4"><input type="radio" v-model="f.needUse" :value="true" />사용함</label>
+                <label class="tp-check"><input type="radio" v-model="f.needUse" :value="false" />사용 안함</label>
+                <div v-if="f.needUse" class="mt-1">
+                  <input v-model.trim="f.needAmt" v-bind="numAttr(f.needAmt, needAmtError)" class="!w-28" /> 원 이상
+                  <select v-model="f.amtScope" class="tp-input w-44 ml-2">
+                    <option value="">이전 주문 + 장바구니</option>
+                    <option value="1">장바구니만</option>
+                  </select>
+                </div>
+                <p class="tp-note">주문금액이 이 금액 이상이어야 이 메뉴를 주문할 수 있습니다. 이 메뉴 자신의 금액은 빼고 셉니다.</p>
+              </div>
+            </div>
+            <div class="tp-form__row">
+              <label class="tp-form__label">필요주문금액예외</label>
+              <div class="tp-form__field">
+                <label class="tp-check mr-4"><input type="radio" v-model="f.excludeAmt" :value="true" />사용함</label>
+                <label class="tp-check"><input type="radio" v-model="f.excludeAmt" :value="false" />사용 안함</label>
+                <p class="tp-note">사용하면 이 메뉴 금액은 다른 메뉴의 필요 주문금액 계산에 넣지 않습니다 (예: 주류).</p>
+              </div>
+            </div>
+            <div class="tp-form__row">
+              <label class="tp-form__label">구매 조건</label>
+              <div class="tp-form__field">
+                <div class="tp-line">
+                  <label class="tp-check"><input type="checkbox" v-model="f.onlyOne" />1개만 주문가능</label>
+                  <label class="tp-check"><input type="checkbox" v-model="f.event" />이벤트 중복 참여 불가</label>
+                </div>
+                <div class="tp-line">
+                  <label class="tp-check"><input type="checkbox" v-model="f.perUse" />객수 기준</label>
+                  <template v-if="f.perUse">
+                    <input v-model.trim="f.perPerson" v-bind="numAttr(f.perPerson, perError)" /> 인당 1개
+                  </template>
+                </div>
+                <div class="tp-line">
+                  <label class="tp-check"><input type="checkbox" v-model="f.parentUse" />상위 메뉴 주문 필수(리필)</label>
+                  <select v-if="f.parentUse" v-model="f.parent" class="tp-input w-[20rem]" :class="{ 'is-error': parentError }">
+                    <option value="">상위 메뉴 선택</option>
+                    <option v-if="f.parent && !parentOptions.some((m) => m.menuCd === f.parent)" :value="f.parent">
+                      {{ menuLabelOf(f.parent) }} ({{ placedSet ? "배치에 없음" : "목록에 없음" }})
+                    </option>
+                    <option v-for="m in parentOptions" :key="m.menuCd" :value="m.menuCd">{{ m.menuCd }} {{ m.menuNm }}</option>
+                  </select>
+                </div>
+                <p class="tp-note">
+                  1개만: 한 주문에 1개까지 · 이벤트: 이벤트 메뉴끼리는 테이블당 한 가지만 · 객수 기준: 좌석 인원 ÷ n 개까지(이전 주문 포함) ·
+                  상위 메뉴: 그 메뉴를 먼저(또는 함께) 주문해야 주문 가능
+                </p>
+              </div>
+            </div>
+            <p v-if="basicError" class="tp-err">{{ basicError }}</p>
+            <p class="tp-note mt-2">주문 조건은 손님 화면에서만 검사합니다. 안내 문구는 앱에 들어 있어 따로 넣지 않습니다.</p>
+          </div>
+
+          <!-- 상품 상세정보 -->
+          <div v-show="tab === 'detail'" class="tp-form">
+            <div v-for="l in TP_LANGS" :key="l.id" class="tp-form__row">
+              <label class="tp-form__label">상품 요약 ({{ LANG_SHORT[l.id] }})</label>
+              <div class="tp-form__field">
+                <textarea v-model="f.text[l.id][9]" rows="2" class="tp-input w-full" :class="{ 'is-error': errFor(l.id, 9) }"></textarea>
+                <div class="tp-count">{{ f.text[l.id][9].length }}자</div>
+                <p v-if="errFor(l.id, 9)" class="tp-err">{{ errFor(l.id, 9) }}</p>
+              </div>
+            </div>
+            <p class="tp-note">
+              테마2 메뉴 목록에서 메뉴명 아래에 최대 2줄로 보입니다 (20~30자 권장). 손님이 고른 언어 → 영어 → 한국어 순으로 보이니 한국어는 꼭 넣으세요.
+            </p>
+          </div>
+
+          <!-- 상품 고시정보 -->
+          <div v-show="tab === 'notice'" class="tp-form">
+            <div class="tp-langs">
+              <button
+                v-for="l in TP_LANGS"
+                :key="l.id"
+                type="button"
+                class="tp-lang"
+                :class="{ 'is-active': lang === l.id }"
+                @click="lang = l.id">
+                {{ l.label }}<span v-if="finalText(l.id, 13) || finalText(l.id, 11)" class="tp-dot ml-1">●</span>
+              </button>
+            </div>
+            <div v-for="t in [13, 11]" :key="t" class="tp-form__row">
+              <label class="tp-form__label">{{ t === 13 ? "원산지" : "영양정보" }} ({{ LANG_SHORT[lang] }})</label>
+              <div class="tp-form__field">
+                <div v-for="(r, i) in f.text[lang][t]" :key="i" class="tp-kv">
+                  <input v-model="r.k" type="text" class="tp-input w-40" :placeholder="t === 13 ? '돼지고기(등심)' : '열량'" />
+                  <span>:</span>
+                  <input v-model="r.v" type="text" class="tp-input flex-1" :placeholder="t === 13 ? '국내산' : '450kcal'" />
+                  <button type="button" class="tp-btn tp-btn--sm" :disabled="i === 0" @click="moveKv(t, i)">▲</button>
+                  <button type="button" class="tp-btn tp-btn--sm" @click="f.text[lang][t].splice(i, 1)">삭제</button>
+                </div>
+                <button type="button" class="tp-btn tp-btn--sm" @click="f.text[lang][t].push({ k: '', v: '' })">+ 줄 추가</button>
+                <button
+                  v-if="lang !== 0 && f.text[lang][t].length === 0 && f.text[0][t].length > 0"
+                  type="button"
+                  class="tp-btn tp-btn--sm ml-1"
+                  @click="f.text[lang][t] = f.text[0][t].map((x) => ({ k: x.k, v: '' }))">
+                  한국어 항목 복사
                 </button>
-              </div>
-
-              <div class="mst73-form-label mst73-form-label--required">*상품 유형</div>
-              <div class="mst73-form-value mst73-form-value--inline">
-                <label for="mst73-type-single"
-                  ><input type="radio" id="mst73-type-single" name="productType" value="single" v-model="form.productType" />단품</label
-                >
-                <label for="mst73-type-set"
-                  ><input type="radio" id="mst73-type-set" name="productType" value="set" v-model="form.productType" />세트</label
-                >
-                <label for="mst73-type-option"
-                  ><input type="radio" id="mst73-type-option" name="productType" value="option" v-model="form.productType" />옵션</label
-                >
-              </div>
-
-              <div class="mst73-form-label">상품 특성</div>
-              <div class="mst73-field-span3 mst73-form-value mst73-form-value--inline">
-                <label for="mst73-trait-voucher"
-                  ><input type="checkbox" id="mst73-trait-voucher" v-model="form.traits.mobileVoucher" />모바일 상품권</label
-                >
-                <label for="mst73-trait-member"
-                  ><input type="checkbox" id="mst73-trait-member" v-model="form.traits.membership" />멤버십</label
-                >
-                <label for="mst73-trait-main"
-                  ><input type="checkbox" id="mst73-trait-main" v-model="form.traits.mainMenu" />메인 메뉴</label
-                >
-                <label for="mst73-trait-adult"
-                  ><input type="checkbox" id="mst73-trait-adult" v-model="form.traits.adultOnly" />19세 미만 판매금지</label
-                >
-                <label for="mst73-trait-spicy"
-                  ><input type="checkbox" id="mst73-trait-spicy" v-model="form.traits.spicy" />맵기</label
-                >
-                <select class="mst73-control ml-2 min-w-0 flex-1" v-model="form.spicyLevel">
-                  <option value="">-선택-</option>
-                  <option value="1">1단계</option>
-                  <option value="2">2단계</option>
-                  <option value="3">3단계</option>
-                </select>
-              </div>
-
-              <div class="mst73-form-label mst73-form-label--with-info">
-                <span>구매 조건</span>
-                <span class="mst73-info-tooltip-host">
-                  <button
-                    type="button"
-                    class="mst73-info-btn"
-                    @click.stop="toggleInfo('purchase')"
-                    aria-label="구매 조건 안내">
-                    <img src="@/assets/images/ic-info.svg" alt="" class="mst73-info-btn__icon" aria-hidden="true" />
-                  </button>
-                  <span v-show="infoTip === 'purchase'" class="mst73-info-tooltip" role="tooltip">
-                    메뉴 주문 시 적용할 구매 조건을 선택합니다.
-                  </span>
-                </span>
-              </div>
-              <div class="mst73-field-span3 mst73-form-value mst73-form-value--inline">
-                <label for="mst73-buy-main"
-                  ><input type="checkbox" id="mst73-buy-main" v-model="form.purchase.mainRequired" />메인 메뉴 필수</label
-                >
-                <label for="mst73-buy-four"
-                  ><input type="checkbox" id="mst73-buy-four" v-model="form.purchase.onePerFour" />4인 기준 1개 선택</label
-                >
-                <label for="mst73-buy-one"
-                  ><input type="checkbox" id="mst73-buy-one" v-model="form.purchase.onlyOne" />1개만 주문가능</label
-                >
-                <label for="mst73-buy-event"
-                  ><input type="checkbox" id="mst73-buy-event" v-model="form.purchase.noEventDup" />이벤트 중복 참여 불가</label
-                >
-                <label for="mst73-buy-n"
-                  ><input type="checkbox" id="mst73-buy-n" v-model="form.purchase.minServings" />N인분이상 주문</label
-                >
-              </div>
-
-              <div class="mst73-form-label">판매 상태</div>
-              <div class="mst73-field-span3 mst73-form-value mst73-form-value--inline">
-                <label for="mst73-sale-selling"
-                  ><input type="radio" id="mst73-sale-selling" name="saleStatus" value="selling" v-model="form.saleStatus" />판매중</label
-                >
-                <label for="mst73-sale-stopped"
-                  ><input type="radio" id="mst73-sale-stopped" name="saleStatus" value="stopped" v-model="form.saleStatus" />판매중단</label
-                >
-                <label for="mst73-sale-soldout"
-                  ><input type="radio" id="mst73-sale-soldout" name="saleStatus" value="soldout" v-model="form.saleStatus" />품절</label
-                >
-                <label for="mst73-sale-today"
-                  ><input type="radio" id="mst73-sale-today" name="saleStatus" value="soldoutToday" v-model="form.saleStatus" />품절 (오늘 하루)</label
-                >
-                <label for="mst73-sale-month"
-                  ><input type="radio" id="mst73-sale-month" name="saleStatus" value="soldoutMonth" v-model="form.saleStatus" />품절 (한 달)</label
-                >
-              </div>
-
-              <div class="mst73-form-label mst73-form-label--with-info">
-                <span>필요주문금액설정</span>
-                <span class="mst73-info-tooltip-host">
-                  <button
-                    type="button"
-                    class="mst73-info-btn"
-                    @click.stop="toggleInfo('minOrder')"
-                    aria-label="필요주문금액설정 안내">
-                    <img src="@/assets/images/ic-info.svg" alt="" class="mst73-info-btn__icon" aria-hidden="true" />
-                  </button>
-                  <span v-show="infoTip === 'minOrder'" class="mst73-info-tooltip" role="tooltip">
-                    이 메뉴를 주문하려면 필요한 최소 주문금액을 설정합니다.
-                  </span>
-                </span>
-              </div>
-              <div class="mst73-field-span3 mst73-form-value mst73-form-value--inline">
-                <label for="mst73-min-y"
-                  ><input type="radio" id="mst73-min-y" name="minOrder" value="Y" v-model="form.minOrderAmount" />사용함</label
-                >
-                <label for="mst73-min-n"
-                  ><input type="radio" id="mst73-min-n" name="minOrder" value="N" v-model="form.minOrderAmount" />사용 안함</label
-                >
-              </div>
-
-              <div class="mst73-form-label">노출 여부</div>
-              <div class="mst73-form-value mst73-form-value--inline">
-                <label for="mst73-vis-y"
-                  ><input type="radio" id="mst73-vis-y" name="visible" value="Y" v-model="form.visible" />노출</label
-                >
-                <label for="mst73-vis-n"
-                  ><input type="radio" id="mst73-vis-n" name="visible" value="N" v-model="form.visible" />미노출</label
-                >
-              </div>
-              <div class="mst73-form-label">노출기간</div>
-              <div class="mst73-form-value mst73-form-value--inline">
-                <label for="mst73-period-none"
-                  ><input type="radio" id="mst73-period-none" name="visiblePeriod" value="none" v-model="form.visiblePeriod" />설정 안함</label
-                >
-                <label for="mst73-period-set"
-                  ><input type="radio" id="mst73-period-set" name="visiblePeriod" value="period" v-model="form.visiblePeriod" />기간 설정</label
-                >
-                <label for="mst73-period-week"
-                  ><input type="radio" id="mst73-period-week" name="visiblePeriod" value="weekday" v-model="form.visiblePeriod" />요일/시간대 설정</label
-                >
-              </div>
-
-              <div class="mst73-form-label">뱃지</div>
-              <div class="mst73-form-value mst73-form-value--inline">
-                <label for="mst73-badge-sig"
-                  ><input type="checkbox" id="mst73-badge-sig" v-model="form.badges.signature" />시그니처</label
-                >
-                <label for="mst73-badge-chef"
-                  ><input type="checkbox" id="mst73-badge-chef" v-model="form.badges.chef" />셰프 추천</label
-                >
-                <label for="mst73-badge-veg"
-                  ><input type="checkbox" id="mst73-badge-veg" v-model="form.badges.veg" />베지테리안</label
-                >
-                <label for="mst73-badge-season"
-                  ><input type="checkbox" id="mst73-badge-season" v-model="form.badges.season" />시즌메뉴</label
-                >
-                <label for="mst73-badge-trad"
-                  ><input type="checkbox" id="mst73-badge-trad" v-model="form.badges.traditional" />전통주</label
-                >
-              </div>
-              <div class="mst73-form-label">수량 증감 여부</div>
-              <div class="mst73-form-value mst73-form-value--inline">
-                <label for="mst73-qty-y"
-                  ><input type="radio" id="mst73-qty-y" name="qtyControl" value="Y" v-model="form.qtyControl" />제공</label
-                >
-                <input
-                  class="mst73-control mst73-control--qty"
-                  type="number"
-                  min="0"
-                  v-model="form.qtyStep"
-                  :disabled="form.qtyControl !== 'Y'" />
-                <label for="mst73-qty-n"
-                  ><input type="radio" id="mst73-qty-n" name="qtyControl" value="N" v-model="form.qtyControl" />제공 안함</label
-                >
-              </div>
-
-              <div class="mst73-form-label">옵션 사용</div>
-              <div class="mst73-form-value mst73-form-value--inline">
-                <label for="mst73-opt-y"
-                  ><input type="radio" id="mst73-opt-y" name="useOption" value="Y" v-model="form.useOption" />사용함</label
-                >
-                <label for="mst73-opt-n"
-                  ><input type="radio" id="mst73-opt-n" name="useOption" value="N" v-model="form.useOption" />사용 안함</label
-                >
-              </div>
-              <div class="mst73-form-label">옵션 선택 조건 SKIP</div>
-              <div class="mst73-form-value mst73-form-value--inline">
-                <span class="mst73-hint">관리자모드에서 옵션을 제약없이 주문/수정 할 수 있습니다.</span>
-                <label for="mst73-skip-y"
-                  ><input type="radio" id="mst73-skip-y" name="skipOption" value="Y" v-model="form.skipOption" />Y</label
-                >
-                <label for="mst73-skip-n"
-                  ><input type="radio" id="mst73-skip-n" name="skipOption" value="N" v-model="form.skipOption" />N</label
-                >
+                <span class="tp-count ml-2">{{ joinRows(f.text[lang][t]).length }}/510</span>
+                <p v-if="errFor(lang, t)" class="tp-err">{{ errFor(lang, t) }}</p>
               </div>
             </div>
+            <p class="tp-note">
+              줄마다 '항목 : 값'으로 넣으면 표로 보이고, 항목을 비우면 한 줄 안내 글로 보입니다. 값이 있으면 테마2 주문 팝업에
+              '원산지·영양정보' 버튼이 생기고, 옵션 없이 바로 담기던 메뉴도 주문 팝업이 먼저 뜹니다.
+            </p>
           </div>
 
-          <div v-show="activeTab !== 'basic'" class="mst73-empty">
-            {{ emptyTabLabel }} 화면은 추후 구성 예정입니다.
+          <!-- 추천상품 -->
+          <div v-show="tab === 'rcmd'" class="tp-form">
+            <div class="tp-form__row">
+              <label class="tp-form__label">추천 상품 사용</label>
+              <div class="tp-form__field">
+                <label class="tp-check mr-4"><input type="radio" v-model="f.rcmdUse" :value="true" />사용함</label>
+                <label class="tp-check"><input type="radio" v-model="f.rcmdUse" :value="false" />사용안함</label>
+                <p class="tp-note">이 메뉴 주문 팝업의 옵션 아래에 '추천' 묶음으로 나옵니다 (테마2). 고른 메뉴는 별도 메뉴로 원래 가격에 담깁니다.</p>
+              </div>
+            </div>
+            <div v-if="f.rcmdUse" class="tp-form__row">
+              <label class="tp-form__label">추천 그룹</label>
+              <div class="tp-form__field">
+                <div class="tp-line">
+                  <select v-model="addGroupCd" class="tp-input w-[20rem]">
+                    <option value="">추천 그룹 선택</option>
+                    <option v-for="g in groups" :key="g.code" :value="g.code" :disabled="f.links.includes(g.code)">
+                      {{ g.ko }} (메뉴 {{ g.menus.length }}개)
+                    </option>
+                  </select>
+                  <button type="button" class="tp-btn" @click="addLink">추가</button>
+                  <span class="flex-1"></span>
+                  <button type="button" class="tp-btn" @click="openGroupPopup">추천 그룹 만들기·수정</button>
+                </div>
+                <table class="tp-table tp-subtable">
+                  <thead>
+                    <tr>
+                      <th class="w-12">순서</th>
+                      <th class="w-40">추천 그룹</th>
+                      <th>들어 있는 메뉴</th>
+                      <th class="w-28"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr v-if="f.links.length === 0">
+                      <td colspan="4" class="tp-empty !py-4">붙인 추천 그룹이 없습니다.</td>
+                    </tr>
+                    <tr v-for="(gc, i) in f.links" :key="gc">
+                      <td>{{ i + 1 }}</td>
+                      <td class="text-left">{{ groupMap.get(gc)?.ko ?? gc + " (없는 그룹)" }}</td>
+                      <td class="text-left">
+                        <template v-if="groupMap.get(gc)">
+                          <span
+                            v-for="mc in groupMap.get(gc).menus"
+                            :key="mc"
+                            class="tp-member"
+                            :class="{ 'is-hidden': memberHidden(mc) }"
+                            :title="memberHidden(mc) ? '태블릿에서 숨겨집니다: ' + memberHidden(mc) : ''">
+                            {{ menuNameOf(mc) }}
+                          </span>
+                        </template>
+                      </td>
+                      <td>
+                        <button type="button" class="tp-btn tp-btn--sm" :disabled="i === 0" @click="moveLink(i, -1)">▲</button>
+                        <button type="button" class="tp-btn tp-btn--sm ml-1" :disabled="i === f.links.length - 1" @click="moveLink(i, 1)">▼</button>
+                        <button type="button" class="tp-btn tp-btn--sm ml-1" @click="f.links.splice(i, 1)">빼기</button>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p class="tp-note">
+                  줄이 그어진 메뉴는 태블릿에서 숨겨집니다 (이 메뉴 자신, 배치 안 된 메뉴, 필수 옵션·필요 주문금액·상위 메뉴·이벤트·안내 팝업이 있는 메뉴).
+                </p>
+              </div>
+            </div>
+            <p v-if="!f.rcmdUse" class="tp-note">
+              <button type="button" class="tp-btn tp-btn--sm mr-1" @click="openGroupPopup">추천 그룹 만들기·수정</button>
+              그룹을 먼저 만들어 두고 '사용함'에서 붙여도 됩니다.
+            </p>
+          </div>
+
+          <!-- 팝업정보 -->
+          <div v-show="tab === 'popup'" class="tp-form">
+            <div class="tp-form__row">
+              <label class="tp-form__label">안내 팝업 사용</label>
+              <div class="tp-form__field">
+                <label class="tp-check mr-4"><input type="radio" v-model="f.popupUse" :value="true" />사용함</label>
+                <label class="tp-check"><input type="radio" v-model="f.popupUse" :value="false" />사용안함</label>
+                <p class="tp-note">사용하면 손님이 이 메뉴를 누를 때마다 안내 창이 뜹니다 (두 테마 공통).</p>
+              </div>
+            </div>
+            <template v-if="f.popupUse">
+              <div v-for="l in TP_LANGS" :key="l.id" class="tp-form__row">
+                <label class="tp-form__label">안내 팝업 ({{ LANG_SHORT[l.id] }})</label>
+                <div class="tp-form__field">
+                  <textarea v-model="f.text[l.id][10]" rows="3" class="tp-input w-full" :class="{ 'is-error': errFor(l.id, 10) }"></textarea>
+                  <div class="tp-count">{{ f.text[l.id][10].length }}/510</div>
+                  <p v-if="errFor(l.id, 10)" class="tp-err">{{ errFor(l.id, 10) }}</p>
+                </div>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- ===================== 로고·대기화면 ===================== -->
+    <div v-show="section === 'idle'">
+      <IdlePanel ref="idleRef" :group-cd="groupCd" :store-cd="storeCd" />
+    </div>
+
+    <!-- ===================== 추천 그룹 만들기·수정 팝업 ===================== -->
+    <div v-if="groupPopup" class="tp-modal" @click.self="closeGroupPopup">
+      <div class="tp-modal__box">
+        <div class="tp-modal__head">
+          <span class="font-bold">추천 그룹 만들기·수정</span>
+          <button type="button" class="tp-btn tp-btn--sm" @click="closeGroupPopup">닫기</button>
+        </div>
+        <div class="tp-modal__body">
+          <!-- 그룹 목록 -->
+          <div class="tp-modal__list">
+            <div class="tp-line mb-1">
+              <span class="font-semibold">추천 그룹</span>
+              <span class="flex-1"></span>
+              <button type="button" class="tp-btn tp-btn--sm" @click="newGroup">+ 새 그룹</button>
+            </div>
+            <table class="tp-table">
+              <thead>
+                <tr>
+                  <th>제목</th>
+                  <th class="w-14">메뉴</th>
+                  <th class="w-16" title="이 매장에서 이 그룹을 붙인 메뉴 수">붙인 메뉴</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-if="groups.length === 0">
+                  <td colspan="3" class="tp-empty">추천 그룹이 없습니다.</td>
+                </tr>
+                <tr
+                  v-for="g in groups"
+                  :key="g.code"
+                  class="cursor-pointer"
+                  :class="{ 'is-selected': gform.code === g.code }"
+                  @click="pickGroup(g)">
+                  <td class="text-left">{{ g.ko }}</td>
+                  <td>{{ g.menus.length }}</td>
+                  <td>{{ linkCount(g.code) }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <!-- 그룹 입력 -->
+          <div class="tp-modal__edit">
+            <div class="font-semibold mb-2">{{ gform.code ? "그룹 수정" : "새 그룹" }}</div>
+            <div v-for="l in TP_LANGS" :key="l.id" class="tp-form__row">
+              <label class="tp-form__label">제목 ({{ LANG_SHORT[l.id] }}){{ l.id === 0 ? " *" : "" }}</label>
+              <div class="tp-form__field">
+                <input v-model="gform[l.key]" type="text" class="tp-input w-full" :placeholder="l.id === 0 ? '예) 함께 드시면 좋아요' : ''" />
+              </div>
+            </div>
+            <div class="tp-form__row">
+              <label class="tp-form__label">추천 메뉴 *</label>
+              <div class="tp-form__field">
+                <div class="tp-line">
+                  <select v-model="addMenuCd" class="tp-input flex-1">
+                    <option value="">메뉴 선택</option>
+                    <option v-for="m in menus" :key="m.menuCd" :value="m.menuCd" :disabled="gform.menus.includes(m.menuCd)">
+                      {{ m.menuCd }} {{ m.menuNm }}{{ hidden.get(m.menuCd) ? " (숨겨짐)" : "" }}
+                    </option>
+                  </select>
+                  <button type="button" class="tp-btn" @click="addMenu">추가</button>
+                </div>
+                <div v-for="(mc, i) in gform.menus" :key="mc" class="tp-line tp-memberrow">
+                  <span class="w-6 text-center text-gray-500">{{ i + 1 }}</span>
+                  <span class="flex-1">{{ menuLabel(mc) }}</span>
+                  <span v-if="hidden.get(mc)" class="tp-warn-text" :title="hidden.get(mc)">숨겨짐: {{ hidden.get(mc) }}</span>
+                  <button type="button" class="tp-btn tp-btn--sm" :disabled="i === 0" @click="moveMember(i, -1)">▲</button>
+                  <button type="button" class="tp-btn tp-btn--sm" :disabled="i === gform.menus.length - 1" @click="moveMember(i, 1)">▼</button>
+                  <button type="button" class="tp-btn tp-btn--sm" @click="gform.menus.splice(i, 1)">빼기</button>
+                </div>
+                <p class="tp-note">앞에서부터 화면에 나오는 순서입니다. 21개까지 넣을 수 있습니다.</p>
+              </div>
+            </div>
+            <p v-if="gform.code && linkCount(gform.code) > 0" class="tp-warn-text">
+              이 그룹을 붙인 메뉴 {{ linkCount(gform.code) }}개에 똑같이 바뀝니다.
+            </p>
+            <div class="flex justify-end gap-2 mt-3">
+              <button v-if="gform.code" type="button" class="tp-btn" @click="deleteGroup">삭제</button>
+              <button type="button" class="tp-btn tp-btn--primary" @click="saveGroup">그룹 저장</button>
+            </div>
           </div>
         </div>
       </div>
@@ -357,572 +513,957 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from "vue";
 import { useStore } from "vuex";
-import { insertPageLog } from "@/customFunc/customFunc";
+import Swal from "sweetalert2";
+
 import PageName from "@/components/pageName.vue";
 import PickStore from "@/components/pickStore.vue";
+import { insertPageLog } from "@/customFunc/customFunc";
+import {
+  tpDeleteGroup,
+  tpGetDisplay,
+  tpGetGroups,
+  tpGetOrder,
+  tpGetText,
+  tpSaveDisplay,
+  tpSaveGroup,
+  tpSaveLinks,
+  tpSaveOrder,
+  tpSaveText,
+} from "@/api/master";
+import { TP_LANGS, checkTpText, filterTpMenus, formatPrice, isRealStore, isTpNumber, loadTpMenus, textStoreOf } from "./MST37_tpCommon";
+import IdlePanel from "./MST37_tpIdlePanel.vue";
+
+const TABS = [
+  { key: "basic", label: "상품 기본정보" },
+  { key: "detail", label: "상품 상세정보" },
+  { key: "notice", label: "상품 고시정보" },
+  { key: "rcmd", label: "추천상품" },
+  { key: "popup", label: "팝업정보" },
+];
+const LANG_SHORT = { 0: "국", 1: "영", 2: "중", 4: "일" };
+const TEXT_TYPES = [
+  { type: 9, label: "상품 요약" },
+  { type: 10, label: "안내 팝업" },
+  { type: 13, label: "원산지" },
+  { type: 11, label: "영양정보" },
+];
+const SPICY = [0, 1, 2, 3, 4, 5];
 
 const store = useStore();
-
-const hidesub = ref(true);
-const hideAttr = ref(true);
-const listSearch = ref("");
-const selectedCode = ref("21250200");
-const infoTip = ref("");
-
-const tabs = [
-  { id: "basic", label: "상품 기본정보" },
-  { id: "detail", label: "상품 상세정보" },
-  { id: "notice", label: "상품 고시정보" },
-  { id: "recommend", label: "추천상품" },
-  { id: "popup", label: "팝업정보" },
-];
-
-const activeTab = ref("basic");
-
-const emptyTabLabel = computed(() => {
-  const tab = tabs.find((item) => item.id === activeTab.value);
-  return tab ? tab.label : "";
-});
-
-const makeForm = (partial = {}) => ({
-  brandName: "와일드플라워",
-  storeName: "와일드플라워",
-  productCode: "",
-  productNameKo: "",
-  kitchenName: "",
-  productNameEn: "",
-  listPrice: "",
-  salePrice: "",
-  category: "main",
-  productType: "single",
-  traits: {
-    mobileVoucher: false,
-    membership: false,
-    mainMenu: false,
-    adultOnly: false,
-    spicy: false,
-  },
-  spicyLevel: "",
-  purchase: {
-    mainRequired: false,
-    onePerFour: false,
-    onlyOne: false,
-    noEventDup: false,
-    minServings: false,
-  },
-  saleStatus: "selling",
-  minOrderAmount: "N",
-  visible: "Y",
-  visiblePeriod: "none",
-  badges: {
-    signature: false,
-    chef: false,
-    veg: false,
-    season: false,
-    traditional: false,
-  },
-  qtyControl: "Y",
-  qtyStep: 10,
-  useOption: "N",
-  skipOption: "N",
-  ...partial,
-  traits: { ...{
-    mobileVoucher: false,
-    membership: false,
-    mainMenu: false,
-    adultOnly: false,
-    spicy: false,
-  }, ...(partial.traits || {}) },
-  purchase: { ...{
-    mainRequired: false,
-    onePerFour: false,
-    onlyOne: false,
-    noEventDup: false,
-    minServings: false,
-  }, ...(partial.purchase || {}) },
-  badges: { ...{
-    signature: false,
-    chef: false,
-    veg: false,
-    season: false,
-    traditional: false,
-  }, ...(partial.badges || {}) },
-});
-
-const menuList = ref([
-  makeForm({
-    productCode: "21250200",
-    productNameKo: "아홉쌀 막걸리 500ml",
-    productNameEn: "Mackguli (Korea Traditional Sool) 500ml",
-    listPrice: "32,000 원",
-    salePrice: "27,000 원",
-    category: "hidden2",
-    traits: { mainMenu: true },
-  }),
-  makeForm({
-    productCode: "21250101",
-    productNameKo: "시그니처 안주 세트",
-    productNameEn: "Signature Side Set",
-    listPrice: "48,000 원",
-    salePrice: "42,000 원",
-    productType: "set",
-    traits: { mainMenu: true },
-    badges: { signature: true, chef: true },
-  }),
-  makeForm({
-    productCode: "21250102",
-    productNameKo: "생맥주 500ml",
-    productNameEn: "Draft Beer 500ml",
-    listPrice: "8,000 원",
-    salePrice: "7,000 원",
-    category: "drink",
-    traits: { adultOnly: true },
-  }),
-]);
-
-const form = reactive(makeForm(menuList.value[0]));
-
-const filteredMenuList = computed(() => {
-  const word = listSearch.value.trim();
-  if (!word) return menuList.value;
-  return menuList.value.filter(
-    (item) =>
-      String(item.productCode).includes(word) ||
-      String(item.productNameKo).includes(word)
-  );
-});
-
-const assignForm = (item) => {
-  Object.assign(form, makeForm(item));
-};
-
-const selectMenu = (item) => {
-  selectedCode.value = item.productCode;
-  assignForm(item);
-  activeTab.value = "basic";
-};
-
-const addRow = () => {
-  const next = makeForm({
-    productCode: String(21000000 + menuList.value.length + 1),
-    productNameKo: "신규 메뉴",
-  });
-  menuList.value = [...menuList.value, next];
-  selectMenu(next);
-};
-
-const deleteRow = () => {
-  if (!selectedCode.value) return;
-  menuList.value = menuList.value.filter((item) => item.productCode !== selectedCode.value);
-  if (menuList.value[0]) selectMenu(menuList.value[0]);
-};
-
-const toggleInfo = (key) => {
-  infoTip.value = infoTip.value === key ? "" : key;
-};
-
-const lngStoreGroup = () => {};
-const handleStoreCd = () => {};
-const handlestoreNm = () => {};
-const handleinitAll = () => {};
-const searchinit = () => {};
+const userData = store.state.userData;
+const warn = (text) => Swal.fire({ title: "경고", text, icon: "warning", confirmButtonText: "확인" });
+const fail = (title, e) => Swal.fire({ title, text: e?.message || String(e), icon: "error", confirmButtonText: "확인" });
+const ask = async (title, text, confirmButtonText = "버리기") =>
+  (await Swal.fire({ title, text, icon: "warning", showCancelButton: true, confirmButtonText, cancelButtonText: "취소" })).isConfirmed;
 
 onMounted(async () => {
   await insertPageLog(store.state.activeTab2);
 });
+
+/* ---------- 화면 탭 ---------- */
+const section = ref("menu");
+const idleRef = ref(null);
+const openSection = (key) => {
+  section.value = key;
+  // 로고·대기화면은 처음 열 때 자동 조회
+  if (key === "idle" && isRealStore(storeCd.value) && idleRef.value && !idleRef.value.searched) idleRef.value.searchButton({ force: true });
+};
+
+/* ---------- 매장 (한 번만 고름) ---------- */
+const groupCd = ref(userData.lngStoreGroup);
+const storeCd = ref("-1");
+const loadedStore = ref(null);
+const searched = ref(false);
+
+const onStore = async (e) => {
+  const next = String(e);
+  if (next === String(storeCd.value)) return;
+  storeCd.value = next;
+  // 기존 화면과 같이 : 취소하면 메뉴 화면은 이전 매장 그대로 두고, 저장도 이전 매장(loadedStore)으로 함
+  if (cur.value && dirty.value && !(await ask("저장하지 않은 변경이 있습니다.", `${cur.value.menuNm}의 입력 내용을 버릴까요? 취소하면 이전 매장의 메뉴를 계속 고칩니다.`)))
+    return;
+  cur.value = null;
+  menus.value = [];
+  searched.value = false;
+  loadedStore.value = null;
+};
+
+/* ---------- 조회 ---------- */
+const menus = ref([]);
+const mainGroups = ref([]);
+const subGroups = ref([]);
+const tags = ref([]);
+const dispMap = ref(new Map());
+const minMap = ref(new Map());
+const condMap = ref(new Map());
+const textMap = ref(new Map());
+const linkMap = ref(new Map());
+const groups = ref([]); // [{ code, ko, en, zh, ja, menus[] }]
+const hidden = ref(new Map());
+const placedSet = ref(null);
+const placedMenus = ref([]);
+
+const menuMap = computed(() => new Map(menus.value.map((m) => [m.menuCd, m])));
+const groupMap = computed(() => new Map(groups.value.map((g) => [g.code, g])));
+const tagCodes = computed(() => new Set(tags.value.map((t) => t.code)));
+const menuNameOf = (mc) => menuMap.value.get(String(mc))?.menuNm ?? String(mc);
+const menuLabel = (mc) => {
+  const m = menuMap.value.get(String(mc));
+  return m ? `${m.menuCd} ${m.menuNm}` : `${mc} (메뉴 목록에 없음)`;
+};
+const menuLabelOf = (cd) => {
+  const m = menuMap.value.get(cd) || placedMenus.value.find((p) => p.menuCd === cd);
+  return m ? `${m.menuCd} ${m.menuNm}` : cd;
+};
+const tkey = (type, menu, l) => `${type}_${menu}_${l}`;
+const parseTags = (s) =>
+  String(s || "")
+    .split("-")
+    .map((x) => Number(x))
+    .filter((x) => x > 0);
+
+const parseGroups = (res) => {
+  const names = new Map();
+  (res.data.groupName || []).forEach((n) => {
+    const l = TP_LANGS.find((x) => x.id === Number(n.lngLanguageID));
+    if (!l) return;
+    if (!names.has(String(n.lngCode))) names.set(String(n.lngCode), {});
+    names.get(String(n.lngCode))[l.key] = n.strManageName ?? "";
+  });
+  groups.value = (res.data.group || []).map((g) => {
+    const n = names.get(String(g.lngCode)) || {};
+    const ms = [];
+    for (let i = 1; i <= 21; i++) {
+      const v = Number(g["m" + i]) || 0;
+      if (v > 0) ms.push(String(v));
+    }
+    return { code: String(g.lngCode), ko: g.strName ?? "", en: n.en ?? "", zh: n.zh ?? "", ja: n.ja ?? "", menus: ms };
+  });
+  const h = new Map();
+  (res.data.hidden || []).forEach((x) => {
+    const k = String(x.lngMenuCode);
+    h.set(k, h.has(k) ? h.get(k) + ", " + x.strReason : x.strReason);
+  });
+  hidden.value = h;
+};
+const parseLinks = (res) =>
+  new Map(
+    (res.data.link || []).map((l) => {
+      const list = [];
+      for (let i = 1; i <= 20; i++) {
+        const v = String(l["v" + String(i).padStart(2, "0")] ?? "").trim();
+        if (/^\d+$/.test(v) && Number(v) > 0) list.push(String(Number(v)));
+      }
+      return [String(l.lngMenuCode), list];
+    })
+  );
+
+const searchButton = async () => {
+  if (!isRealStore(storeCd.value)) return warn("매장을 선택하세요.");
+  if (section.value === "idle") return idleRef.value?.searchButton();
+  if (cur.value && dirty.value && !(await ask("저장하지 않은 변경이 있습니다.", `${cur.value.menuNm}의 입력 내용을 버리고 다시 조회할까요?`, "다시 조회")))
+    return;
+  try {
+    store.state.loading = true;
+    const ts = textStoreOf(userData, storeCd.value);
+    const [menu, rDisp, rOrder, rText, rGroup] = await Promise.all([
+      loadTpMenus(groupCd.value, storeCd.value),
+      tpGetDisplay(groupCd.value, storeCd.value, ts),
+      tpGetOrder(storeCd.value),
+      tpGetText(groupCd.value, ts),
+      tpGetGroups(groupCd.value, ts, storeCd.value),
+    ]);
+    for (const [r, nm] of [
+      [rDisp, "메뉴 표시"],
+      [rOrder, "주문 조건"],
+      [rText, "설명·원산지"],
+      [rGroup, "추천 그룹"],
+    ]) {
+      if (r.data.RESULT_CD !== "00") throw new Error(`${nm} 조회 실패: ${r.data.RESULT_NM || ""}`);
+    }
+    menus.value = menu.menus;
+    mainGroups.value = menu.mainGroups;
+    subGroups.value = menu.subGroups;
+
+    tags.value = (rDisp.data.tag || []).map((t) => ({ code: Number(t.lngTagCode), name: t.strName }));
+    dispMap.value = new Map(
+      (rDisp.data.menu || []).map((a) => [
+        String(a.lngMenuCode),
+        {
+          spicy: Math.min(5, Math.max(0, parseInt(a.strSpicy, 10) || 0)),
+          tags: parseTags(a.strTags),
+          adult: String(a.strAdult) === "1",
+          listPrice: String(a.strListPrice ?? ""),
+        },
+      ])
+    );
+    const placed = Array.isArray(rOrder.data.placed) ? rOrder.data.placed : null;
+    placedMenus.value = (placed || []).map((a) => ({ menuCd: String(a.lngMenuCode), menuNm: String(a.strMenuName ?? "") }));
+    placedSet.value = placed ? new Set(placedMenus.value.map((m) => m.menuCd)) : null;
+    minMap.value = new Map((rOrder.data.minQty || []).map((a) => [String(a.lngMenuCode), String(a.strMinQty ?? "")]));
+    condMap.value = new Map((rOrder.data.cond || []).map((a) => [String(a.lngMenuCode), a]));
+    const tm = new Map();
+    (rText.data.text || []).forEach((t) => tm.set(tkey(t.lngType, t.lngMenuCode, t.lngLanguageID), String(t.strText ?? "")));
+    textMap.value = tm;
+    parseGroups(rGroup);
+    linkMap.value = parseLinks(rGroup);
+
+    loadedStore.value = storeCd.value;
+    searched.value = true;
+    const again = cur.value && menus.value.find((m) => m.menuCd === cur.value.menuCd);
+    cur.value = null;
+    if (again) openMenu(again);
+  } catch (e) {
+    fail("조회 실패", e);
+  } finally {
+    store.state.loading = false;
+  }
+};
+
+/* ---------- 목록 필터 ---------- */
+const filterMain = ref("");
+const filterSub = ref("");
+const filterText = ref("");
+const filterSet = ref("");
+const subGroupsOfMain = computed(() =>
+  filterMain.value === "" ? subGroups.value : subGroups.value.filter((g) => String(g.sublngMajor) === filterMain.value)
+);
+const savedDisp = (mc) => dispMap.value.get(mc) || { spicy: 0, tags: [], adult: false, listPrice: "" };
+const hasDisp = (mc) => {
+  const d = savedDisp(mc);
+  return d.spicy > 0 || d.tags.length > 0 || d.adult || String(d.listPrice).trim() !== "";
+};
+const hasText = (mc, type) => TP_LANGS.some((l) => (textMap.value.get(tkey(type, mc, l.id)) || "") !== "");
+const hasOrder = (mc) => {
+  if (Number(minMap.value.get(mc) || 0) > 0) return true;
+  const c = condMap.value.get(mc);
+  if (!c) return false;
+  return ["strV01", "strV02", "strV03", "strV06", "strV07", "strV08", "strV09"].some((k) => {
+    const v = String(c[k] ?? "").trim();
+    return v !== "" && v !== "0";
+  });
+};
+const hasAny = (mc) =>
+  hasDisp(mc) || hasOrder(mc) || TEXT_TYPES.some((t) => hasText(mc, t.type)) || (linkMap.value.get(mc) || []).length > 0;
+const viewMenus = computed(() =>
+  filterTpMenus(menus.value, { main: filterMain.value, sub: filterSub.value, text: filterText.value }).filter((m) => {
+    if (filterSet.value === "any") return hasAny(m.menuCd);
+    if (filterSet.value === "none") return !hasAny(m.menuCd);
+    return true;
+  })
+);
+
+/* ---------- 메뉴 입력 ---------- */
+const cur = ref(null);
+const tab = ref("basic");
+const lang = ref(0);
+const addGroupCd = ref("");
+const blankLang = () => ({ 9: "", 10: "", 11: [], 13: [] });
+const f = reactive({
+  spicy: 0,
+  tags: [],
+  adult: false,
+  listPrice: "",
+  minQty: "",
+  maxQty: "",
+  serving: "",
+  needUse: false,
+  needAmt: "",
+  amtScope: "",
+  excludeAmt: false,
+  onlyOne: false,
+  event: false,
+  otherCodes: [],
+  perUse: false,
+  perPerson: "",
+  parentUse: false,
+  parent: "",
+  text: { 0: blankLang(), 1: blankLang(), 2: blankLang(), 4: blankLang() },
+  popupUse: false,
+  rcmdUse: false,
+  links: [],
+});
+const orig = reactive({ disp: "", order: "", text: "", link: "" });
+
+const splitRows = (s) =>
+  String(s || "")
+    .split(/\r?\n/)
+    .filter((line) => line.trim() !== "")
+    .map((line) => {
+      const i = line.indexOf(":");
+      return i < 0 ? { k: "", v: line.trim() } : { k: line.slice(0, i).trim(), v: line.slice(i + 1).trim() };
+    });
+const joinRows = (rows) =>
+  rows
+    .filter((r) => String(r.k).trim() !== "" || String(r.v).trim() !== "")
+    .map((r) => (String(r.k).trim() ? `${String(r.k).trim()}: ${String(r.v).trim()}` : String(r.v).trim()))
+    .join("\n");
+const numVal = (s) => (isTpNumber(s) ? Number(String(s ?? "").trim() || 0) : 0);
+const clean = (s) => (numVal(s) > 0 ? String(numVal(s)) : "");
+
+/* 저장할 값 (기존 화면과 같은 모양) */
+const dispRow = () => [cur.value.menuCd, f.spicy || "", f.tags.join("-"), f.adult ? "1" : "", String(f.listPrice).trim()];
+const purchaseCodes = () => {
+  const set = [...f.otherCodes];
+  if (f.onlyOne) set.push("2");
+  if (f.event) set.push("6");
+  return [...new Set(set)].sort((a, b) => Number(a) - Number(b)).join("-");
+};
+const orderRow = () => {
+  const need = f.needUse ? clean(f.needAmt) : "";
+  return [
+    cur.value.menuCd,
+    clean(f.minQty),
+    clean(f.serving),
+    need,
+    f.excludeAmt ? "1" : "",
+    need && f.amtScope === "1" ? "1" : "",
+    purchaseCodes(),
+    f.perUse ? clean(f.perPerson) : "",
+    clean(f.maxQty),
+    f.parentUse ? f.parent : "",
+  ];
+};
+const finalText = (l, type) => {
+  if (type === 10 && !f.popupUse) return "";
+  return type === 9 || type === 10 ? String(f.text[l][type]).trim() : joinRows(f.text[l][type]);
+};
+const textRows = () => {
+  const rows = [];
+  TP_LANGS.forEach((l) => TEXT_TYPES.forEach((t) => rows.push([t.type, l.id, finalText(l.id, t.type)])));
+  return rows;
+};
+const linkList = () => (f.rcmdUse ? [...f.links] : []);
+
+// 숫자가 아닌 값이 들어가면 '변경'으로 잡혀 저장 때 검사에 걸리게 함
+const rawNums = () =>
+  ["listPrice", "minQty", "maxQty", "serving", "needAmt", "perPerson"].map((k) => (isTpNumber(f[k]) ? "" : "x" + f[k])).join("");
+const keyDisp = () => dispRow().join("|") + rawNums();
+const keyOrder = () => orderRow().join("|") + rawNums();
+const keyText = () => textRows().map((r) => r[2]).join("\u0001");
+const keyLink = () => linkList().join(",");
+
+const changed = computed(() => {
+  if (!cur.value) return { disp: false, order: false, text: false, link: false };
+  return { disp: keyDisp() !== orig.disp, order: keyOrder() !== orig.order, text: keyText() !== orig.text, link: keyLink() !== orig.link };
+});
+const dirty = computed(() => Object.values(changed.value).some(Boolean));
+
+const fillForm = (m) => {
+  const d = savedDisp(m.menuCd);
+  f.spicy = d.spicy;
+  f.tags = [...d.tags];
+  f.adult = d.adult;
+  f.listPrice = d.listPrice;
+
+  const c = condMap.value.get(m.menuCd) || {};
+  const codes = String(c.strV06 ?? "")
+    .split("-")
+    .map((x) => x.trim())
+    .filter((x) => x !== "");
+  f.minQty = minMap.value.get(m.menuCd) ?? "";
+  f.serving = String(c.strV01 ?? "");
+  f.needAmt = String(c.strV02 ?? "");
+  f.needUse = numVal(f.needAmt) > 0;
+  f.excludeAmt = String(c.strV03) === "1";
+  f.amtScope = String(c.strV04) === "1" ? "1" : "";
+  f.onlyOne = codes.includes("2");
+  f.event = codes.includes("6");
+  f.otherCodes = codes.filter((x) => x !== "2" && x !== "6"); // 예약 코드는 그대로 둠
+  f.perPerson = String(c.strV07 ?? "");
+  f.perUse = numVal(f.perPerson) > 0;
+  f.maxQty = String(c.strV08 ?? "");
+  f.parent = String(c.strV09 ?? "").trim();
+  f.parentUse = f.parent !== "";
+
+  TP_LANGS.forEach((l) => {
+    f.text[l.id][9] = textMap.value.get(tkey(9, m.menuCd, l.id)) || "";
+    f.text[l.id][10] = textMap.value.get(tkey(10, m.menuCd, l.id)) || "";
+    f.text[l.id][11] = splitRows(textMap.value.get(tkey(11, m.menuCd, l.id)));
+    f.text[l.id][13] = splitRows(textMap.value.get(tkey(13, m.menuCd, l.id)));
+  });
+  f.popupUse = hasText(m.menuCd, 10);
+  f.links = [...(linkMap.value.get(m.menuCd) || [])];
+  f.rcmdUse = f.links.length > 0;
+  addGroupCd.value = "";
+};
+const markSaved = () => {
+  orig.disp = keyDisp();
+  orig.order = keyOrder();
+  orig.text = keyText();
+  orig.link = keyLink();
+};
+const openMenu = (m) => {
+  cur.value = m;
+  fillForm(m);
+  markSaved();
+};
+const pickMenu = async (m) => {
+  if (cur.value && cur.value.menuCd === m.menuCd) return;
+  if (cur.value && dirty.value && !(await ask("저장하지 않은 변경이 있습니다.", `${cur.value.menuNm}의 입력 내용을 버릴까요?`))) return;
+  openMenu(m);
+};
+
+/* 뱃지 */
+const unknownTags = computed(() => f.tags.filter((c) => !tagCodes.value.has(c)));
+const toggleTag = (code) => {
+  const i = f.tags.indexOf(code);
+  if (i >= 0) f.tags.splice(i, 1);
+  else f.tags.push(code);
+};
+/* 고시정보 줄 */
+const moveKv = (t, i) => {
+  const list = f.text[lang.value][t];
+  [list[i - 1], list[i]] = [list[i], list[i - 1]];
+};
+/* 추천 연결 */
+const addLink = () => {
+  if (!addGroupCd.value) return warn("추천 그룹을 선택하세요.");
+  if (f.links.includes(addGroupCd.value)) return;
+  if (f.links.length >= 20) return warn("추천 그룹은 메뉴당 20개까지 붙일 수 있습니다.");
+  f.links.push(addGroupCd.value);
+  addGroupCd.value = "";
+};
+const moveLink = (i, d) => {
+  const j = i + d;
+  [f.links[i], f.links[j]] = [f.links[j], f.links[i]];
+};
+const memberHidden = (mc) => (cur.value && mc === cur.value.menuCd ? "이 메뉴 자신" : hidden.value.get(String(mc)) || "");
+
+/* ---------- 검사 (기존 화면과 같은 규칙) ---------- */
+const numAttr = (v, extraError = false) => ({
+  type: "text",
+  inputmode: "numeric",
+  placeholder: "-",
+  class: ["tp-input", "w-20", "text-right", { "is-error": !isTpNumber(v) || extraError }],
+});
+const listPriceHidden = computed(() => {
+  const s = String(f.listPrice).trim();
+  return !!cur.value && s !== "" && isTpNumber(s) && Number(s) > 0 && Number(s) <= cur.value.lngPrice;
+});
+const maxError = computed(() => numVal(f.maxQty) > 0 && numVal(f.minQty) > 0 && numVal(f.maxQty) < numVal(f.minQty));
+const onlyOneError = computed(() => f.onlyOne && numVal(f.minQty) >= 2);
+const needAmtError = computed(() => f.needUse && numVal(f.needAmt) <= 0);
+const perError = computed(() => f.perUse && numVal(f.perPerson) <= 0);
+/** 상위 메뉴 후보 : 배치 정보가 있으면 배치 메뉴만, 메뉴코드 0 과 자기 자신은 뺌 */
+const parentOptions = computed(() =>
+  (placedSet.value ? placedMenus.value : menus.value).filter((m) => m.menuCd !== "0" && m.menuCd !== cur.value?.menuCd)
+);
+const parentError = computed(
+  () => f.parentUse && (f.parent === "" || f.parent === cur.value?.menuCd || (!!placedSet.value && !placedSet.value.has(f.parent)))
+);
+const basicError = computed(() => {
+  const bad = ["listPrice", "minQty", "maxQty", "serving", "needAmt", "perPerson"].find((k) => !isTpNumber(f[k]));
+  if (bad) return "숫자 칸에는 숫자만 입력하세요 (쉼표·단위 없이).";
+  if (maxError.value) return "한 번에 최대 수량이 최소 수량보다 작으면 주문할 수 없는 메뉴가 됩니다.";
+  if (onlyOneError.value) return "1개만 주문가능인 메뉴는 최소 수량을 2 이상으로 둘 수 없습니다 (주문할 수 없는 메뉴가 됨).";
+  if (needAmtError.value) return "필요주문금액을 사용하면 금액을 입력하세요.";
+  if (perError.value) return "객수 기준을 쓰면 n 을 입력하세요.";
+  if (f.parentUse && f.parent === "") return "상위 메뉴를 선택하세요.";
+  if (f.parentUse && f.parent === cur.value?.menuCd) return "상위 메뉴를 자기 자신으로 지정할 수 없습니다.";
+  if (parentError.value) return "상위 메뉴가 태블릿 메뉴 배치에 없습니다 (주문할 수 없는 메뉴가 됨).";
+  return "";
+});
+const errFor = (l, type) => {
+  if (type === 11 || type === 13) {
+    if (f.text[l][type].some((r) => String(r.k).includes(":"))) return "항목에는 : (콜론)을 넣을 수 없습니다. 값에는 넣어도 됩니다.";
+    if (f.text[l][type].some((r) => /[\r\n]/.test(r.k + r.v))) return "한 칸에 줄바꿈을 넣을 수 없습니다. 줄을 추가하세요.";
+    if (f.text[l][type].some((r) => String(r.k).trim() !== "" && String(r.v).trim() === "")) return "항목만 있고 값이 비어 있는 줄이 있습니다. 값을 입력하거나 그 줄을 삭제하세요.";
+  }
+  return checkTpText(finalText(l, type));
+};
+const popupEmpty = () => f.popupUse && TP_LANGS.every((l) => finalText(l.id, 10) === "");
+const tabError = (key) => {
+  if (!cur.value) return false;
+  if (key === "basic") return !!basicError.value;
+  if (key === "detail") return TP_LANGS.some((l) => errFor(l.id, 9));
+  if (key === "notice") return TP_LANGS.some((l) => errFor(l.id, 13) || errFor(l.id, 11));
+  if (key === "popup") return TP_LANGS.some((l) => errFor(l.id, 10)) || popupEmpty();
+  if (key === "rcmd") return f.rcmdUse && f.links.length === 0;
+  return false;
+};
+
+/* ---------- 메뉴 저장 ---------- */
+const saveMenu = async () => {
+  if (!cur.value) return warn("메뉴를 먼저 고르세요.");
+  // '사용함'만 고르고 값을 비운 경우는 저장할 값이 바뀌지 않아도 먼저 알려 줌
+  const toggleError = [
+    [needAmtError.value, "basic", "필요주문금액을 사용하면 금액을 입력하세요."],
+    [perError.value, "basic", "객수 기준을 쓰면 n 을 입력하세요."],
+    [f.parentUse && f.parent === "", "basic", "상위 메뉴를 선택하세요."],
+    [popupEmpty(), "popup", "안내 팝업을 사용하려면 문구를 입력하세요. 쓰지 않으려면 '사용안함'을 고르세요."],
+    [f.rcmdUse && f.links.length === 0, "rcmd", "추천 상품을 사용하려면 추천 그룹을 하나 이상 추가하세요. 쓰지 않으려면 '사용안함'을 고르세요."],
+  ].find(([bad]) => bad);
+  if (toggleError) {
+    tab.value = toggleError[1];
+    return warn(toggleError[2]);
+  }
+  if (!dirty.value) return warn("변경된 사항이 없습니다.");
+  // 이미 저장돼 있던 값의 문제는 그 부분을 고칠 때만 막음 (기존 화면과 같이 바뀐 것만 검사)
+  if ((changed.value.disp || changed.value.order) && basicError.value) {
+    tab.value = "basic";
+    return warn(basicError.value);
+  }
+  for (const l of changed.value.text ? TP_LANGS : []) {
+    for (const t of TEXT_TYPES) {
+      const msg = errFor(l.id, t.type);
+      if (msg) {
+        tab.value = t.type === 9 ? "detail" : t.type === 10 ? "popup" : "notice";
+        if (t.type === 11 || t.type === 13) lang.value = l.id;
+        return warn(`${t.label} (${LANG_SHORT[l.id]}): ${msg}`);
+      }
+    }
+  }
+  const notes = [];
+  if (changed.value.disp && listPriceHidden.value) notes.push("정가가 판매가 이하라 태블릿에 정가가 보이지 않습니다.");
+  const noKo = TEXT_TYPES.filter((t) => finalText(0, t.type) === "" && TP_LANGS.some((l) => l.id !== 0 && finalText(l.id, t.type) !== ""));
+  if (changed.value.text && noKo.length)
+    notes.push(`${noKo.map((t) => t.label).join(", ")}에 한국어가 없습니다. 한국어 손님에게는 영어가 보이고, 영어도 없으면 아무것도 보이지 않습니다.`);
+  const r = await Swal.fire({
+    title: "저장",
+    html: `${cur.value.menuNm}의 설정을 저장하시겠습니까?` + notes.map((n) => `<br><br><span style="color:#b45309">${n}</span>`).join(""),
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonText: "저장",
+    cancelButtonText: "취소",
+  });
+  if (!r.isConfirmed) return;
+
+  const mc = cur.value.menuCd;
+  const done = [];
+  try {
+    store.state.loading = true;
+    if (changed.value.disp) {
+      const res = await tpSaveDisplay(groupCd.value, loadedStore.value, [dispRow()]);
+      if (res.data.RESULT_CD !== "00") throw new Error("기본정보(표시): " + (res.data.RESULT_NM || "저장 실패"));
+      const m = new Map(dispMap.value);
+      m.set(mc, { spicy: f.spicy, tags: [...f.tags], adult: f.adult, listPrice: String(f.listPrice).trim() });
+      dispMap.value = m;
+      orig.disp = keyDisp();
+      done.push("기본정보(표시)");
+    }
+    if (changed.value.order) {
+      const row = orderRow();
+      const res = await tpSaveOrder(groupCd.value, loadedStore.value, [row]);
+      if (res.data.RESULT_CD !== "00") throw new Error("기본정보(주문 조건): " + (res.data.RESULT_NM || "저장 실패"));
+      const mm = new Map(minMap.value);
+      mm.set(mc, row[1]);
+      minMap.value = mm;
+      const cm = new Map(condMap.value);
+      cm.set(mc, { strV01: row[2], strV02: row[3], strV03: row[4], strV04: row[5], strV06: row[6], strV07: row[7], strV08: row[8], strV09: row[9] });
+      condMap.value = cm;
+      orig.order = keyOrder();
+      done.push("기본정보(주문 조건)");
+    }
+    if (changed.value.text) {
+      const rows = textRows();
+      const res = await tpSaveText(groupCd.value, textStoreOf(userData, loadedStore.value), mc, rows);
+      if (res.data.RESULT_CD !== "00") throw new Error("상세·고시·팝업정보: " + (res.data.RESULT_NM || "저장 실패"));
+      const tm = new Map(textMap.value);
+      rows.forEach(([type, l, text]) => tm.set(tkey(type, mc, l), text));
+      textMap.value = tm;
+      orig.text = keyText();
+      done.push("상세·고시·팝업정보");
+    }
+    if (changed.value.link) {
+      const list = linkList();
+      const res = await tpSaveLinks(groupCd.value, loadedStore.value, [[mc, list.join(",")]]);
+      if (res.data.RESULT_CD !== "00") throw new Error("추천상품: " + (res.data.RESULT_NM || "저장 실패"));
+      const lm = new Map(linkMap.value);
+      lm.set(mc, list);
+      linkMap.value = lm;
+      orig.link = keyLink();
+      done.push("추천상품");
+    }
+    Swal.fire({ title: "저장 되었습니다.", text: done.join(", "), icon: "success", confirmButtonText: "확인" });
+  } catch (e) {
+    fail(done.length ? `일부만 저장되었습니다 (${done.join(", ")})` : "저장이 실패되었습니다.", e);
+  } finally {
+    store.state.loading = false;
+  }
+};
+
+/* ---------- 추천 그룹 만들기·수정 (MST37_078INS 와 같은 규칙) ---------- */
+const groupPopup = ref(false);
+const emptyGroup = () => ({ code: "", ko: "", en: "", zh: "", ja: "", menus: [] });
+const gform = ref(emptyGroup());
+const gOrigin = ref("");
+const addMenuCd = ref("");
+const gKey = (g) => JSON.stringify([g.ko, g.en, g.zh, g.ja, g.menus]);
+const gDirty = computed(() => gKey(gform.value) !== gOrigin.value);
+const setGroupForm = (g) => {
+  gform.value = { ...g, menus: [...g.menus] };
+  gOrigin.value = gKey(gform.value);
+  addMenuCd.value = "";
+};
+const linkCount = (code) => [...linkMap.value.values()].filter((list) => list.includes(String(code))).length;
+
+const openGroupPopup = () => {
+  if (!searched.value) return warn("조회를 먼저 진행해주세요.");
+  setGroupForm(emptyGroup());
+  groupPopup.value = true;
+};
+const confirmGroupDiscard = async () =>
+  !gDirty.value || (await ask("저장하지 않은 그룹 내용이 있습니다.", "입력한 그룹 내용을 버릴까요?"));
+const closeGroupPopup = async () => {
+  if (!(await confirmGroupDiscard())) return;
+  groupPopup.value = false;
+};
+const pickGroup = async (g) => {
+  if (gform.value.code === g.code) return;
+  if (!(await confirmGroupDiscard())) return;
+  setGroupForm(g);
+};
+const newGroup = async () => {
+  if (!(await confirmGroupDiscard())) return;
+  setGroupForm(emptyGroup());
+};
+const addMenu = () => {
+  if (!addMenuCd.value) return warn("메뉴를 선택하세요.");
+  if (gform.value.menus.length >= 21) return warn("추천 메뉴는 21개까지 넣을 수 있습니다.");
+  gform.value.menus.push(addMenuCd.value);
+  addMenuCd.value = "";
+};
+const moveMember = (i, d) => {
+  const list = gform.value.menus;
+  const j = i + d;
+  [list[i], list[j]] = [list[j], list[i]];
+};
+const reloadGroups = async () => {
+  const res = await tpGetGroups(groupCd.value, textStoreOf(userData, loadedStore.value), loadedStore.value);
+  if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "추천 그룹 조회 실패");
+  parseGroups(res);
+};
+
+const saveGroup = async () => {
+  const g = gform.value;
+  if (!String(g.ko).trim()) return warn("제목(국)을 입력하세요.");
+  for (const l of TP_LANGS) {
+    const msg = checkTpText(g[l.key], { max: 50 });
+    if (msg) return warn(`제목 (${LANG_SHORT[l.id]}): ${msg}`);
+  }
+  if (g.menus.length === 0) return warn("추천 메뉴를 하나 이상 넣으세요.");
+  if (g.menus.every((mc) => hidden.value.get(mc))) {
+    const ok = await ask("모든 메뉴가 숨겨집니다", "이 그룹의 메뉴가 전부 태블릿에서 숨겨지는 메뉴라 그룹이 보이지 않습니다. 그래도 저장할까요?", "저장");
+    if (!ok) return;
+  }
+  try {
+    store.state.loading = true;
+    const res = await tpSaveGroup(groupCd.value, textStoreOf(userData, loadedStore.value), g.code || 0, g, g.menus);
+    if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "저장 실패");
+    const code = String(res.data.CODE);
+    await reloadGroups();
+    const saved = groups.value.find((x) => x.code === code);
+    setGroupForm(saved || { ...g, code });
+    Swal.fire({ title: "그룹이 저장 되었습니다.", icon: "success", confirmButtonText: "확인" });
+  } catch (e) {
+    fail("저장이 실패되었습니다.", e);
+  } finally {
+    store.state.loading = false;
+  }
+};
+
+const deleteGroup = async () => {
+  const g = gform.value;
+  if (!g.code) return;
+  const affected = [...linkMap.value.entries()].filter(([, list]) => list.includes(g.code));
+  const ok = await ask(
+    `추천 그룹 '${g.ko}' 삭제`,
+    affected.length ? `이 매장에서 이 그룹을 붙인 메뉴 ${affected.length}개에서도 뺍니다. 삭제할까요?` : "삭제할까요?",
+    "삭제"
+  );
+  if (!ok) return;
+  try {
+    store.state.loading = true;
+    const res = await tpDeleteGroup(groupCd.value, textStoreOf(userData, loadedStore.value), g.code);
+    if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "삭제 실패");
+    if (affected.length) {
+      const rows = affected.map(([mc, list]) => [mc, list.filter((c) => c !== g.code).join(",")]);
+      const res2 = await tpSaveLinks(groupCd.value, loadedStore.value, rows);
+      if (res2.data.RESULT_CD !== "00") throw new Error(res2.data.RESULT_NM || "연결 정리 실패");
+      const lm = new Map(linkMap.value);
+      rows.forEach(([mc, s]) => lm.set(mc, s ? s.split(",") : []));
+      linkMap.value = lm;
+    }
+    // 열어 둔 메뉴에서도 빼고, 저장된 값도 맞춤
+    if (cur.value) {
+      const i = f.links.indexOf(g.code);
+      if (i >= 0) f.links.splice(i, 1);
+      if (f.links.length === 0) f.rcmdUse = false;
+      orig.link = (linkMap.value.get(cur.value.menuCd) || []).join(",");
+    }
+    await reloadGroups();
+    setGroupForm(emptyGroup());
+    Swal.fire({ title: "삭제 되었습니다.", icon: "success", confirmButtonText: "확인" });
+  } catch (e) {
+    fail("삭제가 실패되었습니다.", e);
+  } finally {
+    store.state.loading = false;
+  }
+};
+
+/* ---------- 로고·대기화면 ---------- */
+const deployIdle = () => {
+  if (!isRealStore(storeCd.value)) return warn("매장을 선택하세요.");
+  return idleRef.value?.deploy();
+};
 </script>
 
 <style scoped>
-.mst73-page {
-  --mst73-label-col: 7rem;
-  --mst73-item-gap: 0.75rem;
-  --mst73-control-border: #cbd5e1;
-  --mst73-control-focus-border: #3b82f6;
-  --mst73-control-h: 1.75rem;
-  --mst73-control-radius: 0.375rem;
-  --mst73-cell-py: 0.125rem;
-}
-
-.mst73-search-grid {
-  width: 100%;
-  min-width: 0;
-  --mst73-control-h: 2rem;
-}
-
-.mst73-search-grid .mst73-cell {
-  max-width: 52rem;
-}
-
-.mst73-filter-stack {
-  width: 100%;
-  min-width: 0;
+@import "./MST37_tp.css";
+.tp-sections {
   display: flex;
-  flex-direction: column;
-  gap: var(--mst73-item-gap);
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  border-bottom: 1px solid #d1d5db;
 }
-
-.mst73-cell {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--mst73-item-gap);
+.tp-section {
+  padding: 0.45rem 1.4rem;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-radius: 0.375rem 0.375rem 0 0;
+  color: #4b5563;
+  font-size: 0.9rem;
 }
-
-.mst73-sg-label {
-  flex: 0 0 var(--mst73-label-col);
-  width: var(--mst73-label-col);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  font-size: 1rem;
-  font-weight: 600;
-  line-height: 1.25;
-  color: rgb(17 24 39);
-}
-
-.mst73-cell-field {
-  min-width: 0;
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  width: 100%;
-}
-
-.mst73-control {
-  box-sizing: border-box;
-  height: var(--mst73-control-h);
-  min-height: var(--mst73-control-h);
-  max-height: var(--mst73-control-h);
-  width: 100%;
-  min-width: 0;
-  border-radius: var(--mst73-control-radius);
-  border: 1px solid var(--mst73-control-border);
+.tp-section.is-active {
+  border-color: #d1d5db;
   background: #fff;
-  padding: 0 0.5rem;
-  font-size: 0.875rem;
-  line-height: 1;
-}
-
-.mst73-page select.mst73-control,
-.mst73-page input.mst73-control {
-  border: 1px solid var(--mst73-control-border) !important;
-  border-radius: var(--mst73-control-radius) !important;
-}
-
-.mst73-control:focus,
-.mst73-control:focus-visible {
-  border-color: var(--mst73-control-focus-border) !important;
-  outline: none;
-  box-shadow: 0 0 0 2px rgb(59 130 246 / 0.25);
-}
-
-.mst73-control:disabled {
-  background: #f3f4f6;
-}
-
-.mst73-pick-slot :deep(> .flex) {
-  width: 100%;
-  min-width: 0;
-  margin-left: 0 !important;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.5rem !important;
-}
-
-.mst73-pick-slot :deep(> .flex > div.shrink-0.font-semibold) {
-  display: none !important;
-}
-
-.mst73-pick-slot :deep(select),
-.mst73-pick-slot :deep(.pickstore-vs-shell) {
-  box-sizing: border-box;
-  height: var(--mst73-control-h) !important;
-  min-height: var(--mst73-control-h) !important;
-  max-height: var(--mst73-control-h) !important;
-  border: 1px solid var(--mst73-control-border) !important;
-  border-radius: var(--mst73-control-radius) !important;
-}
-
-.mst73-section-title {
-  font-size: 1.125rem;
-  font-weight: 700;
-  line-height: 1.25rem;
   color: #111827;
+  font-weight: 700;
+  margin-bottom: -1px;
 }
-
-.mst73-detail-panel {
-  --mst73-detail-control-h: 1.625rem;
-  --mst73-detail-font: 0.8125rem;
-  --mst73-detail-row-h: 2.5rem;
-  --mst73-detail-cell-py: 0.4375rem;
-  --mst73-detail-scrollbar-thumb: #1e40af;
-  --mst73-detail-scrollbar-thumb-hover: #1e3a8a;
-  --mst73-detail-scrollbar-track: #e8eef7;
-  scrollbar-width: auto;
-  scrollbar-color: var(--mst73-detail-scrollbar-thumb) var(--mst73-detail-scrollbar-track);
-}
-
-.mst73-detail-panel::-webkit-scrollbar {
-  width: 0.75rem;
-}
-
-.mst73-detail-panel::-webkit-scrollbar-track {
-  background: var(--mst73-detail-scrollbar-track);
-  border-radius: 0.375rem;
-}
-
-.mst73-detail-panel::-webkit-scrollbar-thumb {
-  background: var(--mst73-detail-scrollbar-thumb);
-  border-radius: 0.375rem;
-  border: 2px solid var(--mst73-detail-scrollbar-track);
-}
-
-.mst73-form-grid {
+.tp-body {
   display: grid;
-  grid-template-columns: var(--mst73-label-col) minmax(0, 1fr) var(--mst73-label-col) minmax(0, 1fr);
-  grid-auto-rows: var(--mst73-detail-row-h, 2.5rem);
-  border: 1px solid #d1d5db;
-  border-radius: 0.5rem;
-  overflow: hidden;
-  background: #fff;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: 1rem;
+  margin-top: 0.75rem;
 }
-
-.mst73-detail-panel .mst73-form-grid > * {
-  box-sizing: border-box;
-  min-height: var(--mst73-detail-row-h);
-  align-self: stretch;
-}
-
-.mst73-form-label {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--mst73-detail-row-h, 2rem);
-  padding: var(--mst73-detail-cell-py, 0.1875rem) 0.375rem;
+.tp-list {
+  height: 68vh;
+  overflow: auto;
   border: 1px solid #e5e7eb;
-  background: #edf2f7;
-  color: #5c5c5c;
-  font-size: var(--mst73-detail-font, 0.8125rem);
-  font-weight: 600;
-  line-height: 1.25;
-  text-align: center;
-  word-break: keep-all;
+  border-radius: 0.375rem;
 }
-
-.mst73-form-label--required {
-  color: #2563eb;
+.tp-editor {
+  height: 68vh;
+  overflow: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+.tp-editor__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+.tp-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  border-bottom: 2px solid #1f2937;
+  margin-bottom: 0.75rem;
+}
+.tp-tab {
+  padding: 0.4rem 0.9rem;
+  border-radius: 0.375rem 0.375rem 0 0;
+  background: #f3f4f6;
+  color: #4b5563;
+  font-size: 0.85rem;
+}
+.tp-tab.is-active {
+  background: #1f2937;
+  color: #fff;
   font-weight: 700;
 }
-
-.mst73-form-label--with-info {
-  gap: 0.375rem;
-}
-
-.mst73-form-value {
-  display: flex;
+.tp-tab__err {
+  display: inline-flex;
   align-items: center;
-  min-height: var(--mst73-detail-row-h, 2rem);
-  min-width: 0;
-  padding: var(--mst73-detail-cell-py, 0.1875rem) 0.375rem;
-  border: 1px solid #e5e7eb;
-  background: #fff;
+  justify-content: center;
+  width: 0.95rem;
+  height: 0.95rem;
+  margin-left: 0.3rem;
+  border-radius: 9999px;
+  background: #dc2626;
+  color: #fff;
+  font-size: 0.65rem;
 }
-
-.mst73-form-value--inline {
+.tp-form__row {
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.55rem 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+.tp-form__label {
+  flex: 0 0 8.5rem;
+  padding-top: 0.35rem;
+  font-weight: 600;
+  font-size: 0.875rem;
+}
+.tp-form__field {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+}
+.tp-form__field .tp-note {
+  margin-top: 0.25rem;
+}
+.tp-line {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.5rem 0.875rem;
+  gap: 0.5rem 1rem;
+  margin: 0.2rem 0;
 }
-
-.mst73-detail-panel .mst73-form-value--inline label {
+.tp-err {
+  margin-top: 0.3rem;
+  color: #dc2626;
+  font-size: 0.8rem;
+}
+.tp-warn-text {
+  margin-top: 0.2rem;
+  color: #b45309;
+  font-size: 0.78rem;
+}
+.tp-count {
+  text-align: right;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+span.tp-count {
+  text-align: left;
+}
+.tp-dot {
+  color: #2563eb;
+  font-size: 0.65rem;
+}
+.tp-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+.tp-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  font-size: var(--mst73-detail-font);
-  line-height: 1.25;
-  white-space: nowrap;
-  color: #374151;
-  flex-shrink: 0;
+  border-radius: 9999px;
+  padding: 0.05rem 0.6rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: #fff;
+  color: #9ca3af;
+  border: 1px dashed #d1d5db;
 }
-
-.mst73-detail-panel .mst73-form-value--inline input[type="radio"],
-.mst73-detail-panel .mst73-form-value--inline input[type="checkbox"] {
-  width: 0.875rem;
-  height: 0.875rem;
-  min-height: 0;
-  margin: 0;
-  flex-shrink: 0;
-  accent-color: #5782ff;
+.tp-chip.is-on {
+  color: #e4002b;
+  border: 1px solid #e4002b;
 }
-
-.mst73-field-span3 {
-  grid-column: 2 / -1;
-  min-width: 0;
+.tp-chip.is-unknown {
+  color: #6b7280;
+  border: 1px solid #9ca3af;
+  background: #f3f4f6;
 }
-
-.mst73-detail-panel .mst73-form-grid .mst73-control {
-  height: var(--mst73-detail-control-h);
-  min-height: var(--mst73-detail-control-h);
-  max-height: var(--mst73-detail-control-h);
-  font-size: var(--mst73-detail-font);
-  line-height: 1.2;
-}
-
-.mst73-control--qty {
-  width: 4.5rem;
-  max-width: 4.5rem;
-  text-align: center;
-}
-
-.mst73-sub-btn {
+.tp-chip__no {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  height: 2rem;
-  padding: 0 0.875rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.2;
-  white-space: nowrap;
-  color: #374151;
-  border: 1px solid #6b7280;
-  border-radius: 0.375rem;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 9999px;
+  background: #e4002b;
+  color: #fff;
+  font-size: 0.65rem;
+}
+.tp-langs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.25rem;
+}
+.tp-lang {
+  padding: 0.2rem 0.75rem;
+  border: 1px solid #d1d5db;
+  border-radius: 9999px;
+  font-size: 0.8rem;
+  color: #4b5563;
   background: #fff;
 }
-
-.mst73-sub-btn:hover:not(:disabled) {
-  background: #eff6ff;
-  border-color: #60a5fa;
-  color: #1d4ed8;
-}
-
-.mst73-detail-panel .mst73-form-grid .mst73-sub-btn {
-  font-size: var(--mst73-detail-font);
-}
-
-.mst73-info-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 0.75rem;
-  height: 0.75rem;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  flex-shrink: 0;
-  padding: 0;
-}
-
-.mst73-info-btn__icon {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.mst73-info-tooltip-host {
-  position: relative;
-  display: inline-flex;
-  vertical-align: middle;
-}
-
-.mst73-info-tooltip {
-  position: absolute;
-  left: 50%;
-  top: calc(100% + 0.375rem);
-  z-index: 30;
-  width: max-content;
-  max-width: 14rem;
-  transform: translateX(-50%);
-  border-radius: 0.375rem;
-  background-color: #1e293b;
-  padding: 0.375rem 0.5rem;
-  font-size: 0.6875rem;
-  font-weight: 500;
-  line-height: 1.35;
+.tp-lang.is-active {
+  border-color: #1f2937;
+  background: #1f2937;
   color: #fff;
-  text-align: center;
-  box-shadow: 0 4px 12px rgb(0 0 0 / 0.18);
-  pointer-events: none;
-  white-space: nowrap;
 }
-
-.mst73-hint {
-  color: #6b7280;
-  font-size: var(--mst73-detail-font, 0.8125rem);
+.tp-kv {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-bottom: 0.3rem;
 }
-
-.mst73-empty {
+.tp-subtable {
+  margin-top: 0.5rem;
+  border: 1px solid #e5e7eb;
+}
+.tp-member {
+  display: inline-block;
+  margin: 0.1rem 0.25rem 0.1rem 0;
+  padding: 0 0.45rem;
+  border-radius: 0.25rem;
+  background: #f3f4f6;
+  font-size: 0.78rem;
+}
+.tp-member.is-hidden {
+  color: #9ca3af;
+  text-decoration: line-through;
+}
+.tp-btn--primary {
+  background: #1f2937;
+  border-color: #1f2937;
+  color: #fff;
+}
+.tp-btn--primary:hover {
+  background: #374151;
+}
+.tp-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 16rem;
-  border: 1px solid #d1d5db;
+  background: rgba(0, 0, 0, 0.35);
+}
+.tp-modal__box {
+  width: min(70rem, 94vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
   border-radius: 0.5rem;
-  background: #f9fafb;
-  color: #6b7280;
-  font-size: 0.9375rem;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
 }
-
-.mst73-list-head,
-.mst73-list-row {
-  display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
-  gap: 0.5rem;
+.tp-modal__head {
+  display: flex;
+  justify-content: space-between;
   align-items: center;
-  padding: 0 0.75rem;
-  min-height: 2.25rem;
-}
-
-.mst73-list-head {
-  background: #edf2f7;
-  color: #5c5c5c;
-  font-size: 0.8125rem;
-  font-weight: 700;
+  padding: 0.75rem 1rem;
   border-bottom: 1px solid #e5e7eb;
 }
-
-.mst73-list-body {
-  height: 100%;
+.tp-modal__body {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 1rem;
+  padding: 1rem;
+  overflow: hidden;
+  min-height: 0;
+}
+.tp-modal__list,
+.tp-modal__edit {
+  max-height: 72vh;
   overflow: auto;
 }
-
-.mst73-list-row {
-  width: 100%;
-  border: 0;
+.tp-memberrow {
+  padding: 0.2rem 0;
   border-bottom: 1px solid #f3f4f6;
-  background: #fff;
-  color: #111827;
-  font-size: 0.8125rem;
-  text-align: left;
-  cursor: pointer;
-}
-
-.mst73-list-row:hover {
-  background: #eff6ff;
-}
-
-.mst73-list-row.is-active {
-  background: #dbeafe;
-  color: #1d4ed8;
-  font-weight: 600;
-}
-
-.mst73-list-empty {
-  padding: 2rem 0.75rem;
-  color: #9ca3af;
-  font-size: 0.8125rem;
-  text-align: center;
-}
-
-@media (max-width: 1024px) {
-  .mst73-form-grid {
-    grid-template-columns: 7rem minmax(0, 1fr);
-  }
-
-  .mst73-field-span3 {
-    grid-column: 2;
-  }
+  gap: 0.35rem;
 }
 </style>
