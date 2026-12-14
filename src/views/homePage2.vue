@@ -65,6 +65,13 @@
                 <div class="icon"></div>
                 <div class="f20 text">전년 월누계 대비실적</div>
               </div>
+              <!-- 2026-12-14 요청: 그래프를 팝업으로 크게 보기 -->
+              <button type="button" class="pnc-sub-btn" @click="openChartZoom">
+                <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                크게보기
+              </button>
             </div>
             <div class="chart-box">
               <Chart
@@ -130,6 +137,43 @@
       <!-- grid-area, grid-fixed -->
     </div>
     <!-- page-scroll -->
+
+    <!-- 2026-12-14 요청: 전년 월누계 대비실적 그래프 크게 보기 팝업 -->
+    <Teleport to="body">
+      <div
+        v-if="showChartZoom"
+        class="fixed inset-0 bg-black bg-opacity-50 z-[10050]">
+        <!-- 제목 줄을 끌어 옮기고, 오른쪽 아래 모서리를 끌어 크기를 바꾼다 -->
+        <div
+          ref="chartZoomEl"
+          class="hp-chart-zoom"
+          :style="{ left: chartZoomPos.x + 'px', top: chartZoomPos.y + 'px' }">
+          <div class="hp-notice-modal-header hp-chart-zoom-head" @pointerdown="startChartZoomDrag">
+            <div class="title-section !mb-0">
+              <div class="icon"></div>
+              <div class="f20 text">전년 월누계 대비실적</div>
+            </div>
+            <button type="button" class="pnc-sub-btn pnc-sub-btn--gray" @click="showChartZoom = false">
+              <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" />
+                <path d="M9 9l6 6M15 9l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+              </svg>
+              닫기
+            </button>
+          </div>
+          <div class="hp-chart-zoom-body">
+            <Chart
+              class="!h-full !w-full"
+              :type="'line'"
+              :labels="labels"
+              :label="label"
+              :datas="datas"
+              :showDataLabel="false"
+            ></Chart>
+          </div>
+        </div>
+      </div>
+    </Teleport>
 
     <!-- 2026-12-10: 본문(po-content, z-index 1) 안에 있으면 상단 메뉴·왼쪽 메뉴가 팝업 위로 올라와 눌림 → body 로 옮겨 맨 앞에 -->
     <Teleport to="body">
@@ -264,6 +308,39 @@ import { useStore } from "vuex";
 import { fixNoticeHtml, hideLocalImages } from "@/utils/noticeAssetUrl";
 
 const store = useStore();
+
+/** 전년 월누계 대비실적 그래프 크게 보기 팝업 (2026-12-14) */
+const showChartZoom = ref(false);
+const chartZoomEl = ref(null);
+const chartZoomPos = reactive({ x: 0, y: 0 });
+/** 열 때마다 화면 가운데·기본 크기로 (크기는 스타일의 기본값과 같은 계산) */
+const openChartZoom = () => {
+  const w = Math.min(window.innerWidth * 0.94, 1500);
+  const h = Math.min(window.innerHeight * 0.88, 820);
+  chartZoomPos.x = Math.max((window.innerWidth - w) / 2, 0);
+  chartZoomPos.y = Math.max((window.innerHeight - h) / 2, 0);
+  showChartZoom.value = true;
+};
+/** 제목 줄을 끌어 팝업을 옮긴다 (팝업공지 startPopupDrag 와 같은 방식) */
+const startChartZoomDrag = (e) => {
+  if (e.button !== 0 || e.target.closest("button")) return;
+  const el = chartZoomEl.value;
+  if (!el) return;
+  const rect = el.getBoundingClientRect();
+  const ox = e.clientX - rect.left;
+  const oy = e.clientY - rect.top;
+  const move = (ev) => {
+    chartZoomPos.x = Math.min(Math.max(ev.clientX - ox, 80 - rect.width), window.innerWidth - 80);
+    chartZoomPos.y = Math.min(Math.max(ev.clientY - oy, 0), window.innerHeight - 48);
+  };
+  const up = () => {
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", up);
+  };
+  window.addEventListener("pointermove", move);
+  window.addEventListener("pointerup", up);
+  e.preventDefault();
+};
 
 /** 홈 매출 분석 대시보드 노출은 `matchesSalesAnalysisHomeTempBypass` (`salesAnalysisDashboardApi.js`)만 따름 */
 /** @param {Record<string, unknown>|unknown} u userData */
@@ -1014,6 +1091,38 @@ const formatNumber = (num) => {
   display: grid;
   grid-template-rows: auto auto minmax(0, 1fr);
   gap: 0.75rem;
+}
+
+/* 2026-12-14 전년 월누계 대비실적 그래프 크게 보기 팝업 */
+.hp-chart-zoom {
+  position: fixed;
+  width: min(94vw, 1500px);
+  height: min(88vh, 820px);
+  min-width: 22rem;
+  min-height: 16rem;
+  max-width: 100vw;
+  max-height: 100vh;
+  resize: both;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.18);
+  padding: 1rem;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.75rem;
+}
+
+.hp-chart-zoom-head {
+  cursor: move;
+  user-select: none;
+}
+
+.hp-chart-zoom-body {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
 }
 
 .hp-notice-modal-header {
