@@ -31,7 +31,7 @@
           @update:storeGroup="(e) => (groupCd = e)"
           @update:storeCd="onStore"></PickStore>
       </div>
-      <span class="tp-note">태그는 메뉴 사진 왼쪽 위에 흰 알약 모양으로 보입니다 (테마2). 메뉴당 2개 안팎을 권합니다.</span>
+      <span class="tp-note">뱃지는 메뉴 사진 왼쪽 위에 흰 알약 모양으로 보입니다 (테마2). 메뉴당 2개 안팎을 권합니다.</span>
     </div>
 
     <div class="tp-body">
@@ -50,7 +50,7 @@
           </thead>
           <tbody>
             <tr v-if="tags.length === 0">
-              <td colspan="6" class="tp-empty">{{ searched ? "등록된 태그가 없습니다. 신규를 눌러 만드세요." : "조회 버튼을 눌러 주세요." }}</td>
+              <td colspan="6" class="tp-empty">{{ searched ? "등록된 뱃지가 없습니다. 신규를 눌러 만드세요." : "조회 버튼을 눌러 주세요." }}</td>
             </tr>
             <tr
               v-for="t in tags"
@@ -72,12 +72,12 @@
       <!-- 입력 -->
       <div class="tp-form" :class="'is-' + mode">
         <div class="tp-form__title">
-          <span v-if="mode === 'none'">태그 입력</span>
+          <span v-if="mode === 'none'">뱃지 입력</span>
           <span v-else-if="mode === 'new'" class="tp-mode tp-mode--new">신규 등록 중</span>
-          <span v-else class="tp-mode tp-mode--edit">태그 {{ form.code }} 수정 중</span>
+          <span v-else class="tp-mode tp-mode--edit">뱃지 {{ form.code }} 수정 중</span>
         </div>
         <div v-if="mode === 'none'" class="tp-form__guide">
-          위의 <b>신규</b> 버튼을 누르거나<br />왼쪽 목록에서 태그를 고르세요.
+          위의 <b>신규</b> 버튼을 누르거나<br />왼쪽 목록에서 뱃지를 고르세요.
         </div>
         <div v-for="l in TP_LANGS" :key="l.key" class="tp-form__row">
           <label class="tp-form__label">
@@ -94,12 +94,12 @@
         </div>
         <div v-if="mode !== 'none'" class="tp-form__row">
           <label class="tp-form__label">미리보기</label>
-          <span class="tp-pill">{{ form.ko || "태그" }}</span>
+          <span class="tp-pill">{{ form.ko || "뱃지" }}</span>
         </div>
         <ul class="tp-help">
           <li>한국어는 꼭 넣어야 합니다. 번역이 없으면 영어, 그다음 한국어로 보입니다.</li>
           <li>이모지(🔥 등)와 | 문자는 쓸 수 없습니다. ★ ♥ ✔ 같은 기호는 됩니다.</li>
-          <li>태그를 지우면 그 태그를 단 메뉴에서도 함께 빠집니다.</li>
+          <li>뱃지를 지우면 그 뱃지를 단 메뉴에서도 함께 빠집니다.</li>
         </ul>
       </div>
     </div>
@@ -192,7 +192,7 @@ const newTag = async () => {
 
 const saveButton = async () => {
   if (!searched.value) return warn("조회를 먼저 진행해주세요.");
-  if (mode.value === "none") return warn("신규 버튼을 누르거나 목록에서 태그를 고르세요.");
+  if (mode.value === "none") return warn("신규 버튼을 누르거나 목록에서 뱃지를 고르세요.");
   const f = form.value;
   if (!String(f.ko).trim()) return warn("한국어 이름을 입력하세요.");
   for (const l of TP_LANGS) {
@@ -200,7 +200,7 @@ const saveButton = async () => {
     if (msg) return warn(`${l.label}: ${msg}`);
   }
   const dup = tags.value.find((t) => t.code !== f.code && t.ko.trim() === f.ko.trim());
-  if (dup) return warn(`같은 이름의 태그가 이미 있습니다. (코드 ${dup.code})`);
+  if (dup) return warn(`같은 이름의 뱃지가 이미 있습니다. (코드 ${dup.code})`);
 
   try {
     store.state.loading = true;
@@ -219,11 +219,11 @@ const saveButton = async () => {
 
 const deleteButton = async () => {
   const f = form.value;
-  if (mode.value !== "edit" || !f.code) return warn("지울 태그를 목록에서 고르세요.");
+  if (mode.value !== "edit" || !f.code) return warn("지울 뱃지를 목록에서 고르세요.");
   const cur = tags.value.find((t) => t.code === f.code);
   const r = await Swal.fire({
-    title: `태그 '${cur?.ko ?? f.code}' 삭제`,
-    text: cur?.usage ? `이 태그를 단 메뉴 ${cur.usage}개에서도 빠집니다. 삭제할까요?` : "삭제할까요?",
+    title: `뱃지 '${cur?.ko ?? f.code}' 삭제`,
+    text: cur?.usage ? `이 뱃지를 단 메뉴 ${cur.usage}개에서도 빠집니다. 삭제할까요?` : "삭제할까요?",
     icon: "warning",
     showCancelButton: true,
     confirmButtonText: "삭제",

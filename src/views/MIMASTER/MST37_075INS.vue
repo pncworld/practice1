@@ -61,9 +61,9 @@
       </select>
       <button type="button" class="tp-btn" @click="applyBulk((r) => (r.spicy = bulkSpicy))">적용</button>
       <span class="tp-sep"></span>
-      <span class="tp-label">태그</span>
+      <span class="tp-label">뱃지</span>
       <select v-model="bulkTag" class="tp-input w-36">
-        <option value="">태그 선택</option>
+        <option value="">뱃지 선택</option>
         <option v-for="t in tags" :key="t.code" :value="String(t.code)">{{ t.name }}</option>
       </select>
       <button type="button" class="tp-btn" @click="applyBulkTag(true)">달기</button>
@@ -89,7 +89,7 @@
             <th class="w-28">맵기</th>
             <th class="w-16">19세</th>
             <th class="w-32">정가</th>
-            <th>태그 (누른 순서대로 표시)</th>
+            <th>뱃지 (누른 순서대로 표시)</th>
           </tr>
         </thead>
         <tbody>
@@ -131,7 +131,7 @@
                   type="button"
                   class="tp-tag"
                   :class="{ 'is-on': row.tags.includes(t.code) }"
-                  :title="t.storeOnly ? '이 매장 전용 태그' : '공통 태그'"
+                  :title="t.storeOnly ? '이 매장 전용 뱃지' : '공통 뱃지'"
                   @click="toggleTag(row, t.code)">
                   <span v-if="row.tags.includes(t.code)" class="tp-tag__no">{{ row.tags.indexOf(t.code) + 1 }}</span>
                   {{ t.name }}
@@ -141,11 +141,11 @@
                   :key="'u' + c"
                   type="button"
                   class="tp-tag is-unknown"
-                  title="이름이 없는 태그 코드라 태블릿에 보이지 않습니다. 누르면 뺍니다."
+                  title="이름이 없는 뱃지 코드라 태블릿에 보이지 않습니다. 누르면 뺍니다."
                   @click="toggleTag(row, c)">
                   #{{ c }} 이름없음 ✕
                 </button>
-                <span v-if="tags.length === 0" class="text-xs text-gray-400">등록된 태그가 없습니다 (태그 관리에서 등록)</span>
+                <span v-if="tags.length === 0" class="text-xs text-gray-400">등록된 뱃지가 없습니다 (뱃지 관리에서 등록)</span>
               </div>
             </td>
           </tr>
@@ -312,7 +312,7 @@ const applyBulk = (fn) => {
   list.forEach(fn);
 };
 const applyBulkTag = (on) => {
-  if (bulkTag.value === "") return warn("태그를 선택하세요.");
+  if (bulkTag.value === "") return warn("뱃지를 선택하세요.");
   const c = Number(bulkTag.value);
   applyBulk((r) => {
     const has = r.tags.includes(c);
