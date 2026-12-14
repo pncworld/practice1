@@ -171,7 +171,8 @@ export function loadSalesAiScope(userOverride) {
         // 서버 허용 여부만 기억한다. 메뉴코드등록 화면 권한은 왼쪽 메뉴가 늦게 불러와질 수 있어 등록 요청 때 확인한다
         state.canRegisterMenu = data.MENU_REG_YN === "Y";
         state.menuRegMsg = data.MENU_REG_MSG || "";
-        state.useCrm = data.CRM_YN === "Y";
+        // 멤버십 사용 브랜드라도 고객정보 화면 권한이 없는 계정(CRM_AUTH_YN = N)은 고객 예시·안내를 보여 주지 않는다 (2026-12-14 요청). 값이 없으면(옛 서버) 기존대로
+        state.useCrm = data.CRM_YN === "Y" && data.CRM_AUTH_YN !== "N";
         state.useTool = data.TOOL_YN === "Y";
         state.aiVer = data.AI_VER || "";
         state.enabled = true;
