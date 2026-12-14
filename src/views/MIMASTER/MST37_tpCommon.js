@@ -5,6 +5,7 @@
 # Date : 2026-12-04
 ################################################################################*/
 import { getMenuCodeEnroll, getMenuList } from "@/api/master";
+import store from "@/store";
 
 /** 다국어 언어 (lngLanguageID) */
 export const TP_LANGS = [
@@ -36,7 +37,11 @@ export const isRealStore = (storeCd) => {
  * 반환 : { menus: [{menuCd, menuNm, lngPrice, inactive, majorGroupCd, majorGroupNm, subGroupCd, subGroupNm}], mainGroups, subGroups }
  */
 export const loadTpMenus = async (groupCd, storeCd) => {
-  const [resCode, resMenu] = await Promise.all([getMenuCodeEnroll(groupCd, storeCd), getMenuList(groupCd, storeCd)]);
+  /* 공통 메뉴 매장그룹(lngCommonMenu 1)은 메뉴가 매장코드 0 에만 있다 (다른 메뉴 화면과 같은 규칙).
+     메뉴 목록만 0 에서 가져오고, 속성 저장은 고른 매장 그대로 */
+  const u = store.state.userData || {};
+  const menuStoreCd = String(u.intCommonMenu ?? u.lngCommonMenu) === "1" ? "0" : storeCd;
+  const [resCode, resMenu] = await Promise.all([getMenuCodeEnroll(groupCd, menuStoreCd), getMenuList(groupCd, menuStoreCd)]);
   const mainGroups = resMenu.data.menuGroup || [];
   const subGroups = resMenu.data.submenuGroup || [];
   const mainNm = new Map(mainGroups.map((g) => [String(g.GroupCd), g.majorGroupNm]));
