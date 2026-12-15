@@ -301,16 +301,25 @@ const showPopup = ref(false);
 /** 비제어 input과 동기 — Vue는 IME 조합 중 :value를 갱신하지 않아 한글이 남는 문제가 있음 */
 const bonusPointInputRef = ref(null);
 
+/** 2026-12-15 요청: 마이너스(차감) 다시 허용 — 맨 앞의 '-' 하나만 받고 나머지는 숫자만 */
+const toBonusValue = (raw) => {
+  const s = String(raw ?? "");
+  const neg = s.includes("-"); // '-' 는 맨 앞에만 들어가므로, 있으면 차감
+  const digits = s.replace(/\D/g, "");
+  return (neg ? "-" : "") + digits;
+};
+
 const bonusPointDisplay = computed(() => {
-  const d = String(pcond2.value ?? "").replace(/\D/g, "");
-  if (!d) return "";
-  return d.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const v = toBonusValue(pcond2.value);
+  const neg = v.startsWith("-");
+  const d = neg ? v.slice(1) : v;
+  if (!d) return neg ? "-" : "";
+  return (neg ? "-" : "") + d.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 });
 
 const applyBonusInputFromDom = (el) => {
   if (!el) return;
-  const digits = String(el.value ?? "").replace(/\D/g, "");
-  pcond2.value = digits;
+  pcond2.value = toBonusValue(el.value);
   const formatted = bonusPointDisplay.value;
   if (el.value !== formatted) {
     el.value = formatted;
@@ -335,20 +344,25 @@ const displayCaretToDigitIndex = (display, caret) => {
   let n = 0;
   const upto = Math.min(Math.max(0, caret), display.length);
   for (let i = 0; i < upto; i++) {
-    if (display[i] !== ",") n++;
+    if (display[i] >= "0" && display[i] <= "9") n++;
   }
   return n;
 };
 
-const mergeBonusPaste = (el, pasteDigits) => {
-  if (pasteDigits == null || pasteDigits === "") return;
+const mergeBonusPaste = (el, pasteText) => {
+  const pasteDigits = String(pasteText ?? "").replace(/\D/g, "");
   const display = bonusPointDisplay.value;
   const start = el.selectionStart ?? 0;
   const end = el.selectionEnd ?? start;
-  const d = String(pcond2.value ?? "").replace(/\D/g, "");
+  const cur = toBonusValue(pcond2.value);
+  let neg = cur.startsWith("-");
+  // 맨 앞에 '-' 로 시작하는 값을 붙여 넣으면 차감으로 본다
+  if (start === 0 && /^\s*-/.test(String(pasteText ?? ""))) neg = true;
+  if (!pasteDigits && !neg) return;
+  const d = neg && cur.startsWith("-") ? cur.slice(1) : cur;
   const a = displayCaretToDigitIndex(display, start);
   const b = displayCaretToDigitIndex(display, end);
-  pcond2.value = d.slice(0, a) + pasteDigits + d.slice(b);
+  pcond2.value = (neg ? "-" : "") + d.slice(0, a) + pasteDigits + d.slice(b);
   nextTick(() => {
     if (el) el.value = bonusPointDisplay.value;
   });
@@ -364,7 +378,18 @@ const onBonusPointBeforeInput = (e) => {
     e.preventDefault();
     return;
   }
-  if (t === "insertText" && e.data != null && /\D/.test(e.data)) {
+  if (t === "insertText" && e.data != null && /[^\d-]/.test(e.data)) {
+    e.preventDefault();
+    return;
+  }
+  // '-' 앞(맨 앞)에는 아무것도 넣지 않는다
+  const el = e.target;
+  if (
+    t === "insertText" &&
+    String(el.value ?? "").startsWith("-") &&
+    (el.selectionStart ?? 0) === 0 &&
+    (el.selectionEnd ?? 0) === 0
+  ) {
     e.preventDefault();
   }
 };
@@ -395,7 +420,18 @@ const onBonusPointKeydown = (e) => {
     "Enter",
   ]);
   if (passKeys.has(e.key)) return;
-  if (e.key.length === 1 && e.key >= "0" && e.key <= "9") return;
+  if (e.key.length === 1 && e.key >= "0" && e.key <= "9") {
+    // '-' 앞에는 숫자를 넣지 않는다 (예: 커서가 맨 앞인 '-100' 에서 5 → '5-100' 방지)
+    const el = e.target;
+    const v = String(el.value ?? "");
+    if (v.startsWith("-") && (el.selectionStart ?? 0) === 0 && (el.selectionEnd ?? 0) === 0) e.preventDefault();
+    return;
+  }
+  // '-' 는 맨 앞에서 한 번만 (차감)
+  if (e.key === "-") {
+    const el = e.target;
+    if ((el.selectionStart ?? 0) === 0 && !String(el.value ?? "").slice(el.selectionEnd ?? 0).includes("-")) return;
+  }
   e.preventDefault();
 };
 
@@ -405,7 +441,7 @@ const onBonusPointPaste = (e) => {
     e.clipboardData?.getData("text/plain") ??
     (typeof window !== "undefined" ? window.clipboardData?.getData("Text") : "") ??
     "";
-  mergeBonusPaste(e.target, String(raw).replace(/\D/g, ""));
+  mergeBonusPaste(e.target, String(raw));
 };
 
 watch(pcond2, () => {
@@ -531,7 +567,7 @@ const lngCustNo = async (e) => {
 const checkCard = ref(false);
 
 const saveButton = async () => {
-  if (selectedCustNo.value == null || selectedCustNo.value == undefined) {
+  if (selectedCustNo.value == null || String(selectedCustNo.value).trim() === "") {
     Swal.fire({
       title: "경고",
       text: "조회를 먼저해주세요.",
@@ -542,7 +578,10 @@ const saveButton = async () => {
     return;
   }
 
-  if (pcond2.value === undefined || pcond2.value === null || pcond2.value === "") {
+  // 정수만 (마이너스 = 차감). 소수점·0 은 저장하지 않는다
+  const bonusVal = toBonusValue(pcond2.value);
+  const point = /^-?\d+$/.test(bonusVal) ? Number(bonusVal) : NaN;
+  if (!Number.isInteger(point) || point === 0 || Math.abs(point) > 2147483647) {
     Swal.fire({
       title: "경고",
       text: "보너스포인트를 먼저 입력해주세요.",
@@ -553,27 +592,111 @@ const saveButton = async () => {
     return;
   }
 
+  if (saving.value) return; // 저장 중 다시 눌러 두 번 들어가는 것을 막는다
+
+  const pointText = Math.abs(point).toLocaleString();
+  if (point < 0) {
+    // 차감은 잔여포인트를 넘을 수 없다 (잔여포인트가 마이너스가 되지 않게)
+    const remText = String(pcond11.value ?? "").replace(/,/g, "").trim();
+    const remPoint = Number(remText);
+    if (remText !== "" && Number.isFinite(remPoint) && remPoint + point < 0) {
+      Swal.fire({
+        title: "경고",
+        text: `잔여포인트(${remPoint.toLocaleString()}점)보다 많이 차감할 수 없습니다.`,
+        icon: "warning",
+        confirmButtonText: "확인",
+      });
+      return;
+    }
+  }
+  // 적립·차감 모두 저장 전에 확인 (숫자 잘못 입력 방지)
+  const ok = await Swal.fire({
+    title: point < 0 ? "포인트 차감" : "포인트 적립",
+    // 차감은 글자를 빨강으로 강조 (2026-12-15 요청). pointText 는 숫자·쉼표만이라 html 로 넣어도 안전
+    html: `보너스포인트 ${pointText}점을 ${
+      point < 0 ? '<span style="color:#dc2626;font-weight:700">차감</span>' : "적립"
+    }합니다. 저장할까요?`,
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonText: point < 0 ? "차감" : "적립",
+    cancelButtonText: "취소",
+  });
+  if (!ok.isConfirmed) return;
+
+  saving.value = true;
+  let saved = false;
   try {
     store.state.loading = true;
     const res = await updateBonusPoint(
       store.state.userData.lngStoreGroup,
-      selectedStoreCd.value,
+      selectedStoreCd.value ?? "",
       selectedCustNo.value,
       store.state.userData.lngSequence,
-      Number(pcond2.value),
-      pcond12.value
+      point,
+      // 2026-12-15: 적립사유를 한 번도 안 건드리면 값이 undefined 라 요청에서 POINT_RSN 이 빠지고,
+      // ASMX 가 "매개변수 누락"으로 거절해 첫 저장이 항상 실패했다 (두 번째는 화면 초기화로 "" 가 되어 성공) → 빈 문자열로 보낸다
+      pcond12.value ?? ""
     );
 
+    // 2026-12-15: 서버 결과(RESULT_CD)가 00 일 때만 성공으로 본다 (예전에는 실패해도 성공 창이 떠서 두 번 등록하는 일이 있었음)
+    if (res?.data?.RESULT_CD === "00") {
+      saved = true;
+      Swal.fire({
+        title: "성공",
+        text: point < 0 ? `보너스포인트 ${pointText}점을 차감했습니다.` : `보너스포인트 ${pointText}점을 적립했습니다.`,
+        icon: "success",
+        confirmButtonText: "확인",
+      });
+    } else {
+      Swal.fire({
+        title: "저장 실패",
+        text: `저장되지 않았습니다. ${res?.data?.RESULT_NM || ""}`.trim(),
+        icon: "error",
+        confirmButtonText: "확인",
+      });
+    }
+  } catch (error) {
+    // 응답을 못 받은 경우: 서버에는 저장됐을 수도 있으므로 아래에서 다시 조회한 이력을 보고 판단하게 안내
     Swal.fire({
-      title: "성공",
-      text: "보너스포인트 변경 완료하였습니다.",
-      icon: "success",
+      title: "확인 필요",
+      text: "저장 결과를 받지 못했습니다. 아래 포인트 이력에 방금 입력한 내용이 있는지 먼저 확인한 뒤, 없을 때만 다시 저장해 주세요.",
+      icon: "warning",
       confirmButtonText: "확인",
     });
-  } catch (error) {
   } finally {
+    // 화면을 비우지 않고 같은 고객의 포인트·이력을 다시 불러와 저장 결과를 바로 보이게 한다
+    await reloadCustomerPoint();
+    if (saved) {
+      pcond2.value = "";
+      pcond12.value = "";
+    }
     store.state.loading = false;
-    initGrid();
+    saving.value = false;
+  }
+};
+
+const saving = ref(false);
+
+/** 저장 뒤 같은 고객의 포인트(적립·보너스·사용·잔여)와 포인트 이력을 다시 조회 */
+const reloadCustomerPoint = async () => {
+  const custNo = selectedCustNo.value;
+  if (custNo == null || custNo === "") return;
+  const group = store.state.userData.lngStoreGroup;
+  try {
+    const [info, hist] = await Promise.all([
+      getCardChangeInfo(group, custNo, "", "", "1", ""),
+      getPointHistoryList(group, custNo, pcond.value),
+    ]);
+    const row = (info?.data?.List || []).find((r) => String(r.lngCustNo) === String(custNo));
+    if (row) {
+      pcond8.value = row.lngSalePoint;
+      pcond9.value = row.lngBonusPoint;
+      pcond10.value = row.lngUsedPoint;
+      pcond11.value = row.lngRemPoint;
+    }
+    rowData.value = hist?.data?.List || [];
+  } catch (error) {
+    // 다시 조회 실패는 저장 결과와 무관하므로 화면 값만 그대로 둔다
   }
 };
 /**
