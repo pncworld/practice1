@@ -768,12 +768,16 @@ const layoutPopups = () => {
   const H = window.innerHeight;
   const GAP = 24;
   const rowW = Math.min(704, Math.floor((W - GAP * (n + 1)) / n));
+  // 2026-12-15 요청: 팝업공지 크기 통일 — 본문 길이와 상관없이 모든 창을 같은 높이로 (본문이 길면 창 안에서 스크롤)
+  const POP_H = 640;
+  const fitH = (top) => Math.max(224, Math.min(POP_H, H - top - 24));
   Object.keys(popupWin).forEach((k) => delete popupWin[k]);
   if (n <= 3 && rowW >= 420) {
     const left0 = Math.round((W - (n * rowW + (n - 1) * GAP)) / 2);
     const top = Math.max(24, Math.round(H * 0.1));
+    const h = fitH(top);
     list.forEach((it, i) => {
-      popupWin[it.lngSeqID] = { x: left0 + i * (rowW + GAP), y: top, w: rowW, z: ++popupZ, moved: false };
+      popupWin[it.lngSeqID] = { x: left0 + i * (rowW + GAP), y: top, w: rowW, h, z: ++popupZ, moved: false };
     });
     return;
   }
@@ -781,10 +785,11 @@ const layoutPopups = () => {
   const STEP = 44; // 뒤 창의 머리띠(제목)가 보일 만큼 어긋나게
   const x0 = Math.max(16, Math.round((W - w) / 2 - (STEP * (n - 1)) / 2));
   const y0 = Math.max(16, Math.round(H * 0.06));
+  const h = fitH(y0 + STEP * (n - 1)); // 맨 뒤(가장 아래) 창까지 화면 안에 들어오는 높이로 모두 같게
   popupZ += n;
   list.forEach((it, i) => {
     // 첫 공지가 맨 앞
-    popupWin[it.lngSeqID] = { x: x0 + i * STEP, y: y0 + i * STEP, w, z: popupZ - i, moved: false };
+    popupWin[it.lngSeqID] = { x: x0 + i * STEP, y: y0 + i * STEP, w, h, z: popupZ - i, moved: false };
   });
 };
 const popupWinStyle = (seq) => {
@@ -794,8 +799,8 @@ const popupWinStyle = (seq) => {
     left: p.x + "px",
     top: p.y + "px",
     width: p.w + "px",
+    height: p.h + "px",
     zIndex: p.z,
-    maxHeight: p.moved ? "none" : `calc(100vh - ${p.y + 24}px)`,
   };
 };
 const raisePopup = (seq) => {
@@ -810,11 +815,10 @@ const startPopupDrag = (e, seq) => {
   const rect = el.getBoundingClientRect();
   const ox = e.clientX - rect.left;
   const oy = e.clientY - rect.top;
-  // 지금 높이를 고정해 두고 옮긴다 (아래로 끌 때 창이 줄어들지 않게)
-  if (!p.moved) {
-    el.style.height = rect.height + "px";
-    p.moved = true;
-  }
+  // 모서리로 바꾼 크기를 그대로 두고 옮긴다 (옮길 때 처음 크기로 돌아가지 않게)
+  p.w = Math.round(rect.width);
+  p.h = Math.round(rect.height);
+  p.moved = true;
   const move = (ev) => {
     p.x = Math.min(Math.max(ev.clientX - ox, 80 - rect.width), window.innerWidth - 80);
     p.y = Math.min(Math.max(ev.clientY - oy, 0), window.innerHeight - 48);
