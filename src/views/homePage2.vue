@@ -932,6 +932,19 @@ const formatNumber = (num) => {
   display: flex;
   flex-direction: column;
 }
+/* 2026-12-15 요청: 그래프가 가끔 카드 밖(과거 vs 현재·공지사항 위)으로 넘치던 문제
+   - 원인: 흰 그래프 상자(.chart-box)가 내용 높이만큼 커질 수 있어서, 그래프(Chart.js)가 커진 크기로 다시 그려지며 카드 밖으로 나감
+   - 처리: 흰 상자는 카드에 남은 높이까지만 쓰고(넘치면 잘라냄), 그래프는 그 상자 안을 꽉 채우게 고정 */
+.hp-dash .hp-dash-chart .chart-box {
+  flex: 1 1 0;
+  min-height: 0;
+  position: relative;
+  overflow: hidden;
+}
+.hp-dash .hp-dash-chart .chart-box :deep(.chart-container) {
+  position: absolute;
+  inset: 0;
+}
 .hp-dash .hp-dash-prev {
   grid-column: 2;
   grid-row: 2;
