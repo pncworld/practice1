@@ -1015,6 +1015,75 @@ export const copyPurchasePrice = (groupCd, storeCd, storeCds, stockIds) => {
   });
 };
 
+/* PUR04_002INS 판매 단가 등록 */
+// sublease: 현재 단가를 볼 매장유형 (0 이면 현재 단가 공란)
+export const getSalesPriceStockList = (groupCd, stockid, stockname, lang, sublease = 0) => {
+  return api2.post("/MIPUR/PUR04_002INS.asmx/getSalesPriceStockList", {
+    GROUP_CD: groupCd,
+    STOCK_ID: stockid,
+    STOCK_NM: stockname,
+    LANG: lang,
+    SUBLEASE: sublease ?? 0,
+  });
+};
+
+export const getSalesPriceSubLeaseList = (groupCd) => {
+  return api2.post("/MIPUR/PUR04_002INS.asmx/getSalesPriceSubLeaseList", {
+    GROUP_CD: groupCd,
+  });
+};
+
+export const getSalesPriceDetailList = (groupCd, sublease, stockid) => {
+  return api2.post("/MIPUR/PUR04_002INS.asmx/getSalesPriceDetailList", {
+    GROUP_CD: groupCd,
+    SUBLEASE: sublease,
+    STOCK_ID: stockid,
+  });
+};
+
+export const saveSalesPriceHistory = (
+  groupCd,
+  sublease,
+  stockid,
+  fdate,
+  unitprice,
+  seq
+) => {
+  return api2.post("/MIPUR/PUR04_002INS.asmx/saveSalesPriceHistory", {
+    GROUP_CD: groupCd,
+    SUBLEASE: sublease,
+    STOCK_ID: stockid,
+    FDATE: fdate,
+    UNIT_PRICE: unitprice,
+    SEQ: seq,
+  });
+};
+
+export const deleteSalesPriceHistory = (
+  groupCd,
+  sublease,
+  stockid,
+  fdate,
+  tdate
+) => {
+  return api2.post("/MIPUR/PUR04_002INS.asmx/deleteSalesPriceHistory", {
+    GROUP_CD: groupCd,
+    SUBLEASE: sublease,
+    STOCK_ID: stockid,
+    FDATE: fdate,
+    TDATE: tdate,
+  });
+};
+
+export const copySalesPrice = (groupCd, fromSublease, toSublease, stockIds) => {
+  return api2.post("/MIPUR/PUR04_002INS.asmx/copySalesPrice", {
+    GROUP_CD: groupCd,
+    FROM_SUBLEASE: fromSublease,
+    TO_SUBLEASE: toSublease,
+    STOCK_IDS: stockIds,
+  });
+};
+
 export const getStockItemListWithFavorite = (
   groupCd,
   storeCd,

@@ -22,6 +22,7 @@ import PUR03_035INS from "@/views/MIPUR/PUR03_035INS.vue";
 import PUR03_036RPT from "@/views/MIPUR/PUR03_036RPT.vue";
 import PUR03_037RPT from "@/views/MIPUR/PUR03_037RPT.vue";
 import PUR04_001INS from "@/views/MIPUR/PUR04_001INS.vue";
+import PUR04_002INS from "@/views/MIPUR/PUR04_002INS.vue";
 import PUR01_019INS from "@/views/MIPUR/PUR01_019INS.vue";
 import PUR01_026RPT from "@/views/MIPUR/PUR01_026RPT.vue";
 import PUR08_001INS from "@/views/MIPUR/PUR08_001INS.vue";
@@ -68,6 +69,10 @@ export default function mipurRouter() {
     {
       path: "PUR04_001INS.xml",
       component: PUR04_001INS,
+    },
+    {
+      path: "PUR04_002INS.xml",
+      component: PUR04_002INS,
     },
     {
       path: "PUR03_005INS.xml",
