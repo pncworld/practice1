@@ -16,8 +16,10 @@ import {
   saveAiFavQst,
 } from "@/api/dashboardAi";
 
-/** 즐겨찾기 질문 칸 수 (2026-12-01 요청: 8칸, 문구만 수정) */
-export const FAV_QST_SLOTS = 8;
+/** 즐겨찾기 질문 칸 수 (2026-12-01 요청: 8칸, 문구만 수정 → 2026-12-15 요청: 10칸. 서버 FAV_QST_SLOTS·SQL 24 와 같은 수) */
+export const FAV_QST_SLOTS = 10;
+/** 즐겨찾기 빈 칸 배열 */
+const emptyFavSlots = () => Array(FAV_QST_SLOTS).fill("");
 /** 즐겨찾기 문구 최대 길이 (서버·DB 도 100자) */
 export const FAV_QST_MAX_LEN = 100;
 /**
@@ -69,9 +71,9 @@ const state = reactive({
   /** 서버 AI 버전 번호 (getAiScope AI_VER, 예: 1.2). 제목 옆에 v1.2 로 보인다 (2026-11-27) */
   aiVer: "",
   /** 즐겨찾기 질문: 계정이 바꾼 칸 문구 (8칸, 빈 문자열 = 그 칸은 기본 문구). 서버 getAiFavQst (2026-12-01) */
-  favQst: ["", "", "", "", "", "", "", ""],
+  favQst: emptyFavSlots(),
   /** 즐겨찾기 칸별로 고른 색 ('' = 자동) */
-  favColor: ["", "", "", "", "", "", "", ""],
+  favColor: emptyFavSlots(),
   loading: false,
   /** 로딩 말풍선 안내 종류 ("customer" = 고객 조회, 그 외 빈 값) */
   loadingKind: "",
@@ -130,8 +132,8 @@ function resetAll() {
   state.useCrm = false;
   state.useTool = false;
   state.aiVer = "";
-  state.favQst = ["", "", "", "", "", "", "", ""];
-  state.favColor = ["", "", "", "", "", "", "", ""];
+  state.favQst = emptyFavSlots();
+  state.favColor = emptyFavSlots();
   state.testMode = false;
   state.popupOpen = false;
   state.messages = [];
@@ -191,8 +193,8 @@ export function loadSalesAiScope(userOverride) {
 
 /** 즐겨찾기 질문 읽기. 실패해도(테이블 미등록 등) 기본 문구로 보이게 조용히 넘어간다 */
 async function loadFavQst() {
-  const list = ["", "", "", "", "", "", "", ""];
-  const colors = ["", "", "", "", "", "", "", ""];
+  const list = emptyFavSlots();
+  const colors = emptyFavSlots();
   try {
     const res = await getAiFavQst();
     const data = res?.data || {};
@@ -615,6 +617,7 @@ export const SALES_AI_TOPIC_TEXT = {
   CUSTOMER: "고객",
   ANALYZE: "원인 분석",
   SCREEN: "화면 조회",
+  FORECAST: "예상 매출",
 };
 
 const GROUP_BY_TEXT = {
@@ -682,9 +685,10 @@ export function useSalesAi() {
   const defaultExamples = computed(() => {
     // 멤버십 사용 브랜드는 매출 예시를 2개 줄이고 그 뒤에 고객 예시 2개를 붙인다 (2026-11-25 요청)
     // 2026-11-30 요청: '어제 매출취소 내역' 대신 전년 비교 예시 (합계는 12개월까지 비교 가능), '어제 시간대별 매출' 뺌
+    // 2026-12-15 요청: '이번 달 결제수단별 매출' 대신 '이번 달 예상 매출' (AI 1.6 예상 매출)
     const common = state.useCrm
-      ? ["이번 달 매출", "지난주 메뉴 TOP 10", "작년 매출과 올해 매출 어제 일자까지 비교"]
-      : ["이번 달 매출", "지난주 메뉴 TOP 10", "이번 달 결제수단별 매출", "작년 매출과 올해 매출 어제 일자까지 비교"];
+      ? ["이번 달 매출", "지난주 메뉴 TOP 10", "이번 달 예상 매출", "작년 매출과 올해 매출 어제 일자까지 비교"] // 멤버십 브랜드도 예상 매출 (2026-12-15 요청)
+      : ["이번 달 매출", "지난주 메뉴 TOP 10", "이번 달 예상 매출", "작년 매출과 올해 매출 어제 일자까지 비교"];
     const customer = state.useCrm ? ["이번 달 고객 가입 리스트"] : [];
     // 현재 상황을 전제로 한 질문(예: '객단가가 왜 낮아졌어?')은 예시에 넣지 않는다 (2026-11-25 요청)
     const sales =
@@ -707,7 +711,8 @@ export function useSalesAi() {
       ...menu.map((text) => ({ text, kind: "menu" })),
       ...sold.map((text) => ({ text, kind: "sold" })),
     ];
-    // 즐겨찾기는 8칸 (2026-12-01): 매장 계정은 9~10개라 '우리 매장 정보', '사원정보확인' 순으로 뺀다
+    // 즐겨찾기는 10칸 (2026-12-15, 그전 8칸): 멤버십 브랜드 매장 계정만 11개라 '우리 매장 정보'가 빠진다
+    // (8칸일 때) 매장 계정은 9~10개라 '우리 매장 정보', '사원정보확인' 순으로 뺀다
     // (2026-12-09) 매장도 메뉴키를 직접 관리하므로 '메뉴키 수정'은 남기고 '사원정보확인'을 뺀다
     for (const drop of ["우리 매장 정보", "사원정보확인", "메뉴키 수정"]) {
       if (list.length > FAV_QST_SLOTS) list = list.filter((x) => x.text !== drop);

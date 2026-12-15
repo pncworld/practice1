@@ -28,7 +28,7 @@
           @click="send(ex.text)">
           {{ ex.text }}
         </button>
-        <!-- 즐겨찾기 수정 (2026-12-01 요청: 8칸 문구·색 수정). 모바일은 불러오기만 (수정은 웹에서) -->
+        <!-- 즐겨찾기 수정 (2026-12-01 요청: 문구·색 수정, 2026-12-15: 10칸). 모바일은 불러오기만 (수정은 웹에서) -->
         <button v-if="!isMobile" type="button" class="sac-fav-edit" title="즐겨찾기 수정" aria-label="즐겨찾기 수정" @click="openFavEdit">
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
@@ -324,7 +324,12 @@
       <!-- 즐겨찾기 불러오기 (2026-12-01): 질문을 하면 첫 화면 버튼이 사라지므로 입력창 위에 목록을 펼친다 -->
       <div v-if="favOpen && !menuMode" class="sac-fav-pop" role="menu">
         <div class="sac-fav-pop-head">
-          <span>즐겨찾기</span>
+          <!-- 제목 옆 안내 (2026-12-15 요청): 자주 쓰는 질문을 등록해 쓰라고 알린다. 모바일은 수정이 없어 PC 웹을 안내 -->
+          <span class="sac-fav-pop-title">
+            즐겨찾기
+            <span class="sac-fav-hint">{{ isMobile ? "자주 쓰는 질문은 PC 웹에서 등록할 수 있습니다." : "자주 쓰는 질문을 [수정]에서 등록해 두고 한 번에 불러오세요." }}</span>
+          </span>
+          <span class="sac-fav-pop-tools">
           <button v-if="!isMobile" type="button" class="sac-fav-edit" title="즐겨찾기 수정" @click="openFavEdit">
             <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
               <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
@@ -332,6 +337,13 @@
             </svg>
             수정
           </button>
+          <!-- 목록 닫기 (2026-12-15 요청): 작은 x. 모바일에도 보인다 -->
+          <button type="button" class="sac-fav-close" title="즐겨찾기 닫기" aria-label="즐겨찾기 닫기" @click="favOpen = false">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+            </svg>
+          </button>
+          </span>
         </div>
         <div class="sac-chips">
           <button
@@ -417,13 +429,13 @@
       </div>
     </div>
 
-    <!-- 즐겨찾기 수정 팝업 (2026-12-01): 8칸 문구만 수정, ⨂ = 글 지우기(비워 저장하면 기본 문구), 색은 문구에 맞춰 자동 -->
+    <!-- 즐겨찾기 수정 팝업 (2026-12-01, 2026-12-15 부터 10칸): 문구만 수정, ⨂ = 글 지우기(비워 저장하면 기본 문구), 색은 문구에 맞춰 자동 -->
     <Teleport to="body">
       <div v-if="favEdit.open" class="sac-fav-dim" @click.self="closeFavEdit">
         <div class="sac-fav-modal" role="dialog" aria-modal="true" aria-label="즐겨찾기 수정">
           <div class="sac-fav-modal-title">즐겨찾기 수정</div>
           <p class="sac-fav-modal-desc">
-            자주사용하는 질문내용을 등록해 주세요.
+            자주 쓰는 질문을 10칸까지 등록할 수 있습니다. 비워 두고 저장한 칸은 기본 문구로 돌아갑니다.
           </p>
           <template v-for="(row, i) in favEdit.rows" :key="'fe-' + i">
           <div class="sac-fav-row">
@@ -532,8 +544,8 @@ const { state, examples, favSlots, saveFavQst, sendText, cancelMenu, handoffMenu
 /** 입력창 위 즐겨찾기 목록 펼침 */
 const favOpen = ref(false);
 const inputBoxRef = ref(null);
-/** 수정 팝업: rows = 8칸 입력값 (지금 보이는 문구를 채워 두고 고치게 한다. ⨂ 로 지운 칸은 기본 문구로 돌아간다) */
-/** colors = 8칸 고른 색('' = 자동), pick = 색 고르기를 펼친 칸 번호(-1 = 닫힘) */
+/** 수정 팝업: rows = 칸마다 입력값 (지금 보이는 문구를 채워 두고 고치게 한다. ⨂ 로 지운 칸은 기본 문구로 돌아간다) */
+/** colors = 칸마다 고른 색('' = 자동), pick = 색 고르기를 펼친 칸 번호(-1 = 닫힘) */
 const favEdit = ref({ open: false, saving: false, rows: [], colors: [], pick: -1 });
 
 function openFavEdit() {
@@ -1978,33 +1990,78 @@ async function downloadExcel(msg) {
   font-size: 0.8rem;
   font-weight: 700;
   color: #b45309;
+  gap: 0.5rem;
 }
-/* 즐겨찾기 수정 버튼 (첫 화면 버튼 끝·목록 머리) */
+/* 제목 + 안내 문구 (2026-12-15): 좁으면 안내가 다음 줄로 내려간다 */
+.sac-fav-pop-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.5rem;
+  min-width: 0;
+}
+.sac-fav-hint {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: #64748b;
+  word-break: keep-all;
+}
+/* 즐겨찾기 수정 버튼 (첫 화면 버튼 끝·목록 머리)
+   2026-12-15 요청: 눈에 띄게 → 점선 회색에서 즐겨찾기 색(노랑·주황) 실선 + 굵은 글자 */
 .sac-fav-edit {
   display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
-  gap: 0.2rem;
+  gap: 0.25rem;
   height: 2rem;
-  padding: 0 0.6rem;
-  border: 1px dashed #94a3b8;
+  padding: 0 0.7rem;
+  border: 1px solid #f59e0b;
   border-radius: 0.375rem;
-  background: #ffffff;
-  color: #475569;
+  background: #fef3c7;
+  color: #92400e;
   font-size: 0.8rem;
+  font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
 }
 .sac-fav-pop-head .sac-fav-edit {
-  height: 1.6rem;
-  font-weight: 500;
+  height: 1.75rem;
+}
+/* 목록 머리 오른쪽: 수정 + 닫기(x) */
+.sac-fav-pop-tools {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.35rem;
+}
+.sac-fav-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+}
+.sac-fav-close svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+.sac-fav-close:hover {
+  background: #f1f5f9;
+  color: #0f172a;
 }
 .sac-fav-edit svg {
   width: 0.95rem;
   height: 0.95rem;
 }
 .sac-fav-edit:hover {
-  border-color: #64748b;
-  color: #1e293b;
-  background: #f8fafc;
+  border-color: #d97706;
+  color: #78350f;
+  background: #fde68a;
 }
 /* 수정 팝업 (body 에 띄움, 공통 팝업 규칙: z-index 10050 이상) */
 .sac-fav-dim {
