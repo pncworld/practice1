@@ -277,80 +277,18 @@
             :searchWord3="searchword1"></Realgrid>
 
           <div class="text-start font-semibold text-xl mt-2">색상선택</div>
-          <div class="border border-gray-600">
-            <div class="flex space-x-5">
-              <button @click="changeMenuColor(16777215)">
+          <div class="border border-gray-600 p-1">
+            <!-- 구버전 메뉴키 화면과 같은 48색 (menuKeyColors) -->
+            <div class="grid grid-cols-12 gap-1 w-fit">
+              <button
+                v-for="c in menuKeyColors"
+                :key="c.value"
+                type="button"
+                :title="c.hex"
+                @click="changeMenuColor(c.value)">
                 <div
-                  class="w-[2vw] h-[4vh] bg-[#ffffff] border border-black"></div>
-                <!-- 16777215  -->
-              </button>
-              <button @click="changeMenuColor(16773365)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFF0F5] border border-black"></div>
-              </button>
-              <button @click="changeMenuColor(16502449)">
-                <!-- <-! 16773365 -> -->
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FBCEB1] border border-black"></div>
-                <!-- 16502449 -->
-              </button>
-              <button @click="changeMenuColor(16777184)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFFFE0] border border-black"></div>
-                <!-- 16777184 -->
-              </button>
-              <button @click="changeMenuColor(15138802)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#E6FFF2] border border-black"></div>
-                <!-- 15138802 -->
-              </button>
-              <button @click="changeMenuColor(14150655)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#d6ebff] border border-black"></div>
-                <!-- 14150655 -->
-              </button>
-              <button @click="changeMenuColor(15792383)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#F0E6FF] border border-black"></div>
-                <!-- 15792383 -->
-              </button>
-            </div>
-            <div class="flex space-x-5">
-              <button @click="changeMenuColor(16772894)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFDDEE] border border-black"></div>
-              </button>
-              <!-- 16772894 -->
-
-              <button @click="changeMenuColor(14737632)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#e0e0e0] border border-black"></div>
-                <!-- 14737632 -->
-              </button>
-              <button @click="changeMenuColor(15761536)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#F08080] border border-black"></div>
-                <!-- 15761536 -->
-              </button>
-              <button @click="changeMenuColor(16752762)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFA07A] border border-black"></div>
-                <!-- 16752762 -->
-              </button>
-              <button @click="changeMenuColor(16777152)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#ffffc0] border border-black"></div>
-                <!-- 16777152 -->
-              </button>
-              <button @click="changeMenuColor(10025880)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#98FB98] border border-black"></div>
-                <!-- 10025880 -->
-              </button>
-              <button @click="changeMenuColor(11393254)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#ADD8E6] border border-black"></div>
-                <!-- 11393254 -->
+                  class="w-[1.6vw] h-[3vh] border border-black"
+                  :style="{ backgroundColor: c.hex }"></div>
               </button>
             </div>
           </div>
@@ -390,80 +328,18 @@
             @realgridname="realgridname2"></Realgrid>
 
           <div class="text-start font-semibold text-xl mt-2">색상선택</div>
-          <div class="border border-gray-600">
-            <div class="flex space-x-5">
-              <button @click="changeMenuColor(16777215)">
+          <div class="border border-gray-600 p-1">
+            <!-- 구버전 메뉴키 화면과 같은 48색 (menuKeyColors) -->
+            <div class="grid grid-cols-12 gap-1 w-fit">
+              <button
+                v-for="c in menuKeyColors"
+                :key="c.value"
+                type="button"
+                :title="c.hex"
+                @click="changeMenuColor(c.value)">
                 <div
-                  class="w-[2vw] h-[4vh] bg-[#ffffff] border border-black"></div>
-                <!-- 16777215  -->
-              </button>
-              <button @click="changeMenuColor(16773365)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFF0F5] border border-black"></div>
-              </button>
-              <button @click="changeMenuColor(16502449)">
-                <!-- <-! 16773365 -> -->
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FBCEB1] border border-black"></div>
-                <!-- 16502449 -->
-              </button>
-              <button @click="changeMenuColor(16777184)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFFFE0] border border-black"></div>
-                <!-- 16777184 -->
-              </button>
-              <button @click="changeMenuColor(15138802)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#E6FFF2] border border-black"></div>
-                <!-- 15138802 -->
-              </button>
-              <button @click="changeMenuColor(14150655)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#d6ebff] border border-black"></div>
-                <!-- 14150655 -->
-              </button>
-              <button @click="changeMenuColor(15792383)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#F0E6FF] border border-black"></div>
-                <!-- 15792383 -->
-              </button>
-            </div>
-            <div class="flex space-x-5">
-              <button @click="changeMenuColor(16772894)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFDDEE] border border-black"></div>
-              </button>
-              <!-- 16772894 -->
-
-              <button @click="changeMenuColor(14737632)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#e0e0e0] border border-black"></div>
-                <!-- 14737632 -->
-              </button>
-              <button @click="changeMenuColor(15761536)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#F08080] border border-black"></div>
-                <!-- 15761536 -->
-              </button>
-              <button @click="changeMenuColor(16752762)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFA07A] border border-black"></div>
-                <!-- 16752762 -->
-              </button>
-              <button @click="changeMenuColor(16777152)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#ffffc0] border border-black"></div>
-                <!-- 16777152 -->
-              </button>
-              <button @click="changeMenuColor(10025880)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#98FB98] border border-black"></div>
-                <!-- 10025880 -->
-              </button>
-              <button @click="changeMenuColor(11393254)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#ADD8E6] border border-black"></div>
-                <!-- 11393254 -->
+                  class="w-[1.6vw] h-[3vh] border border-black"
+                  :style="{ backgroundColor: c.hex }"></div>
               </button>
             </div>
           </div>
@@ -485,80 +361,18 @@
             :searchWord3="searchword1"></Realgrid>
 
           <div class="text-start font-semibold text-xl mt-2">색상선택</div>
-          <div class="border border-gray-600">
-            <div class="flex space-x-5">
-              <button @click="changeMenuColor(16777215)">
+          <div class="border border-gray-600 p-1">
+            <!-- 구버전 메뉴키 화면과 같은 48색 (menuKeyColors) -->
+            <div class="grid grid-cols-12 gap-1 w-fit">
+              <button
+                v-for="c in menuKeyColors"
+                :key="c.value"
+                type="button"
+                :title="c.hex"
+                @click="changeMenuColor(c.value)">
                 <div
-                  class="w-[2vw] h-[4vh] bg-[#ffffff] border border-black"></div>
-                <!-- 16777215  -->
-              </button>
-              <button @click="changeMenuColor(16773365)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFF0F5] border border-black"></div>
-              </button>
-              <button @click="changeMenuColor(16502449)">
-                <!-- <-! 16773365 -> -->
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FBCEB1] border border-black"></div>
-                <!-- 16502449 -->
-              </button>
-              <button @click="changeMenuColor(16777184)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFFFE0] border border-black"></div>
-                <!-- 16777184 -->
-              </button>
-              <button @click="changeMenuColor(15138802)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#E6FFF2] border border-black"></div>
-                <!-- 15138802 -->
-              </button>
-              <button @click="changeMenuColor(14150655)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#d6ebff] border border-black"></div>
-                <!-- 14150655 -->
-              </button>
-              <button @click="changeMenuColor(15792383)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#F0E6FF] border border-black"></div>
-                <!-- 15792383 -->
-              </button>
-            </div>
-            <div class="flex space-x-5">
-              <button @click="changeMenuColor(16772894)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFDDEE] border border-black"></div>
-              </button>
-              <!-- 16772894 -->
-
-              <button @click="changeMenuColor(14737632)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#e0e0e0] border border-black"></div>
-                <!-- 14737632 -->
-              </button>
-              <button @click="changeMenuColor(15761536)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#F08080] border border-black"></div>
-                <!-- 15761536 -->
-              </button>
-              <button @click="changeMenuColor(16752762)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#FFA07A] border border-black"></div>
-                <!-- 16752762 -->
-              </button>
-              <button @click="changeMenuColor(16777152)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#ffffc0] border border-black"></div>
-                <!-- 16777152 -->
-              </button>
-              <button @click="changeMenuColor(10025880)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#98FB98] border border-black"></div>
-                <!-- 10025880 -->
-              </button>
-              <button @click="changeMenuColor(11393254)">
-                <div
-                  class="w-[2vw] h-[4vh] bg-[#ADD8E6] border border-black"></div>
-                <!-- 11393254 -->
+                  class="w-[1.6vw] h-[3vh] border border-black"
+                  :style="{ backgroundColor: c.hex }"></div>
               </button>
             </div>
           </div>
@@ -575,11 +389,13 @@
           class="grid grid-cols-5 grid-rows-9 gap-1 w-[950px] h-[65vh]">
           <div
             v-for="(item, index) in items"
-            class="flex items-center justify-center h-[7vh] w-[9vw] rounded-2xl shadow-sm border border-gray-500 cursor-pointer transition-all duration-200 hover:shadow-lg hover:scale-105"
+            class="flex items-center justify-center h-[7vh] w-[9vw] rounded-2xl shadow-sm border border-black cursor-pointer transition-all duration-200 hover:shadow-lg hover:scale-105"
             :class="{
               '!border-red-600 !border-4 shadow-xl scale-105 ring-4 ring-red-500 ring-opacity-75': clickedMenuKey == index,
             }"
-            :style="{ 
+            :style="{
+              /* 공통 리셋 CSS(div border:0)가 border 클래스를 덮어서 칸 구분선은 인라인으로 준다. 선택 칸의 빨간 테두리(!important)는 그대로 이긴다 */
+              border: '1px solid #000',
               backgroundColor: (!item.strKeyName || item.strKeyName.trim() === '' || !item.intKeyNo) 
                 ? '#ffffff' 
                 : decimalToHexColor(item.lngKeyColor) 
@@ -746,18 +562,32 @@ const maxSubCode = ref();
  * 선택한 포스 번호 호출 함수
  */
 
-function decimalToHexColor(decimal) {
-  // 문자열이면 숫자로 변환
+/* 메뉴키 색상표: 구버전 메뉴키 화면과 같은 48색.
+   POS 는 색 숫자를 #RRGGBB 를 10진수로 바꾼 값으로 읽는다 (예: #FFE0C0 → 16769216, 빨강 #FF0000 → 16711680) */
+const POS_KEY_COLOR_HEX = [
+  "#ffffff", "#ffc0c0", "#ffe0c0", "#ffffc0", "#c0ffc0", "#c0ffff", "#c0c0ff",
+  "#ffc0ff", "#e0e0e0", "#ff8080", "#ffc080", "#ffff80", "#80ff80", "#80ffff",
+  "#8080ff", "#ff80ff", "#c0c0c0", "#ff0000", "#ff8000", "#ffff00", "#00ff00",
+  "#00ffff", "#0000ff", "#ff00ff", "#808080", "#c00000", "#c04000", "#c0c000",
+  "#00c000", "#00c0c0", "#0000c0", "#c000c0", "#404040", "#800000", "#804000",
+  "#808000", "#008000", "#008080", "#000080", "#800080", "#000000", "#400000",
+  "#804040", "#404000", "#004000", "#004040", "#000040", "#400040",
+];
+const hexToPosColor = (hex) => parseInt(hex.slice(1), 16);
+const menuKeyColors = POS_KEY_COLOR_HEX.map((hex) => ({
+  hex,
+  value: hexToPosColor(hex),
+}));
 
+/* 저장된 POS 색 숫자를 화면용 #rrggbb 로 바꾼다 */
+function decimalToHexColor(decimal) {
   const num = typeof decimal === "string" ? parseInt(decimal, 10) : decimal;
 
-  if (isNaN(num) || num <= 0 || num > 16777215) {
-    return "16777215"; // 또는 적절한 기본값 리턴
+  if (isNaN(num) || num < 0 || num > 16777215) {
+    return "#ffffff";
   }
 
-  const hex = num.toString(16).padStart(6, "0");
-  ////console.log(hex.toLowerCase());
-  return `#${hex.toLowerCase()}`;
+  return "#" + num.toString(16).padStart(6, "0");
 }
 
 const posNo = ref();
