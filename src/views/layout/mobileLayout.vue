@@ -144,6 +144,12 @@
             첨부 {{ downloadFileLeng }}
           </button>
         </div>
+        <!-- 첨부가 여러 개면 파일 이름 목록을 보여 주고, 누르면 PC 와 같이 링크로 연다 -->
+        <ul v-if="showFileList && downloadFiles.length > 1" class="m-attach-list">
+          <li v-for="(f, idx) in downloadFiles" :key="idx">
+            <a :href="f.url" target="_blank" rel="noopener noreferrer">{{ f.name }}</a>
+          </li>
+        </ul>
       </div>
       <div class="m-detail-body">
         <div v-html="hideLocalImages(fixNoticeHtml(DetailNotice.NOTICE_CT))"></div>
@@ -450,37 +456,48 @@ const showNoticeDetail = async (e) => {
   DetailNotice.value = res.data.List[0];
   // 상세 조회가 계정 읽음 기록을 남긴다 → 숫자·N 다시 받기
   loadNoticeUnread();
+  showFileList.value = false;
   if (res.data.List2.length > 0) {
     downloadFileLeng.value = res.data.List2.length;
     downloadFileUrl.value = fixNoticeUrl(res.data.List2[0].FILE_URL);
     downloadFileName.value = res.data.List2[0].FILE_NM;
+    downloadFiles.value = res.data.List2.map((f) => ({
+      url: fixNoticeUrl(f.FILE_URL),
+      name: f.FILE_NM,
+    }));
   } else {
     downloadFileLeng.value = 0;
     downloadFileUrl.value = "";
     downloadFileName.value = "";
+    downloadFiles.value = [];
   }
 
   //comsole.log(res);
   scrollContainer3.value.scrollTop = 0;
 };
 
-const downloadFile = async () => {
-  if (downloadFileLeng.value > 0) {
-    const response = await fetch(downloadFileUrl.value, {
-      method: "GET",
-      // headers: { Authorization: 'Bearer xxx' } // 필요하면 추가
-    });
-    const blob = await response.blob();
-    const blobUrl = window.URL.createObjectURL(blob);
+const downloadFiles = ref([]);
+const showFileList = ref(false);
 
-    const link = document.createElement("a");
-    link.href = blobUrl;
-    link.download = downloadFileName.value;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    window.URL.revokeObjectURL(blobUrl);
+/**
+ * 2026-12-16: 모바일 첨부 다운로드 오류 수정
+ * 예전에는 fetch 로 파일을 받아 blob 으로 저장했는데, 파일 서버(pncapi.kr)가 다른 주소(www.pncoffice.co.kr)에서
+ * 읽어 가는 것을 허용하지 않아(CORS 헤더 없음) 브라우저가 막았다. PC(NOT01_001INS)처럼 링크로 바로 연다.
+ * 첨부가 여러 개면 파일 이름 목록을 펼친다 (예전에는 첫 번째 파일만 받을 수 있었음).
+ */
+const downloadFile = () => {
+  if (downloadFileLeng.value <= 0) return;
+  if (downloadFiles.value.length > 1) {
+    showFileList.value = !showFileList.value;
+    return;
   }
+  const link = document.createElement("a");
+  link.href = downloadFileUrl.value;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 };
 const categories = ref([]);
 const selectedCategoryId = computed(() => store.state.selectedCategoryId);
@@ -968,6 +985,25 @@ const movePage = async (e, e2) => {
 .m-attach.is-none {
   background: var(--m-surface-2, #f1f5f9);
   color: var(--m-text-4, #94a3b8);
+}
+
+/* 첨부 여러 개일 때 펼치는 파일 이름 목록 */
+.m-attach-list {
+  margin: 0.5rem 0 0;
+  padding: 0.25rem 0;
+  list-style: none;
+  border-top: 1px solid var(--m-border, #e2e8f0);
+}
+.m-attach-list li + li {
+  border-top: 1px dashed var(--m-border, #e2e8f0);
+}
+.m-attach-list a {
+  display: block;
+  padding: 0.5rem 0.25rem;
+  color: var(--m-primary, #2563eb);
+  font-size: 0.875rem;
+  text-decoration: underline;
+  overflow-wrap: anywhere;
 }
 
 .m-detail-body {
