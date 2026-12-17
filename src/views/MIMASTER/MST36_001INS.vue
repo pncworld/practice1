@@ -949,11 +949,17 @@ onMounted(async () => {
     hideAttr.value = true;
   }
 
-  const res = await getMenuDiscCount(store.state.userData.lngStoreGroup);
+  // 2026-01-16 부터 getMenuDiscCount 가 매장코드(STORE_CD)를 필수로 받아 이 호출은 서버에서 거부된다.
+  // 실패하면 공통 오류 창이 뜨던 문제 → 실패해도 조용히 넘어가고, 할인대상메뉴 탭은 지금처럼 끄지 않는다.
+  try {
+    const res = await getMenuDiscCount(store.state.userData.lngStoreGroup);
 
-  if (res?.data?.List?.[0]?.count == "0") {
-    disableWithMenuDisc.value = true;
-  } else {
+    if (res?.data?.List?.[0]?.count == "0") {
+      disableWithMenuDisc.value = true;
+    } else {
+      disableWithMenuDisc.value = false;
+    }
+  } catch (_) {
     disableWithMenuDisc.value = false;
   }
 });
@@ -1384,8 +1390,8 @@ const searchButton = async () => {
     isNew.value = false;
     forsearchMain.value = "-1";
     forsearchSub.value = "-1";
-    searchC1.value = -1;
-    searchC2.value = -1;
+    // 사용여부·결제구분 콤보는 재조회(저장 후 포함) 때 그대로 둔다.
+    // 그리드 필터(searchValue)는 유지되는데 콤보만 '전체'로 돌아가 화면이 서로 달라 보이던 문제
   }
 };
 
