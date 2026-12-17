@@ -936,6 +936,7 @@ import {
   saveReceiptData,
   saveStoreKPG,
 } from "@/api/master";
+import { STORE_KPG_ENABLED_GROUPS } from "@/constants/storeKpgGroups";
 /*
  * 공통 표준  Function
  */
@@ -1339,9 +1340,8 @@ const store = useStore();
 const dataScope = ref("COMMON");
 const scopeStoreCd = ref("");
 const pickedStoreCd = ref("");
-// 매장별(slsStoreKPG) 저장 기능 허용 매장그룹
+// 매장별(slsStoreKPG) 저장 기능 허용 매장그룹: src/constants/storeKpgGroups.js (메뉴코드등록 팝업과 같은 목록)
 // 3284(EBT 오스테리아): POS 다운로드(usp_mstGetDownload)는 이미 매장별 값을 받는데 화면 목록에만 빠져 있었음 (2026-12-17 추가)
-const STORE_KPG_ENABLED_GROUPS = ["3264", "3287", "3284", "9999"];
 const isStoreScopeFeatureEnabled = computed(() => {
   const commonMenuFlag =
     store.state.userData.intCommonMenu ?? store.state.userData.lngCommonMenu;
@@ -1535,8 +1535,20 @@ const searchButton = async () => {
   Category.value = [];
   items.value = [];
   ////console.log(nowStoreCd.value);
+  // 조회 한 번에 탭 4개를 모두 불러온다 (2026-12-17).
+  // 탭마다 조회를 다시 누르지 않아도 되게 함. 매장을 고르지 않아 불러올 수 없는 탭은 건너뛰고,
+  // 경고는 지금 보고 있는 탭이 그 탭일 때만 띄운다.
+  const hasStore = !(saveStoreCode.value == "0" || saveStoreCode.value == undefined);
+  const storeScopeOn = isStoreScopeFeatureEnabled.value && dataScope.value === "STORE";
+  const scopeStoreCdNow = storeScopeOn ? getEffectiveStoreCd() : "";
+  const scopeStoreMissing = storeScopeOn && (!scopeStoreCdNow || scopeStoreCdNow === "0");
+  const load1 = true;
+  const load2 = !scopeStoreMissing;
+  const load3 = hasStore;
+  const load4 = hasStore;
+
   if (currentMenu.value == 3 || currentMenu.value == 4) {
-    if (saveStoreCode.value== "0" || saveStoreCode.value == undefined) {
+    if (!hasStore) {
       Swal.fire({
         title: "경고",
         text: "매장을 선택하세요.",
@@ -1549,23 +1561,16 @@ const searchButton = async () => {
     }
   }
 
-  if (
-    currentMenu.value == 2 &&
-    isStoreScopeFeatureEnabled.value &&
-    dataScope.value === "STORE"
-  ) {
-    const effectiveStoreCd = getEffectiveStoreCd();
-    if (!effectiveStoreCd || effectiveStoreCd === "0") {
-      Swal.fire({
-        title: "경고",
-        text: "매장별 조회 시 저장 매장을 선택하세요.",
-        icon: "warning",
-        showCancelButton: false,
-        confirmButtonColor: "#3085d6",
-        allowOutsideClick: false,
-      });
-      return;
-    }
+  if (currentMenu.value == 2 && scopeStoreMissing) {
+    Swal.fire({
+      title: "경고",
+      text: "매장별 조회 시 저장 매장을 선택하세요.",
+      icon: "warning",
+      showCancelButton: false,
+      confirmButtonColor: "#3085d6",
+      allowOutsideClick: false,
+    });
+    return;
   }
 
   try {
@@ -1592,26 +1597,21 @@ const searchButton = async () => {
       store2 = nowStoreCd.value
     }
 
-    if (currentMenu.value == 1) {
-      // 탭1: 주방출력그룹만 조회
+    if (load1) {
+      // 탭1: 주방출력그룹
       res = await getKitchenGroupList(groupCd.value);
 
       rowData.value = res.data.List;
       updatedList.value = rowData.value;
       confirmitem.value = JSON.parse(JSON.stringify(rowData.value));
       afterSearch.value = true;
-    } else if (currentMenu.value == 2) {
-      // 탭2: 주방출력 메뉴설정만 조회
+    }
+    if (load2) {
+      // 탭2: 주방출력 메뉴설정
       let res2;
-      if (
-        isStoreScopeFeatureEnabled.value &&
-        dataScope.value === "STORE"
-      ) {
+      if (storeScopeOn) {
         // 매장별: slsStoreKPG 값이 있으면 해당 lngKPG로 조회
-        res2 = await getMenuCodeEnrollStoreKPG(
-          groupCd.value,
-          getEffectiveStoreCd()
-        );
+        res2 = await getMenuCodeEnrollStoreKPG(groupCd.value, scopeStoreCdNow);
       } else {
         res2 = await getMenuCodeEnroll(groupCd.value, store2);
       }
@@ -1626,8 +1626,9 @@ const searchButton = async () => {
       updatedList2.value = JSON.parse(JSON.stringify(rowData2.value));
       confirmitem2.value = JSON.parse(JSON.stringify(rowData2.value));
       afterSearch2.value = true;
-    } else if (currentMenu.value == 3) {
-      // 탭3: 주방출력구성만 조회
+    }
+    if (load3) {
+      // 탭3: 주방출력구성
       const res2 = await getKitchenPortList(
         groupCd.value,
         saveStoreCode.value,
@@ -1641,8 +1642,9 @@ const searchButton = async () => {
       const res4 = await getKitchenGroupList2(groupCd.value, store2);
       KitchenGroup.value = res4.data.List;
       afterSearch3.value = true;
-    } else if (currentMenu.value == 4) {
-      // 탭4: 영수증 문구출력만 조회
+    }
+    if (load4) {
+      // 탭4: 영수증 문구출력
       receiptD1.value = ''
       receiptD2.value = ''
       receiptD3.value = ''
@@ -1667,11 +1669,12 @@ const searchButton = async () => {
     modified.value = false;
     afterCategory.value = false;
 
-    if (currentMenu.value == 1) {
+    if (load1) {
       clickedNo.value = "";
       clickedNm.value = "";
       tempDisabled2.value = true;
-    } else if (currentMenu.value == 2) {
+    }
+    if (load2) {
       selectedKitchenGroup.value = 0;
       selectedmenuNm.value = "";
       selectedmenuCode.value = "";
@@ -1679,10 +1682,12 @@ const searchButton = async () => {
       afterClick.value = true;
       forsearchSub.value = -1;
       forsearchMain.value = -1;
-    } else if (currentMenu.value == 3) {
+    }
+    if (load3) {
       afterClick3.value = true;
       initGrid3();
-    } else if (currentMenu.value == 4) {
+    }
+    if (load4) {
       initSelect.value = !initSelect.value
     }
   }

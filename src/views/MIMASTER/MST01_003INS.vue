@@ -1623,6 +1623,83 @@
       </div>
     </div>
   </Teleport>
+  <!-- 주방출력 설정 팝업 (2026-12-17): 매장 초보자도 ① 선택 메뉴 → ② 현재 주방출력 설정 → ③ 변경 주방출력 선택 → ④ 저장 순서로 -->
+  <Teleport to="body">
+    <div v-if="kpgOpen" class="mst003-kpg-mask" @mousedown.self.prevent>
+      <div class="mst003-kpg-pop" :style="kpgPop.style">
+        <div class="mst003-kpg-head" @mousedown="onKpgHeadDown">
+          <span>주방출력 설정</span>
+          <button type="button" class="mst003-kpg-x" title="닫기" @click="closeKpgPopup">×</button>
+        </div>
+        <div class="mst003-kpg-body">
+          <div class="mst003-kpg-step"><span class="mst003-kpg-num">1</span>선택 메뉴</div>
+          <div class="mst003-kpg-box">
+            <b>[{{ kpgMenu.code }}] {{ kpgMenu.name }}</b>
+          </div>
+
+          <div class="mst003-kpg-step"><span class="mst003-kpg-num">2</span>현재 주방출력 설정</div>
+          <div class="mst003-kpg-box">
+            주방출력그룹: <b class="mst003-kpg-strong">{{ kpgGroupName(kpgMenu.current) }}</b>
+            <div v-if="kpgStoreScope" class="mst003-kpg-sub">
+              {{ kpgMenu.isOwn ? "이 매장에서 따로 정한 설정입니다." : "공통설정을 그대로 쓰고 있습니다." }}
+              (공통설정: {{ kpgGroupName(kpgMenu.common) }})
+            </div>
+          </div>
+
+          <div class="mst003-kpg-step"><span class="mst003-kpg-num">3</span>변경 주방출력 선택</div>
+          <div v-if="kpgReadOnly" class="mst003-kpg-warn">
+            이 계정은 이 메뉴의 주방출력을 바꿀 수 없습니다. 본사에 요청해 주세요.
+          </div>
+          <div class="mst003-kpg-list">
+            <label
+              v-for="g in kpgGroups"
+              :key="g.lngGroupCd"
+              class="mst003-kpg-item"
+              :class="{ 'is-picked': String(kpgPick) === String(g.lngGroupCd) }">
+              <input type="radio" name="kpgPick" :value="String(g.lngGroupCd)" v-model="kpgPick" :disabled="kpgReadOnly" />
+              <span class="mst003-kpg-item-name">{{ kpgGroupName(g.lngGroupCd) }}</span>
+              <span v-if="String(kpgMenu.current) === String(g.lngGroupCd)" class="mst003-kpg-tag">현재설정</span>
+            </label>
+            <div v-if="kpgGroups.length === 0" class="mst003-kpg-sub">주방출력그룹이 없습니다. 주방출력관리 화면에서 먼저 만들어 주세요.</div>
+          </div>
+
+          <div class="mst003-kpg-step"><span class="mst003-kpg-num">4</span>저장</div>
+          <div class="mst003-kpg-box">
+            <template v-if="kpgReadOnly">-</template>
+            <template v-else-if="String(kpgPick) === String(kpgMenu.current)">바꿀 주방출력그룹을 고르면 저장할 수 있습니다.</template>
+            <template v-else>
+              현재설정 <b class="mst003-kpg-strong">{{ kpgGroupName(kpgMenu.current) }}</b> →
+              바꿀 그룹 <b class="mst003-kpg-strong">{{ kpgGroupName(kpgPick) }}</b>
+              <div class="mst003-kpg-sub">아래 [저장]을 누르면 바뀝니다.</div>
+              <div class="mst003-kpg-sub">
+                {{ kpgStoreScope ? `${kpgStoreName}에만 적용됩니다. 다른 매장은 바뀌지 않습니다.` : "이 메뉴를 쓰는 매장 모두에 적용됩니다." }}
+              </div>
+            </template>
+          </div>
+        </div>
+        <div class="mst003-kpg-foot">
+          <button
+            type="button"
+            class="pnc-sub-btn mst003-kpg-save"
+            :disabled="kpgReadOnly || String(kpgPick) === String(kpgMenu.current)"
+            @click="saveKpgPopup">
+            <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            저장
+          </button>
+          <button type="button" class="pnc-sub-btn pnc-sub-btn--gray" @click="closeKpgPopup">
+            <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="12" r="8.25" fill="none" stroke="currentColor" stroke-width="2" />
+              <path d="M9 9l6 6M15 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            닫기
+          </button>
+        </div>
+        <div class="mst003-kpg-resize" title="크기 조절" @mousedown.stop="kpgPop.startResize"></div>
+      </div>
+    </div>
+  </Teleport>
   <!-- 조회조건  END-->
   <!-- PnC# AI 도우미에서 넘겨받은 메뉴 (2026-11-25): 조회 뒤 [AI로 이어서 등록]을 누르면 이 화면 AI 가 메뉴코드부터 이어서 진행 -->
   <div
@@ -2096,8 +2173,13 @@
             <div class="mst003-form-label">
               주방출력설정
             </div>
-            <div class="mst003-form-value mst003-form-value--inline">
-              <button type="button" class="whitebutton mst003-sub-btn" @click="movePage">
+            <!-- 그룹 이름이 길면 한 칸에서 세 줄로 나뉘어 보여, 오른쪽 빈 칸까지 넓혀 한 줄로 보이게 한다 -->
+            <div class="mst003-form-value mst003-form-value--inline mst003-field-span3">
+              <!-- 지금 이 메뉴가 나가는 주방출력그룹을 바로 보여 주고, 버튼은 그 자리에서 바꾸는 팝업을 연다 (2026-12-17) -->
+              <span v-if="!afterClick && gridvalue3" class="mst003-kpg-now" :title="kpgNowText">
+                {{ kpgNowText }}
+              </span>
+              <button type="button" class="whitebutton mst003-sub-btn" @click="openKpgPopup">
                 주방출력설정
               </button>
             </div>
@@ -3001,6 +3083,15 @@ import {
   putMenuKeys as aiKeyPut,
   removeMenuKeys as aiKeyRemove,
 } from "@/api/master";
+// 주방출력 설정 팝업 (2026-12-17)
+import {
+  getKitchenGroupList2 as kpgGetGroups,
+  getMenuCodeEnrollStoreKPG as kpgGetStoreList,
+  saveMenuKPG as kpgSaveCommon,
+  saveStoreKPG as kpgSaveStore,
+} from "@/api/master";
+import { STORE_KPG_ENABLED_GROUPS } from "@/constants/storeKpgGroups";
+import { useFloatPopup } from "@/utils/floatPopup";
 // AI 품절 처리 (2026-12-09)
 import { getCommonList as aiSoldCommonList } from "@/api/common";
 import {
@@ -4086,6 +4177,10 @@ const searchButton = async () => {
   }
 
   //comsole.log(groupCd.value, nowStoreCd.value);
+  // 메뉴분류(대·소)·메뉴명/코드 조건은 재조회(저장 후 포함) 때 그대로 둔다 (2026-12-17).
+  // initAll 이 분류 콤보를 '전체'로 돌려 조건을 걸고 조회하면 목록이 다 풀리던 문제
+  const keepMain = forsearchMain.value;
+  const keepSub = forsearchSub.value;
   store.state.loading = true;
   try {
     initAll();
@@ -4113,6 +4208,8 @@ const searchButton = async () => {
     //rowData2.value = res2.data.menuList
     SubMenuGroup.value = res2.data.submenuGroup;
     MenuGroup.value = res2.data.menuGroup;
+    // 주방출력설정 버튼 옆 현재 값 표시용 (실패해도 조회는 그대로)
+    await loadKpgInfo();
     //  //comsole.log(res)
     ////console.log(res2);
   } catch (error) {
@@ -4140,6 +4237,15 @@ const searchButton = async () => {
     afterClick.value = true;
     uploadImages.value = [];
     uploadImagesCd.value = [];
+
+    // 조회 전 분류 조건을 되살리고, 새 목록에 그리드 필터를 다시 건다
+    forsearchMain.value = keepMain;
+    forsearchSub.value = keepSub;
+    filteredSubMenuGroup.value = (SubMenuGroup.value || []).filter(
+      (item) => item.sublngMajor == keepMain
+    );
+    await nextTick();
+    searchValue.value = [keepMain, keepSub];
   }
 };
 
@@ -11900,6 +12006,185 @@ const movePage = () => {
   // };
 };
 
+/* ─────────────────────────────────────────────────────────────
+ * 주방출력 설정 팝업 (2026-12-17)
+ * 예전 [주방출력설정] 버튼은 주방출력관리 화면으로 옮겨 주기만 해서, 현재 값을 볼 수 없고 다시 이 탭으로 돌아와야 했다.
+ * 이제 버튼 옆에 현재 주방출력그룹을 보여 주고, 버튼은 이 자리에서 바꾸는 팝업을 연다.
+ * 저장 범위는 주방출력관리(MST44_064INS) 메뉴설정 탭과 같다.
+ *  - 매장 계정 + 공통메뉴 + 매장별 허용 그룹(STORE_KPG_ENABLED_GROUPS): 로그인 매장에만 저장 (slsStoreKPG)
+ *  - 매장 계정 + 공통메뉴 + 그 밖의 그룹: 바꿀 수 없음 (브랜드 전체가 바뀌므로, 공통메뉴 조회 전용 규칙과 같음)
+ *  - 본사 계정, 또는 공통메뉴가 아닌 그룹: 메뉴 자체 값(slsMenu.lngKPG)에 저장
+ * ───────────────────────────────────────────────────────────── */
+const kpgGroups = ref([]); // 주방출력그룹 목록 [{ lngGroupCd, lngGroupNm }]
+const kpgStoreMap = ref({}); // 이 매장이 따로 정한 값 { 메뉴코드: lngKPG } (없는 메뉴는 본사 값을 따름)
+const kpgOpen = ref(false);
+const kpgPick = ref("");
+const kpgMenu = ref({ code: "", name: "", current: "", common: "", isOwn: false });
+const kpgPop = useFloatPopup({ width: 560, height: 720, minWidth: 420, minHeight: 360 });
+
+const kpgStoreScope = computed(
+  () =>
+    isStoreAccountUser.value &&
+    isStoreImageFeatureEnabled.value &&
+    STORE_KPG_ENABLED_GROUPS.includes(String(groupCd.value))
+);
+const kpgReadOnly = computed(() => isCommonMenuReadOnly.value && !kpgStoreScope.value);
+const kpgStoreCd = computed(() => String(store.state.userData.lngPosition || ""));
+const kpgStoreName = computed(() => {
+  const hit = (store.state.storeCd || []).find((s) => String(s?.lngStoreCode) === kpgStoreCd.value);
+  return hit?.strName || "이 매장";
+});
+
+const kpgGroupName = (value) => {
+  if (value === undefined || value === null || value === "") return "설정 안 됨";
+  const hit = kpgGroups.value.find((g) => String(g.lngGroupCd) === String(value));
+  // -99 는 시스템 코드: 옵션메뉴일 때 메인메뉴와 같은 프린터로 출력 (그룹마다 '미출력' 등 다른 이름으로 저장돼 있어 뜻을 고정해 보여 준다)
+  if (String(value) === "-99") return "[-99] (옵션메뉴 시) 메인메뉴 출력과 동일출력";
+  // 이름이 같은 그룹(예: 미출력 7·99)이 있어 코드를 앞에 붙인다
+  return hit ? `[${hit.lngGroupCd}] ${hit.lngGroupNm}` : `[${value}] (목록에 없는 코드)`;
+};
+// 마지막으로 조회한(저장된) 메뉴 자체 값
+const kpgCommonValue = (code) =>
+  (confirmData.value || []).find((r) => String(r.lngCode) === String(code))?.lngKPG;
+// 이 매장이 따로 정한 값이 있는지
+const kpgHasOwn = (code) => Object.prototype.hasOwnProperty.call(kpgStoreMap.value, String(code));
+const kpgCurrentValue = (code) => {
+  if (kpgStoreScope.value && kpgHasOwn(code)) {
+    return kpgStoreMap.value[String(code)];
+  }
+  return kpgCommonValue(code);
+};
+// 버튼 옆 표시 문구
+const kpgNowText = computed(() => {
+  const code = gridvalue3.value;
+  if (!code || kpgCommonValue(code) === undefined) return "";
+  const name = kpgGroupName(kpgCurrentValue(code));
+  if (!kpgStoreScope.value) return name;
+  return `${name} (${kpgHasOwn(code) ? "매장 설정" : "공통설정"})`;
+});
+
+// 조회 때 같이 불러온다. 실패해도 메뉴 조회는 그대로 두고 표시만 비운다
+const loadKpgInfo = async () => {
+  try {
+    const res = await kpgGetGroups(groupCd.value);
+    kpgGroups.value = res?.data?.List || [];
+  } catch (_) {
+    kpgGroups.value = [];
+  }
+  kpgStoreMap.value = {};
+  if (!kpgStoreScope.value || !kpgStoreCd.value) return;
+  try {
+    const res = await kpgGetStoreList(groupCd.value, kpgStoreCd.value);
+    const map = {};
+    // 매장 값이 없으면 lngKPG 가 빈 값으로 온다 → 본사 값을 따르는 메뉴이므로 담지 않는다
+    (res?.data?.MENULIST || []).forEach((r) => {
+      if (r.lngKPG !== undefined && r.lngKPG !== null && String(r.lngKPG) !== "") {
+        map[String(r.lngCode)] = r.lngKPG;
+      }
+    });
+    kpgStoreMap.value = map;
+  } catch (_) {
+    kpgStoreMap.value = {};
+  }
+};
+
+const openKpgPopup = async () => {
+  const code = gridvalue3.value;
+  if (afterClick.value || !code) {
+    Swal.fire({ title: "안내", text: "왼쪽 메뉴 목록에서 메뉴를 먼저 눌러 주세요.", icon: "info", confirmButtonText: "확인" });
+    return;
+  }
+  const saved = (confirmData.value || []).find((r) => String(r.lngCode) === String(code));
+  if (!saved) {
+    Swal.fire({ title: "안내", text: "새로 추가한 메뉴는 먼저 [저장]한 뒤 주방출력을 정해 주세요.", icon: "info", confirmButtonText: "확인" });
+    return;
+  }
+  if (kpgGroups.value.length === 0) {
+    store.state.loading = true;
+    try {
+      await loadKpgInfo();
+    } finally {
+      store.state.loading = false;
+    }
+  }
+  const current = kpgCurrentValue(code);
+  kpgMenu.value = {
+    code,
+    name: saved.strName || "",
+    current: current ?? "",
+    common: saved.lngKPG ?? "",
+    isOwn: kpgStoreScope.value && kpgHasOwn(code),
+  };
+  kpgPick.value = String(current ?? "");
+  kpgOpen.value = true;
+  await nextTick();
+  kpgPop.place();
+};
+
+const closeKpgPopup = () => {
+  kpgOpen.value = false;
+};
+
+const onKpgHeadDown = (event) => {
+  if (event.button !== 0) return;
+  if (event.target.closest("button")) return;
+  kpgPop.startDrag(event);
+};
+
+const saveKpgPopup = async () => {
+  if (kpgReadOnly.value) return;
+  const code = kpgMenu.value.code;
+  const pick = String(kpgPick.value);
+  if (!code || pick === "" || pick === String(kpgMenu.value.current)) return;
+
+  const ok = await Swal.fire({
+    title: "저장할까요?",
+    html: `[${code}] ${kpgMenu.value.name}<br>${kpgGroupName(kpgMenu.value.current)} → ${kpgGroupName(pick)}`,
+    icon: "question",
+    showCancelButton: true,
+    confirmButtonText: "저장",
+    cancelButtonText: "취소",
+    confirmButtonColor: "#3085d6",
+  });
+  if (!ok.isConfirmed) return;
+
+  store.state.loading = true;
+  try {
+    let res;
+    if (kpgStoreScope.value) {
+      res = await kpgSaveStore(groupCd.value, kpgStoreCd.value, String(code), pick);
+    } else {
+      res = await kpgSaveCommon(groupCd.value, nowStoreCd.value, String(code), pick);
+    }
+    if (res?.data?.RESULT_CD && res.data.RESULT_CD !== "00") {
+      throw new Error(res.data.RESULT_NM || "저장 실패");
+    }
+
+    if (kpgStoreScope.value) {
+      kpgStoreMap.value = { ...kpgStoreMap.value, [String(code)]: pick };
+    } else {
+      // 메뉴 자체 값이 바뀌었으므로, 이 화면이 갖고 있는 값도 맞춘다.
+      // 그래야 나중에 이 화면 [저장]이 예전 값으로 되돌리지 않는다 (저장된 값과 같으므로 수정으로도 잡히지 않음)
+      const row = (confirmData.value || []).find((r) => String(r.lngCode) === String(code));
+      if (row) row.lngKPG = pick;
+      if (String(gridvalue3.value) === String(code)) {
+        gridvalue18.value = pick;
+        changeColid.value = "lngKPG";
+        changeValue2.value = pick;
+        changeNow.value = !changeNow.value;
+      }
+    }
+    kpgMenu.value = { ...kpgMenu.value, current: pick, isOwn: kpgStoreScope.value };
+    if (!kpgStoreScope.value) kpgMenu.value.common = pick;
+
+    await Swal.fire({ title: "저장했습니다", text: `주방출력그룹: ${kpgGroupName(pick)}`, icon: "success", confirmButtonText: "확인" });
+  } catch (error) {
+    Swal.fire({ title: "저장하지 못했습니다", text: String(error?.message || error), icon: "error", confirmButtonText: "확인" });
+  } finally {
+    store.state.loading = false;
+  }
+};
+
 const exporttoExcel = ref(false);
 const documentTitle = ref("");
 const defaultExportShowColumns = ["strBarCode", "strBigo"];
@@ -12995,6 +13280,166 @@ const excelButton = async () => {
 .mst003-chat-img-zoom svg {
   width: 0.9rem;
   height: 0.9rem;
+}
+
+/* 주방출력설정 버튼 옆 현재 값 */
+.mst003-kpg-now {
+  flex: 0 1 auto;
+  min-width: 0;
+  margin-right: 0.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #334155;
+}
+
+/* 주방출력 설정 팝업 */
+.mst003-kpg-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(15, 23, 42, 0.35);
+}
+.mst003-kpg-pop {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.25);
+}
+.mst003-kpg-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.6rem 0.9rem;
+  background: #1e3a8a;
+  color: #fff;
+  font-weight: 700;
+  cursor: move;
+  user-select: none;
+}
+.mst003-kpg-x {
+  font-size: 1.3rem;
+  line-height: 1;
+  color: #fff;
+}
+.mst003-kpg-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.9rem 1rem;
+  font-size: 0.875rem;
+  color: #1e293b;
+}
+.mst003-kpg-step {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin: 0.4rem 0 0.35rem;
+  font-weight: 700;
+}
+.mst003-kpg-num {
+  display: inline-flex;
+  width: 1.4rem;
+  height: 1.4rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.8rem;
+}
+.mst003-kpg-box {
+  margin-bottom: 0.6rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.375rem;
+  background: #f8fafc;
+  line-height: 1.6;
+}
+.mst003-kpg-strong {
+  color: #c2410c;
+}
+.mst003-kpg-sub {
+  margin-top: 0.2rem;
+  font-size: 0.8rem;
+  color: #475569;
+}
+.mst003-kpg-warn {
+  margin-bottom: 0.4rem;
+  padding: 0.45rem 0.7rem;
+  border-radius: 0.375rem;
+  background: #fef2f2;
+  color: #b91c1c;
+  font-size: 0.8rem;
+}
+.mst003-kpg-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+.mst003-kpg-item {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.375rem;
+  background: #fff;
+  cursor: pointer;
+}
+.mst003-kpg-item.is-picked {
+  border-color: #f97316;
+  background: #fff7ed;
+}
+.mst003-kpg-item-name {
+  min-width: 0;
+  flex: 1;
+  word-break: keep-all;
+  line-height: 1.3;
+}
+.mst003-kpg-tag {
+  flex-shrink: 0;
+  padding: 0 0.4rem;
+  border-radius: 9999px;
+  background: #e2e8f0;
+  color: #334155;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+.mst003-kpg-foot {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.6rem 1rem;
+  border-top: 1px solid #e2e8f0;
+}
+.mst003-kpg-save {
+  border-color: #65a30d;
+  background: #84cc16;
+  color: #fff;
+}
+.mst003-kpg-save:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.mst003-kpg-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(135deg, transparent 50%, #94a3b8 50%, #94a3b8 62%, transparent 62%, transparent 74%, #94a3b8 74%);
 }
 
 /* 확대 보기 (AI 대화 팝업 위) */
