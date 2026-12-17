@@ -109,7 +109,7 @@
             :showCheckBar="false"
             :labelingColumns="'intPosNo,posEqipClCd,posEqipKndCd,instlOsClCd,posClCd,useYn,storeFg,lngPrePaid'"
             :labelsData="[
-              labelsData1,
+              labelsDataPosTab,
               labelsData6,
               labelsData7,
               labelsData8,
@@ -119,7 +119,7 @@
               labelsData22,
             ]"
             :valuesData="[
-              valueData1,
+              valueDataPosTab,
               valueData6,
               valueData7,
               valueData8,
@@ -810,7 +810,7 @@ import { getCommonList, getPosList, getPosList3 } from "@/api/common";
  * 공통 표준  Function
  */
 
-import { nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 /**
  *  Vuex 상태관리 및 로그인세션 관련 라이브러리
  */
@@ -893,6 +893,16 @@ const valueData21 = ref([]);
 const valueData22 = ref([-1, 1, 0]);
 
 const commonList11 = ref([]);
+/* POS정보 탭 전용 포스번호 목록: 매장에 등록된 POS 목록에 99번이 없어도 항상 고를 수 있게 붙인다 */
+const ALWAYS_POS_NO = 99;
+const labelsDataPosTab = computed(() => {
+  if (valueData1.value.some((v) => Number(v) === ALWAYS_POS_NO)) return labelsData1.value;
+  return [...labelsData1.value, String(ALWAYS_POS_NO)];
+});
+const valueDataPosTab = computed(() => {
+  if (valueData1.value.some((v) => Number(v) === ALWAYS_POS_NO)) return valueData1.value;
+  return [...valueData1.value, ALWAYS_POS_NO];
+});
 const settingPosList = async (e1, e2) => {
   labelsData1.value = ["선택"];
   valueData1.value = [0];
@@ -1502,8 +1512,36 @@ const handleStoreAreaCd = (newValue) => {
  */
 
 const updatedRowData = (newValue) => {
+  const prevList = updatedList.value;
   updatedList.value = newValue;
   //comsole.log(updatedList.value);
+  blockDuplicatePosNo(newValue, prevList);
+};
+
+/* POS정보 탭: 이미 목록에 있는 포스번호를 고르면 바로 알리고 원래 값으로 되돌린다 (저장 때 중복 검사는 그대로 둠) */
+const blockDuplicatePosNo = (rows, prevRows) => {
+  const row = changeRow.value;
+  if (row === undefined || row === null || row === "" || row < 0) return;
+  const picked = rows?.[row]?.intPosNo;
+  if (picked === undefined || picked === null || picked === "" || Number(picked) <= 0) return;
+  const dup = rows.some(
+    (item, idx) => idx !== row && String(item?.intPosNo) === String(picked)
+  );
+  if (!dup) return;
+  const before = prevRows?.[row]?.intPosNo;
+  const restore =
+    before !== undefined && before !== null && String(before) !== String(picked)
+      ? String(before)
+      : "";
+  Swal.fire({
+    title: "경고",
+    text: `포스번호 ${picked}번은 이미 등록되어 있습니다.`,
+    icon: "warning",
+    confirmButtonText: "확인",
+  });
+  changeColid.value = "intPosNo";
+  changeValue.value = restore;
+  changeNow.value = !changeNow.value;
 };
 
 const forSaveMenu = ref([]);
