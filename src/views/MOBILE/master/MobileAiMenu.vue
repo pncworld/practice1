@@ -5221,13 +5221,15 @@ const aiSoldStorePrefix = (storeCd) => {
   return name ? `${name}의 ` : "";
 };
 // 바꿀 상태를 목록에서 고르게 한다 ('오늘만', '계속'처럼 입력해도 된다)
-const askAiSoldStatus = (content, ctx, withSale, storeCd) => {
-  const options = [
+// current: 지금 상태 숫자를 알면 넘긴다. 그 상태와 같은 선택지는 빼고 보여 준다 (2026-12-16)
+const askAiSoldStatus = (content, ctx, withSale, storeCd, current) => {
+  let options = [
     { key: "today", label: "오늘만 품절 (당일품절)", status: "today" },
     { key: "keep", label: "계속 품절 (다시 풀 때까지)", status: "keep" },
     { key: "hide", label: "미노출 (주문 화면에서 숨김)", status: "hide" },
   ];
   if (withSale) options.unshift({ key: "sale", label: "판매중", status: "sale" });
+  if (current !== undefined && current !== null) options = options.filter((o) => aiSoldNum(AI_SOLD_STATUS[o.status]) !== current);
   aiSoldPickCtx = { kind: "status", options, ...ctx };
   aiSoldPickSeq.value += 1;
   aiChatStep.value = "soldPick";
@@ -5536,12 +5538,34 @@ const startAiSold = (editIn) => {
     return `[품절] ${title}: 메뉴재고 품절 메뉴라 안내만 함`;
   }
   if (status === "ask" || !AI_SOLD_STATUS[status]) {
-    askAiSoldStatus(
-      `${title} 메뉴를 어떤 상태로 바꿀까요? 아래에서 골라 주세요.`,
-      { edit: { ...edit, target: String(row.lngCode), targetAliases: [] } },
-      false,
-      storeCd
-    );
+    // 지금 상태를 먼저 확인해 안내에 보여 준다. 품절·미노출 상태면 '판매중'도 고를 수 있게 한다 (2026-12-16)
+    const askCtx = { edit: { ...edit, target: String(row.lngCode), targetAliases: [] } };
+    const askPlain = () => askAiSoldStatus(`${title} 메뉴를 어떤 상태로 바꿀까요? 아래에서 골라 주세요.`, askCtx, false, storeCd);
+    aiChatStep.value = "soldWait";
+    aiChatLoading.value = true;
+    aiSoldLookup(storeCd, row)
+      .then((info) => {
+        aiChatLoading.value = false;
+        if (!info.found) {
+          // 품절 대상이 아니면 상태를 고르게 하지 않고 바로 알린다
+          endAiSold(
+            `${title} 메뉴는 이 매장의 품절 대상 목록에 없습니다. 품절은 포스 메뉴키나 테이블포스 분류에 배치된 메뉴만 처리할 수 있습니다. 메뉴를 먼저 배치한 뒤 다시 말씀해 주세요.`
+          );
+          return;
+        }
+        askAiSoldStatus(
+          `${title} 메뉴는 지금 '${aiSoldLabel(info.before)}' 상태입니다. 어떤 상태로 바꿀까요? 아래에서 골라 주세요.`,
+          askCtx,
+          info.before !== 0,
+          storeCd,
+          info.before
+        );
+      })
+      .catch(() => {
+        // 지금 상태를 읽지 못해도 고르기는 그대로 한다 (저장 전 확인 단계에서 다시 조회한다)
+        aiChatLoading.value = false;
+        askPlain();
+      });
     return `[품절 준비] ${title}: 당일품절·계속품절 가운데 어느 쪽인지 답 대기`;
   }
   // 매장 방식과 지금 상태를 확인한 뒤 확인 표를 보여 준다
