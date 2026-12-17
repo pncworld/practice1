@@ -1340,7 +1340,8 @@ const dataScope = ref("COMMON");
 const scopeStoreCd = ref("");
 const pickedStoreCd = ref("");
 // 매장별(slsStoreKPG) 저장 기능 허용 매장그룹
-const STORE_KPG_ENABLED_GROUPS = ["3264", "3287", "9999"];
+// 3284(EBT 오스테리아): POS 다운로드(usp_mstGetDownload)는 이미 매장별 값을 받는데 화면 목록에만 빠져 있었음 (2026-12-17 추가)
+const STORE_KPG_ENABLED_GROUPS = ["3264", "3287", "3284", "9999"];
 const isStoreScopeFeatureEnabled = computed(() => {
   const commonMenuFlag =
     store.state.userData.intCommonMenu ?? store.state.userData.lngCommonMenu;
