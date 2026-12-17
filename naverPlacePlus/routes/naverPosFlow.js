@@ -63,6 +63,25 @@ function dbRecordHtml(pos) {
   </div>`;
 }
 
+/**
+ * 이 POS 매장에 연동된 플레이스를 네이버 연동 목록에서 찾는다 (없으면 null).
+ * 한 네이버 계정이 여러 매장을 가질 수 있으므로, 계정에 연동된 업체가 있다고 해서
+ * 이 매장이 연동된 것으로 보지 않는다. 이 매장 기록(이번 진행에서 연동·연결한 것,
+ * 또는 우리 DB 에 연동 Y 인 것)의 플레이스만 본다.
+ * DB 가 해지(N)면 플레이스 ID 는 이력일 뿐이므로 보지 않는다
+ * (그 사이 같은 계정의 다른 매장이 그 플레이스를 연동했을 수 있음).
+ */
+function storePlaceOf(connected, pos) {
+  const target = String(
+    (pos.check && pos.check.linkYn === "Y" && pos.check.placeId) ||
+      pos.linkedPlaceId ||
+      (pos.dbLinkYn === "Y" ? pos.dbPlaceId : "") ||
+      ""
+  );
+  if (!target) return null;
+  return connected.find((b) => String(b.placeId) === target) || null;
+}
+
 /** 네이버 실제 상태를 확인하고 결과를 세션·DB 에 저장 */
 async function checkActualState(pos, storeId) {
   const uid = pos.loginUniqueId || pos.dbUniqueId;
@@ -71,9 +90,8 @@ async function checkActualState(pos, storeId) {
   try {
     const accessToken = await getAccessToken(storeId, process.env.DEMO_REFRESH_TOKEN);
     const connected = await listConnectedBusinesses({ accessToken, naverUniqueId: uid });
-    const biz =
-      connected.find((b) => String(b.placeId) === String(pos.dbPlaceId)) || connected[0] || null;
-    const linkYn = connected.length ? "Y" : "N";
+    const biz = storePlaceOf(connected, pos);
+    const linkYn = biz ? "Y" : "N";
     const placeName = biz ? biz.businessName || biz.name || "" : "";
 
     const saved = await saveStep(pos.reqId, "CHECKED", {
@@ -247,6 +265,7 @@ router.post("/leave", async (req, res) => {
   }
   pos.check = { ...pos.check, linkYn: "N" };
   pos.dbLinkYn = "N";
+  pos.linkedPlaceId = "";
 
   const savedNote =
     saved && !saved.ok
@@ -289,3 +308,4 @@ module.exports = router;
 module.exports.noticeUrl = noticeUrl;
 module.exports.toNotice = toNotice;
 module.exports.closeHintHtml = closeHintHtml;
+module.exports.storePlaceOf = storePlaceOf;

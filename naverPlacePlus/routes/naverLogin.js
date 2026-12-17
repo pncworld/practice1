@@ -41,7 +41,7 @@ const {
 const { renderLayout, escapeHtml } = require("../ui/layout");
 const { getPosSession, hasStalePosCookie, newState } = require("../services/posSession");
 const { saveStep } = require("../services/pncApi");
-const { toNotice, noticeUrl } = require("./naverPosFlow");
+const { toNotice, noticeUrl, storePlaceOf } = require("./naverPosFlow");
 const { requirePosSession } = require("../services/posOnlyGuard");
 
 // 운영: POS 발급 주소로 들어온 접속이 아니면 로그인 화면을 열지 않는다
@@ -185,8 +185,9 @@ async function handlePosCallback(req, res, pos) {
   try {
     const placeAccessToken = await getAccessToken(storeId, process.env.DEMO_REFRESH_TOKEN);
     const connected = await listConnectedBusinesses({ accessToken: placeAccessToken, naverUniqueId });
-    const biz = connected[0] || null;
-    const linkYn = connected.length ? "Y" : "N";
+    // 한 계정에 매장이 여러 개일 수 있으므로, 이 매장에 연동된 플레이스로만 판단한다
+    const biz = storePlaceOf(connected, pos);
+    const linkYn = biz ? "Y" : "N";
     const placeName = biz ? biz.businessName || biz.name || "" : "";
 
     const saved = await saveStep(pos.reqId, "CHECKED", {
@@ -208,7 +209,7 @@ async function handlePosCallback(req, res, pos) {
     // 이미 연동된 계정도 필수 약관(사업자 정보제공 동의 포함)이 빠져 있으면 약관 페이지로 보낸다.
     const summary = await getAgreementSummary({ accessToken: placeAccessToken, naverUniqueId });
     const agreedAll = hasAllRequiredAgreements(summary);
-    if (connected.length) {
+    if (biz) {
       nextPath = agreedAll ? "/naver/start/status" : "/naver/terms/start";
     } else {
       nextPath = agreedAll ? "/naver/places" : "/naver/terms/start";

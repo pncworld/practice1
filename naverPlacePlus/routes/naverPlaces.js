@@ -34,7 +34,7 @@ const {
 const { getDemoStoreContext } = require("../services/demoStore");
 const { hasStalePosCookie } = require("../services/posSession");
 const { saveStep } = require("../services/pncApi");
-const { toNotice, noticeUrl, closeHintHtml } = require("./naverPosFlow");
+const { toNotice, noticeUrl, closeHintHtml, storePlaceOf } = require("./naverPosFlow");
 const { rememberNaverUser } = require("../services/npSession");
 const { getBaseUrl } = require("../services/baseUrl");
 const { FRONT_HOST } = require("../services/frontHost");
@@ -171,11 +171,14 @@ router.get("/", async (req, res) => {
     if (!pos) rememberNaverUser(res, storeId, naverUniqueId);
 
     const connected = await listConnectedBusinesses({ accessToken, naverUniqueId });
-    if (connected.length) {
+    // POS 연동: 한 계정에 매장이 여러 개일 수 있으므로 이 매장에 연동된 플레이스가 있을 때만 상태 화면으로.
+    // 다른 업체만 연동돼 있으면 업체 목록을 보여 주고 이 매장의 업체를 고르게 한다.
+    const storeBiz = pos ? storePlaceOf(connected, pos) : null;
+    if (pos ? storeBiz : connected.length) {
       res.set("Cache-Control", "no-store");
       if (pos) {
-        // 이미 연동됨 → 실제 상태 저장 후 P2 상태 확인 화면으로
-        const biz = connected[0];
+        // 이 매장 업체가 이미 연동됨 → 실제 상태 저장 후 P2 상태 확인 화면으로
+        const biz = storeBiz;
         const placeName = biz.businessName || biz.name || "";
         const saved = await saveStep(pos.reqId, "CHECKED", {
           linkYn: "Y",
@@ -248,7 +251,10 @@ router.get("/", async (req, res) => {
         const image = biz.businessImage?.primary?.url || biz.businessImage?.primary?.thumbnail;
         const initial = escapeHtml(String(biz.businessName || "?").charAt(0));
         const isConnected = connectedFlags[index];
-        const actionForm = isConnected
+        const actionForm = isConnected && pos
+          ? // POS 연동: 이미 연동된 업체(같은 계정의 다른 매장 등)는 고를 수 없다
+            `<button class="btn btn-primary" type="button" disabled>이미 연동됨</button>`
+          : isConnected
           ? `<form method="post" action="/naver/places/${encodeURIComponent(biz.placeId)}/disconnect?${idQs}page=${page}" data-np-confirm>
               <button class="btn btn-muted" type="submit">연동 해지</button>
             </form>`
@@ -329,7 +335,10 @@ router.post("/:placeId/connect", async (req, res) => {
       // 닫힌·중단·만료된 요청으로는 네이버 연동을 실행하지 않는다.
       // 네이버 실제 상태를 다시 확인해 CHECKED 로 저장하고, 그 응답으로 요청이 살아 있는지 본다.
       const connected = await listConnectedBusinesses({ accessToken, naverUniqueId });
-      if (connected.length) return res.redirect(303, "/naver/places"); // 이미 연동됨 → 상태 확인 화면으로 이어짐
+      // 이 매장이 이미 연동됨 → 상태 확인 화면으로 / 고른 업체가 이미 연동됨 → 목록에서 [이 매장으로 연결]로.
+      // 같은 계정의 다른 업체가 연동돼 있는 것은 막지 않는다 (한 계정 여러 매장).
+      const pickedConnected = connected.some((b) => String(b.placeId) === String(placeId));
+      if (storePlaceOf(connected, pos) || pickedConnected) return res.redirect(303, "/naver/places");
       const alive = await saveStep(pos.reqId, "CHECKED", { linkYn: "N", naverUniqueId });
       if (!alive.ok) return toNotice(req, res, alive.resCd);
     }
@@ -377,6 +386,7 @@ router.post("/:placeId/connect", async (req, res) => {
         console.error(`[naver/places/${placeId}/connect] LINKED 저장 실패:`, saveErr.message);
       }
       pos.check = { linkYn: "Y", uid: naverUniqueId, placeId: String(placeId), placeName, count: 1, synced: false };
+      pos.linkedPlaceId = String(placeId); // 이번 진행에서 연동한 업체 (이후 상태 확인도 이 업체로 판단)
 
       return res.send(
         layout(req, {
