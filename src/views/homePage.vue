@@ -243,12 +243,15 @@ const router = useRouter();
  */
 const menuAccessUser = ref(null);
 const menuAccessMenu = ref(null);
-const showMenuView = computed(() => !!menuAccessUser.value && !!menuAccessMenu.value);
+// 메뉴키 설정 메뉴만 있는 계정도 「메뉴 관리」로 들어가 메뉴키·품절을 처리한다 (2026-12-17 #3350)
+const menuAccessMenuKey = ref(null);
+const showMenuView = computed(() => !!menuAccessUser.value && (!!menuAccessMenu.value || !!menuAccessMenuKey.value));
 const showQuickMenu = computed(() => canUseQuickMenu(menuAccessUser.value, menuAccessMenu.value));
 const loadMenuTools = async () => {
   const access = await loadMenuAccess(store.state.StoreToken);
   menuAccessUser.value = access.user;
   menuAccessMenu.value = access.menu;
+  menuAccessMenuKey.value = access.menuKey || null;
   // PnC# AI 도우미 카드: 웹 세션으로 AI 범위를 읽어 서버가 허용한 계정만 보인다 (2026-11-27)
   if (access.user) loadSalesAiScope(access.user);
 };

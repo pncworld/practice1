@@ -1340,6 +1340,15 @@
                   >{{ part.text }}</span
                 >
               </template>
+              <!-- 품절 목록: 전체 품목 엑셀 (2026-12-17) -->
+              <div v-if="msg.soldExcel" style="margin-top: 8px">
+                <button type="button" class="pnc-sub-btn" @click="downloadAiSoldExcel(msg)">
+                  <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <path d="M12 4v11M7 10l5 5 5-5M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  전체 {{ msg.soldExcel.rows.length }}개 엑셀
+                </button>
+              </div>
               <!-- 질문과 같은 말풍선 안의 라디오 선택지 (대분류·소분류·옵션그룹·주방출력/할인 기준) -->
               <div v-if="msg.choicesInline" class="mst003-chat-choices-inline">
                 <label
@@ -3012,6 +3021,7 @@
 
 <script setup>
 import { aiBreakLines } from "@/utils/aiLineBreak";
+import { utils as xlsxUtils, writeFile as xlsxWriteFile } from "xlsx-js-style";
 import {
   copyMenuListByCode,
   copyDeliveryMenuMap,
@@ -7334,6 +7344,7 @@ const showAiSoldList = (storeCd, keyword, onlySold, aliases = []) => {
       const off = rows.filter((i) => i.status !== 0);
       const on = rows.filter((i) => i.status === 0);
       aiSoldLastList = { storeCd, codes: (onlySold || (!key && off.length > 0) ? off : rows).map((i) => i.code) };
+      let excelRows = null; // 여러 메뉴 목록이면 전체를 엑셀로 받을 수 있게 한다 (2026-12-17)
       let text = similar ? `'${keyword}'와(과) 이름이 같은 메뉴는 없어 비슷한 메뉴를 보여 드립니다.\n` : "";
       if (key && rows.length <= 15) {
         // 메뉴 이름으로 물은 경우: 그 메뉴의 지금 상태를 먼저 한 문장으로 답한다
@@ -7364,10 +7375,13 @@ const showAiSoldList = (storeCd, keyword, onlySold, aliases = []) => {
             ? `\n품절로 바꾸려면 '${pick.name} 오늘 품절'처럼 말씀해 주세요.`
             : `\n다시 판매하려면 '${pick.name} 품절 풀어줘'라고 말씀해 주세요.`;
       } else {
-        text += `${where}${key ? `'${keyword}' 메뉴 가운데 ` : ""}품절 처리할 수 있는 메뉴는 ${rows.length}개이고, 그중 ${off.length}개가 지금 품절·미노출입니다.\n`;
-        if (off.length > 0) {
-          text += `\n지금 품절·미노출인 메뉴 ${off.length}개\n` + off.slice(0, 40).map(line).join("\n") + (off.length > 40 ? `\n… 외 ${off.length - 40}개` : "") + "\n";
-        }
+        // 품절(당일품절·계속품절)과 미노출을 나누어 보여 준다 (2026-12-17)
+        const soldOut = off.filter((i) => i.status !== 4);
+        const hidden = off.filter((i) => i.status === 4);
+        text += `${where}${key ? `'${keyword}' 메뉴 가운데 ` : ""}품절 처리할 수 있는 메뉴는 ${rows.length}개입니다.\n- 품절 : ${soldOut.length}개\n- 미노출 : ${hidden.length}개\n- 판매중 : ${on.length}개\n`;
+        const part = (title, list) =>
+          list.length > 0 ? `\n${title} ${list.length}개\n` + list.slice(0, 40).map(line).join("\n") + (list.length > 40 ? `\n… 외 ${list.length - 40}개` : "") + "\n" : "";
+        text += part("지금 품절인 메뉴", soldOut) + part("지금 미노출인 메뉴", hidden);
         if (!onlySold) {
           const max = 30;
           text +=
@@ -7377,8 +7391,14 @@ const showAiSoldList = (storeCd, keyword, onlySold, aliases = []) => {
             "\n";
         }
         text += `\n메뉴명이나 메뉴코드로 말씀하시면 바로 처리합니다. 예: '${(on[0] || rows[0]).name} 오늘 품절'`;
+        excelRows = rows;
       }
-      endAiSold(text);
+      endAiSold(
+        text,
+        excelRows
+          ? { soldExcel: { store: storeName, rows: excelRows.map((i) => ({ code: i.code, name: i.name, state: aiSoldLabel(i.status) })) } }
+          : undefined
+      );
     })
     .catch((error) => {
       aiChatLoading.value = false;
@@ -7389,6 +7409,59 @@ const showAiSoldList = (storeCd, keyword, onlySold, aliases = []) => {
 // 방금 보여 준 품절 목록 (매장·찾은 말). '모두 판매 상태로'처럼 목록 전체를 가리키는 말에 쓴다
 let aiSoldLastList = null;
 const AI_SOLD_BULK_MAX = 30;
+// 품절 목록 전체를 엑셀로 받는다 (메뉴코드·메뉴명·판매상태)
+const downloadAiSoldExcel = (msg) => {
+  const info = msg?.soldExcel;
+  if (!info || !Array.isArray(info.rows) || info.rows.length === 0) return;
+  const font = { name: "맑은 고딕", sz: 10 };
+  const head = ["메뉴코드", "메뉴명", "판매상태"].map((v) => ({
+    v,
+    t: "s",
+    s: { font: { ...font, bold: true }, fill: { fgColor: { rgb: "E2E8F0" } }, alignment: { horizontal: "center" } },
+  }));
+  const body = info.rows.map((r) => [
+    { v: String(r.code), t: "s", s: { font } },
+    { v: String(r.name), t: "s", s: { font } },
+    { v: String(r.state), t: "s", s: { font, alignment: { horizontal: "center" } } },
+  ]);
+  const ws = xlsxUtils.aoa_to_sheet([head, ...body]);
+  ws["!cols"] = [{ wch: 14 }, { wch: 40 }, { wch: 12 }];
+  const wb = xlsxUtils.book_new();
+  xlsxUtils.book_append_sheet(wb, ws, "품절 대상 메뉴");
+  const d = new Date();
+  const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const store = String(info.store || "").replace(/[\\/:*?"<>|]/g, "").trim();
+  xlsxWriteFile(wb, `품절대상메뉴_${store ? store + "_" : ""}${ymd}.xlsx`);
+};
+// 지금 판매상태로 메뉴를 골라 한 번에 바꾼다 ('현재 계속품절 메뉴를 오늘만 품절로', 2026-12-17)
+//  그 매장에서 지금 그 상태인 메뉴를 찾아 방금 목록으로 삼고, 목록 전체 바꾸기와 같은 확인 표를 거친다
+const startAiSoldFrom = (storeCd, from, status) => {
+  const fromNum = aiSoldNum(AI_SOLD_STATUS[from]);
+  const fromLabel = aiSoldLabel(fromNum);
+  if (AI_SOLD_STATUS[status] && aiSoldNum(AI_SOLD_STATUS[status]) === fromNum) {
+    pushAiChatLocal("assistant", `지금 '${fromLabel}' 상태인 메뉴를 같은 '${fromLabel}' 상태로 바꾸는 요청이라 바꿀 내용이 없습니다.`, true);
+    return `[품절] 지금 상태와 바꿀 상태가 같아 처리하지 않음 (${fromLabel})`;
+  }
+  aiChatStep.value = "soldWait";
+  aiChatLoading.value = true;
+  aiSoldFetchAll(storeCd)
+    .then(({ items }) => {
+      aiChatLoading.value = false;
+      const hit = items.filter((i) => i.status === fromNum);
+      const storeName = aiSoldStoreName(storeCd);
+      if (hit.length === 0) {
+        endAiSold(`${storeName ? `${storeName}에 ` : ""}지금 '${fromLabel}' 상태인 메뉴가 없습니다. 바꿀 내용이 없습니다.`);
+        return;
+      }
+      aiSoldLastList = { storeCd, codes: hit.map((i) => i.code) };
+      startAiSoldBulk(storeCd, status);
+    })
+    .catch((error) => {
+      aiChatLoading.value = false;
+      endAiSold(`판매상태를 확인하지 못했습니다. (${error?.message || "오류"}) 잠시 후 다시 말씀해 주세요.`);
+    });
+  return `[품절 준비] 지금 '${fromLabel}' 상태인 메뉴 전체${AI_SOLD_STATUS[status] ? ` → ${aiSoldLabel(aiSoldNum(AI_SOLD_STATUS[status]))}` : ""}`;
+};
 // 방금 목록의 메뉴들을 한 번에 바꾼다: 지금 상태를 다시 조회해 바뀌는 메뉴만 확인 표에 넣는다
 const startAiSoldBulk = (storeCd, status) => {
   const last = aiSoldLastList;
@@ -8192,10 +8265,12 @@ const saveAiKey = async () => {
   );
 };
 // 품절 요청을 끝낸다(안내만 하고 처리하지 않는 경우 포함). 이어서 처리할 메뉴가 있으면 넘어간다
-const endAiSold = (text) => {
+// extra: 말풍선에 덧붙일 값 (예: 품절 목록의 엑셀 자료 soldExcel)
+const endAiSold = (text, extra) => {
   aiEditPending.value = null;
   aiChatStep.value = "intent";
-  pushAiChatLocal("assistant", text, true);
+  if (extra) aiChatMessages.value.push({ role: "assistant", content: text, local: true, plain: true, ...extra });
+  else pushAiChatLocal("assistant", text, true);
   runAiEditQueue();
   scrollAiChatLog();
   focusAiChatInput();
@@ -8424,6 +8499,11 @@ const startAiSold = (editIn) => {
   if (status === "list" || status === "listSold") {
     const kw = aiSoldMatchStores(String(edit.target ?? "")).length > 0 ? "" : String(edit.target ?? "").trim();
     return showAiSoldList(storeCd, kw, status === "listSold", edit.targetAliases || []);
+  }
+  // 지금 판매상태로 고른 메뉴 전체 ('현재 계속품절 메뉴를 오늘만 품절로', 2026-12-17)
+  const soldFrom = String(edit.soldFrom ?? "").trim();
+  if (AI_SOLD_STATUS[soldFrom] && !String(edit.target ?? "").trim() && (scope === "menu" || scope === "listed")) {
+    return startAiSoldFrom(storeCd, soldFrom, status);
   }
   // 방금 본 목록 전체를 가리키는 말 ('모두 판매 상태로'). 메뉴를 말하지 않고 상태만 말한 경우도 방금 목록이 있으면 그 목록으로 본다
   if (

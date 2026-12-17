@@ -10,6 +10,8 @@ import { alreadyLogined, get_store_list, get_sys_list } from "@/api/common";
 import { isAiUseLimited, loadAiUseLimitRows } from "@/utils/aiUseLimit";
 
 export const MST003_URL = "MIMASTER::MST01_003INS.xml";
+// 메뉴키 설정 화면 (매장별 설정, 2026-12-17)
+export const MST05_004_URL = "MIMASTER::MST05_004INS.xml";
 
 // AI 메뉴 관리를 쓰지 않는 매장 그룹 (웹 AI_DISABLED_STORE_GROUPS)
 const AI_DISABLED_STORE_GROUPS = [3015];
@@ -26,18 +28,23 @@ export const loadMenuAccess = async (token) => {
   try {
     const res = await alreadyLogined(token);
     const user = res?.data?.RESULT === true ? res.data.List?.[0] : null;
-    if (!user || !user.lngStoreGroup) return { user: null, menu: null };
+    if (!user || !user.lngStoreGroup) return { user: null, menu: null, menuKey: null };
     const res2 = await get_sys_list(user.lngStoreGroup, user.lngUserAdminID, user.strLanguage);
-    const menu = (res2?.data?.sysMenu || []).find(
+    const sysMenu = res2?.data?.sysMenu || [];
+    const menu = sysMenu.find(
       (item) => Number(item.strMenuLevel) === 3 && String(item.strUrl || "").includes(MST003_URL)
+    );
+    // 메뉴키 설정 메뉴: 메뉴코드등록이 없는 매장 계정도 메뉴키·품절(매장이 직접 관리하는 설정)은 AI 로 하게 한다 (2026-12-17)
+    const menuKey = sysMenu.find(
+      (item) => Number(item.strMenuLevel) === 3 && String(item.strUrl || "").includes(MST05_004_URL)
     );
     // AI 사용 제한 (공통코드 997, 2026-12-10): 매장그룹 전체 또는 매장그룹 + 권한 그룹. 못 읽으면 제한으로 본다
     user.aiUseLimited = isAiUseLimited(await loadAiUseLimitRows(), user.lngStoreGroup, user.lngUserAdminID);
-    const value = { user, menu: menu || null };
+    const value = { user, menu: menu || null, menuKey: menuKey || null };
     accessCache = { token, at: Date.now(), value };
     return value;
   } catch (error) {
-    return { user: null, menu: null };
+    return { user: null, menu: null, menuKey: null };
   }
 };
 

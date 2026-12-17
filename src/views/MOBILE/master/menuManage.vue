@@ -35,7 +35,10 @@
             </svg>
           </button>
         </div>
-        <div v-if="readOnly" class="mm-note">
+        <div v-if="keyOnly" class="mm-note">
+          {{ KEY_ONLY_TEXT }}
+        </div>
+        <div v-else-if="readOnly" class="mm-note">
           메뉴 등록·수정 권한이 없습니다. 관리자에게 문의해 주세요.
         </div>
         <!-- 메뉴 등록·관리는 AI 페이지에서: 초간단 메뉴등록 / AI 메뉴관리 (하나만 보이면 한 줄 전체) -->
@@ -77,7 +80,7 @@
             </span>
             <span class="mm-tool-text">
               <span class="mm-tool-title">PnC# AI 도우미</span>
-              <span class="mm-tool-sub">{{ readOnly ? "대화로 조회·매출" : "대화로 등록·조회·수정" }}</span>
+              <span class="mm-tool-sub">{{ keyOnly ? "대화로 메뉴키·품절·조회" : readOnly ? "대화로 조회·매출" : "대화로 등록·조회·수정" }}</span>
             </span>
           </button>
         </div>
@@ -296,6 +299,7 @@
       :is-common-menu="isCommonMenu"
       :is-store-account="isStoreAccount"
       :user-position="userPosition"
+      :read-only-text="keyOnly ? KEY_ONLY_TEXT : ''"
       @close="aiOpen = false"
       @saved="onAiSaved"
       @focus-menu="onAiFocusMenu" />
@@ -367,13 +371,16 @@ const PAGE_STEP = 50;
 const accessState = ref("loading"); // loading / denied / ok
 const user = ref(null);
 const accessMenu = ref(null);
+// 메뉴코드등록 메뉴는 없고 메뉴키 설정 메뉴만 있는 계정: 메뉴는 조회만, AI 로 메뉴키·품절(매장별 설정)은 처리한다 (2026-12-17 #3350)
+const keyOnly = ref(false);
+const KEY_ONLY_TEXT = "메뉴코드등록 메뉴 권한이 없어 메뉴 등록·수정은 할 수 없습니다. 메뉴키와 품절은 PnC# AI 도우미로 처리할 수 있습니다.";
 const stores = ref([]);
 const groupCd = computed(() => String(user.value?.lngStoreGroup ?? ""));
-const readOnly = computed(() => isCommonMenuReadOnly(user.value));
+const readOnly = computed(() => keyOnly.value || isCommonMenuReadOnly(user.value));
 const canQuick = computed(() => canUseQuickMenu(user.value, accessMenu.value) && menuStoreCd.value !== "");
-// AI 메뉴관리: 메뉴코드등록 메뉴 + AI 사용 그룹 (조회 전용 계정도 조회·매출·질문은 된다 — 웹과 같음)
+// AI 메뉴관리: 메뉴코드등록(또는 메뉴키 설정) 메뉴 + AI 사용 그룹 (조회 전용 계정도 조회·매출·질문·메뉴키·품절은 된다 — 웹과 같음)
 const canAi = computed(
-  () => !!user.value && !!accessMenu.value && isAiEnabledGroup(user.value) && menuStoreCd.value !== ""
+  () => !!user.value && (!!accessMenu.value || keyOnly.value) && isAiEnabledGroup(user.value) && menuStoreCd.value !== ""
 );
 const isCommonMenu = computed(() => isCommonMenuUser(user.value));
 const isStoreAccount = computed(() => isStoreAccountUser(user.value));
@@ -857,10 +864,11 @@ onMounted(async () => {
   store.state.loading2 = false;
   store.state.mobileSelectProgName = "메뉴 관리";
   const access = await loadMenuAccess(store.state.StoreToken);
-  if (!access.user || !access.menu) {
+  if (!access.user || (!access.menu && !access.menuKey)) {
     accessState.value = "denied";
     return;
   }
+  keyOnly.value = !access.menu && !!access.menuKey;
   user.value = access.user;
   accessMenu.value = access.menu;
   // 매장을 고를 필요가 없으면 매장 목록(메뉴키 배치용)을 기다리지 않고 메뉴 목록부터 바로 보여 준다

@@ -46,7 +46,7 @@
         :is-common-menu="isCommonMenu"
         :is-store-account="isStoreAccount"
         :user-position="userPosition"
-        :read-only-text="readOnlyText"
+        :read-only-text="panelReadOnlyText"
         @close="emit('close')"
         @saved="onSaved"
         @menu-state="onMenuState"
@@ -71,7 +71,7 @@ import {
   loadStoreList,
 } from "@/views/MOBILE/master/mobileMenuAccess";
 
-defineProps({
+const props = defineProps({
   // 도우미 창에서 받은 질문 (메뉴 관리 칸의 첫 문장)
   question: { type: String, default: "" },
   // 같은 질문을 다시 보내도 새로 처리하도록 바뀌는 값
@@ -124,6 +124,11 @@ defineExpose({ sendText, pickChoice });
 
 const state = ref("loading"); // loading / denied / ok
 const deniedText = ref("");
+// 메뉴코드등록 메뉴는 없고 메뉴키 설정 메뉴만 있는 계정: 메뉴 등록·수정은 막고(조회 전용) 메뉴키·품절은 처리한다 (2026-12-17 #3350)
+//  메뉴코드는 브랜드 기준이라 브랜드 관리자만 고치지만, 메뉴키·품절은 매장별 설정이다. 서버도 조회 전용 계정의 메뉴키·품절은 처리한다
+const KEY_ONLY_TEXT = "메뉴코드등록 메뉴 권한이 없어 메뉴 등록·수정은 할 수 없습니다. 메뉴키와 품절은 처리할 수 있습니다.";
+const keyOnly = ref(false);
+const panelReadOnlyText = computed(() => props.readOnlyText || (keyOnly.value ? KEY_ONLY_TEXT : ""));
 const user = ref(null);
 const stores = ref([]);
 const pickedStoreCd = ref("");
@@ -210,7 +215,7 @@ const onSaved = async (code) => {
 
 onMounted(async () => {
   const access = await loadMenuAccess(store.state.StoreToken);
-  if (!access.user || !access.menu) {
+  if (!access.user || (!access.menu && !access.menuKey)) {
     deniedText.value = "메뉴코드등록 메뉴 권한이 없어 메뉴 관리를 할 수 없습니다. 관리자에게 권한을 요청해 주세요.";
     state.value = "denied";
     return;
@@ -220,6 +225,7 @@ onMounted(async () => {
     state.value = "denied";
     return;
   }
+  keyOnly.value = !access.menu && !!access.menuKey;
   user.value = access.user;
   if (!needsStorePick.value) {
     state.value = "ok";
