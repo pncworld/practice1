@@ -550,6 +550,9 @@ onMounted(async () => {
   const pageLog = await insertPageLog(store.state.activeTab2);
 });
 
+// 저장 API 로 보내는 목록 구분자 (이름에 쉼표가 있어도 나뉘지 않게, 웹서비스 MST57_001INS SplitList 와 짝)
+const LIST_SEP = "\u001F";
+
 const searchStoreName = ref();
 const selectedButton = ref();
 const selectedSubButton = ref(null);
@@ -1153,6 +1156,10 @@ const saveButton = async () => {
       const selDay2     = updateList.map(i => i.SEL_DAY);
       const extraNm2    = updateList.map(i => i.EXTRA_NM);
 
+      // 목록은 쉼표 대신 LIST_SEP(\u001F)로 이어 보낸다 — 카테고리 이름에 쉼표가 있어도 저장되게.
+      // 맨 앞에도 LIST_SEP 를 붙여 웹서비스가 새 방식인지 알게 한다 (없으면 예전처럼 쉼표로 나눔)
+      const toList = (arr) => LIST_SEP + arr.join(LIST_SEP);
+
       // bringCategory가 배열을 넣을 수 있어 문자열로 정규화
       const asLangName = (v) => {
         if (Array.isArray(v)) return v.find((x) => x != null && x !== "") ?? "";
@@ -1169,9 +1176,7 @@ const saveButton = async () => {
           "3": asLangName(languageName3.value),
           "4": asLangName(languageName4.value),
         };
-        return list
-          .map((i) => byLang[String(i.LanguageID)] ?? "")
-          .join(",");
+        return toList(list.map((i) => byLang[String(i.LanguageID)] ?? ""));
       };
       const majorNmStr = makeMajorNmStr(insertList);
       const majorNmStr2 = makeMajorNmStr(updateList);
@@ -1199,18 +1204,18 @@ const saveButton = async () => {
               nowStoreAreaCd.value,
               currentMajorCode.value,
               majorNmStr,
-              subCd.join(","),
-              subNm.join(","),
-              languageNm.join(","),
-              useYn.map((v) => v ?? "Y").join(","),
-              allDate.map((v) => v ?? "1").join(","),
-              fromDate.map((v) => v ?? "").join(","),
-              toDate.map((v) => v ?? "").join(","),
-              allTime.map((v) => v ?? "1").join(","),
-              fromTime.map((v) => v ?? "0000").join(","),
-              toTime.map((v) => v ?? "2350").join(","),
-              selDay.map((v) => v ?? "11111111").join(","),
-              extraNm.map((v) => v ?? "").join(",")
+              toList(subCd),
+              toList(subNm),
+              toList(languageNm),
+              toList(useYn.map((v) => v ?? "Y")),
+              toList(allDate.map((v) => v ?? "1")),
+              toList(fromDate.map((v) => v ?? "")),
+              toList(toDate.map((v) => v ?? "")),
+              toList(allTime.map((v) => v ?? "1")),
+              toList(fromTime.map((v) => v ?? "0000")),
+              toList(toTime.map((v) => v ?? "2350")),
+              toList(selDay.map((v) => v ?? "11111111")),
+              toList(extraNm.map((v) => v ?? ""))
             );
             if (!isSaveOk(res)) {
               saveOk = false;
@@ -1223,18 +1228,18 @@ const saveButton = async () => {
               nowStoreAreaCd.value,
               currentMajorCode.value,
               majorNmStr,
-              subCd.join(","),
-              subNm.join(","),
-              languageNm.join(","),
-              useYn.map((v) => v ?? "Y").join(","),
-              allDate.map((v) => v ?? "1").join(","),
-              fromDate.map((v) => v ?? "").join(","),
-              toDate.map((v) => v ?? "").join(","),
-              allTime.map((v) => v ?? "1").join(","),
-              fromTime.map((v) => v ?? "0000").join(","),
-              toTime.map((v) => v ?? "2350").join(","),
-              selDay.map((v) => v ?? "11111111").join(","),
-              extraNm.map((v) => v ?? "").join(",")
+              toList(subCd),
+              toList(subNm),
+              toList(languageNm),
+              toList(useYn.map((v) => v ?? "Y")),
+              toList(allDate.map((v) => v ?? "1")),
+              toList(fromDate.map((v) => v ?? "")),
+              toList(toDate.map((v) => v ?? "")),
+              toList(allTime.map((v) => v ?? "1")),
+              toList(fromTime.map((v) => v ?? "0000")),
+              toList(toTime.map((v) => v ?? "2350")),
+              toList(selDay.map((v) => v ?? "11111111")),
+              toList(extraNm.map((v) => v ?? ""))
             );
             if (!isSaveOk(res)) {
               saveOk = false;
@@ -1251,18 +1256,18 @@ const saveButton = async () => {
               nowStoreAreaCd.value,
               currentMajorCode.value,
               majorNmStr2,
-              subCd2.join(","),
-              subNm2.join(","),
-              languageNm2.join(","),
-              useYn2.map((v) => v ?? "Y").join(","),
-              allDate2.map((v) => v ?? "1").join(","),
-              fromDate2.map((v) => v ?? "").join(","),
-              toDate2.map((v) => v ?? "").join(","),
-              allTime2.map((v) => v ?? "1").join(","),
-              fromTime2.map((v) => v ?? "0000").join(","),
-              toTime2.map((v) => v ?? "2350").join(","),
-              selDay2.map((v) => v ?? "11111111").join(","),
-              extraNm2.map((v) => v ?? "").join(",")
+              toList(subCd2),
+              toList(subNm2),
+              toList(languageNm2),
+              toList(useYn2.map((v) => v ?? "Y")),
+              toList(allDate2.map((v) => v ?? "1")),
+              toList(fromDate2.map((v) => v ?? "")),
+              toList(toDate2.map((v) => v ?? "")),
+              toList(allTime2.map((v) => v ?? "1")),
+              toList(fromTime2.map((v) => v ?? "0000")),
+              toList(toTime2.map((v) => v ?? "2350")),
+              toList(selDay2.map((v) => v ?? "11111111")),
+              toList(extraNm2.map((v) => v ?? ""))
             );
             if (!isSaveOk(res)) {
               saveOk = false;
@@ -1275,18 +1280,18 @@ const saveButton = async () => {
               nowStoreAreaCd.value,
               currentMajorCode.value,
               majorNmStr2,
-              subCd2.join(","),
-              subNm2.join(","),
-              languageNm2.join(","),
-              useYn2.map((v) => v ?? "Y").join(","),
-              allDate2.map((v) => v ?? "1").join(","),
-              fromDate2.map((v) => v ?? "").join(","),
-              toDate2.map((v) => v ?? "").join(","),
-              allTime2.map((v) => v ?? "1").join(","),
-              fromTime2.map((v) => v ?? "0000").join(","),
-              toTime2.map((v) => v ?? "2350").join(","),
-              selDay2.map((v) => v ?? "11111111").join(","),
-              extraNm2.map((v) => v ?? "").join(",")
+              toList(subCd2),
+              toList(subNm2),
+              toList(languageNm2),
+              toList(useYn2.map((v) => v ?? "Y")),
+              toList(allDate2.map((v) => v ?? "1")),
+              toList(fromDate2.map((v) => v ?? "")),
+              toList(toDate2.map((v) => v ?? "")),
+              toList(allTime2.map((v) => v ?? "1")),
+              toList(fromTime2.map((v) => v ?? "0000")),
+              toList(toTime2.map((v) => v ?? "2350")),
+              toList(selDay2.map((v) => v ?? "11111111")),
+              toList(extraNm2.map((v) => v ?? ""))
             );
             if (!isSaveOk(res)) {
               saveOk = false;
