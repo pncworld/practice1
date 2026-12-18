@@ -319,9 +319,8 @@ const saveButton = async () => {
   try {
     store.state.loading = true;
 
-    const result = await fetch("https://api64.ipify.org", { timeout: 3000 });
-    const data = await result.text();
-    let userIp = data;
+    // 2026-12-18: 접속 IP 는 API 서버가 직접 넣는다. 외부 사이트(api64.ipify.org) 조회는 하지 않는다 (고객사 방화벽에서 막히면 저장 실패)
+    const userIp = "";
 
     const teamcodes = updateRow.value
       .filter(
@@ -410,9 +409,8 @@ const deleteButton = async () => {
   try {
     store.state.loading = true;
 
-    const result = await fetch("https://api64.ipify.org", { timeout: 3000 });
-    const data = await result.text();
-    let userIp = data;
+    // 2026-12-18: 접속 IP 는 API 서버가 직접 넣는다. 외부 사이트(api64.ipify.org) 조회는 하지 않는다 (고객사 방화벽에서 막히면 삭제 실패)
+    const userIp = "";
 
     const teamcodes = updateRow.value
       .filter((item) => item.checkbox == true)

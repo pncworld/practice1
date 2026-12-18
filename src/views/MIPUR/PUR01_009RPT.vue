@@ -377,9 +377,8 @@ const searchButton = async () => {
     store.state.loading = true;
     initGrid();
 
-    const getIp = await fetch("https://api.ipify.org?format=json");
-
-    const ip = await getIp.json();
+    // 2026-12-18: 접속 IP 는 API 서버가 직접 넣는다. 외부 사이트(api.ipify.org) 조회는 하지 않는다 (고객사 방화벽에서 막히면 조회 실패)
+    const ipAddr = "";
 
     const res = await getOrderListByType2(
       groupCd.value,
@@ -393,7 +392,7 @@ const searchButton = async () => {
       cond.value,
       storeAttr.value,
       store.state.userData.lngSequence,
-      ip.ip,
+      ipAddr,
       cond5.value
     );
 

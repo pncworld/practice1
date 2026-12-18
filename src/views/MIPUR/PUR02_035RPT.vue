@@ -367,16 +367,8 @@ const searchButton = async () => {
     store.state.loading = true;
     initGrid();
 
-    let ipAddr = "";
-    try {
-      const getIp = await fetch("https://api.ipify.org?format=json");
-      if (getIp.ok) {
-        const ip = await getIp.json();
-        ipAddr = ip?.ip ?? "";
-      }
-    } catch {
-      ipAddr = "";
-    }
+    // 2026-12-18: 접속 IP 는 API 서버가 직접 넣는다. 외부 사이트(api.ipify.org) 조회는 하지 않는다 (고객사 방화벽에서 막히면 조회 실패)
+    const ipAddr = "";
 
     const res = await getOrderListByTypeByPart(
       groupCd.value,
