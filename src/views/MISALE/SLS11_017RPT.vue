@@ -950,6 +950,13 @@ const changeInit = (e) => {
   min-height: var(--sls1117-control-h) !important;
   border: 1px solid var(--sls1117-control-border) !important;
 }
+/* 매장 콤보(v-select)도 다른 콤보와 같은 높이: 공통 컴포넌트 높이 변수(기본 1.75rem)를 이 화면에서만 2rem 으로 */
+.sls1117-pick-slot :deep(.pss-root) {
+  --pss-control-h: var(--sls1117-control-h) !important;
+}
+.sls1117-pick-slot :deep(.vs__dropdown-toggle) {
+  border: 1px solid var(--sls1117-control-border) !important;
+}
 
 /* 1280 이하: 2열(매장명)을 아래로 내림, 시작선은 항목명 칸 폭이 같아 그대로 맞음 */
 @media (max-width: 1280px) {
