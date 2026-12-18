@@ -134,7 +134,7 @@
           <section v-for="t in [13, 11]" :key="t" class="tp-sec">
             <div class="tp-sec__title">
               {{ t === 13 ? "원산지" : "영양정보" }}
-              <span class="tp-note">항목을 비우면 표가 아닌 한 줄 안내 글로 보입니다</span>
+              <span class="tp-note">항목을 비우면 표가 아닌 한 줄 안내 글로 보입니다 (이때 값에는 : 를 넣을 수 없음)</span>
               <span class="tp-count">{{ joinRows(ed[lang][t]).length }}/510</span>
             </div>
             <div v-for="(r, i) in ed[lang][t]" :key="i" class="tp-kv">
@@ -310,6 +310,8 @@ const moveRow = (t, i, d) => {
 const errFor = (l, type) => {
   if (type === 11 || type === 13) {
     if (ed[l][type].some((r) => String(r.k).includes(":"))) return "항목에는 : (콜론)을 넣을 수 없습니다. 값에는 넣어도 됩니다.";
+    if (ed[l][type].some((r) => String(r.k).trim() === "" && String(r.v).includes(":")))
+      return "항목을 비운 줄의 값에는 : (콜론)을 넣을 수 없습니다 (태블릿이 콜론 앞을 항목으로 나눠 보입니다). 항목 칸에 콜론 앞 글을 넣으세요.";
     if (ed[l][type].some((r) => /[\r\n]/.test(r.k + r.v))) return "한 칸에 줄바꿈을 넣을 수 없습니다. 줄을 추가하세요.";
     if (ed[l][type].some((r) => String(r.k).trim() !== "" && String(r.v).trim() === "")) return "항목만 있고 값이 비어 있는 줄이 있습니다. 값을 입력하거나 그 줄을 삭제하세요.";
   }

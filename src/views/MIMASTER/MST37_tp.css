@@ -153,3 +153,12 @@ textarea.tp-input {
   font-size: 0.75rem;
   color: #6b7280;
 }
+/* 긴 그룹 제목 말줄임 (2-8) */
+.tp-ellipsis {
+  display: inline-block;
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}

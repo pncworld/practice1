@@ -63,7 +63,7 @@
               :class="{ 'is-selected': gform.code === g.code }"
               @click="pickGroup(g)">
               <td>{{ g.code }}</td>
-              <td class="text-left">{{ g.ko }}</td>
+              <td class="text-left"><span class="tp-ellipsis" :title="g.ko">{{ g.ko }}</span></td>
               <td>{{ g.menus.length }}</td>
               <td>{{ linkCount(g.code) }}</td>
             </tr>
@@ -87,7 +87,7 @@
             <div class="flex-1">
               <div v-for="(mc, i) in gform.menus" :key="mc + '_' + i" class="tp-mrow">
                 <span class="w-6 text-gray-500">{{ i + 1 }}</span>
-                <span class="flex-1">{{ menuLabel(mc) }}</span>
+                <span class="flex-1 min-w-0 truncate" :title="menuLabel(mc)">{{ menuLabel(mc) }}</span>
                 <span v-if="hiddenReason(mc)" class="tp-warn" :title="'태블릿에서 숨겨집니다: ' + hiddenReason(mc)">
                   숨겨짐: {{ hiddenReason(mc) }}
                 </span>
@@ -98,7 +98,7 @@
                 <select v-model="addMenuCd" class="tp-input flex-1">
                   <option value="">메뉴 고르기</option>
                   <option v-for="m in menus" :key="m.menuCd" :value="m.menuCd" :disabled="gform.menus.includes(m.menuCd)">
-                    {{ m.menuCd }} {{ m.menuNm }}{{ hiddenReason(m.menuCd) ? " (숨겨짐)" : "" }}
+                    {{ m.menuCd }} {{ m.menuNm }}{{ hiddenReason(m.menuCd) ? ` (숨겨짐: ${hiddenReason(m.menuCd)})` : "" }}
                   </option>
                 </select>
                 <button type="button" class="tp-btn" @click="addMenu">추가</button>
@@ -111,7 +111,9 @@
           </div>
           <ul class="tp-help">
             <li>필요 주문금액 · 상위 메뉴 · 이벤트 메뉴 · 안내 팝업 문구가 있는 메뉴는 넣어도 태블릿에 보이지 않습니다.</li>
-            <li>태블릿 메뉴 화면에 배치되지 않은 메뉴, 필수 옵션이 있는 메뉴도 보이지 않습니다 (이 화면에서는 검사하지 않음).</li>
+            <li>태블릿 메뉴 화면에 배치되지 않은 메뉴도 보이지 않습니다 (이 화면에서는 검사하지 않음, 테이블POS 메뉴 등록 관리 화면에서 확인).</li>
+            <li>옵션이 있는 메뉴는 손님이 옵션을 골라 담고, 고른 수량만큼 별도 메뉴로 담깁니다.</li>
+            <li>한 메뉴에 붙인 그룹끼리 같은 메뉴가 있으면 앞 그룹에만 보이고, 보이는 메뉴가 없는 그룹은 나오지 않습니다.</li>
             <li>추천 그룹은 선택연결(선택메뉴 등록)에 걸지 마세요. 걸면 POS 선택 창에 나오고 일반 옵션으로 주문됩니다.</li>
           </ul>
         </div>
@@ -143,8 +145,14 @@
               <td class="text-left">{{ row.menuNm }}<span v-if="row.inactive" class="tp-off">미사용</span></td>
               <td class="text-left">
                 <div class="flex flex-wrap items-center gap-1">
-                  <span v-for="(gc, i) in row.groups" :key="gc" class="tp-chip" :class="{ 'is-missing': !groupMap.has(gc) }">
-                    {{ i + 1 }}. {{ groupMap.get(gc)?.ko ?? gc + " (없는 그룹)" }}
+                  <span
+                    v-for="(gc, i) in row.groups"
+                    :key="gc"
+                    class="tp-chip"
+                    :class="{ 'is-missing': !groupMap.has(gc) }"
+                    :title="overlapOf(row, i).length ? '앞 그룹에 있어 이 그룹에서 빠지는 메뉴: ' + overlapOf(row, i).map(menuLabel).join(', ') : groupMap.get(gc)?.ko ?? ''">
+                    {{ i + 1 }}. <span class="tp-ellipsis">{{ groupMap.get(gc)?.ko ?? gc + " (없는 그룹)" }}</span>
+                    <span v-if="overlapOf(row, i).length" class="tp-warn">겹침 {{ overlapOf(row, i).length }}</span>
                     <button type="button" class="ml-1" title="빼기" @click="row.groups.splice(i, 1)">✕</button>
                   </span>
                   <select
@@ -314,6 +322,7 @@ const newGroup = () => {
 };
 const addMenu = () => {
   if (!addMenuCd.value) return;
+  if (gform.value.menus.includes(addMenuCd.value)) return warn("이미 넣은 메뉴입니다. 같은 메뉴는 한 번만 넣을 수 있습니다.");
   if (gform.value.menus.length >= 21) return warn("추천 메뉴는 21개까지 넣을 수 있습니다.");
   gform.value.menus.push(addMenuCd.value);
   addMenuCd.value = "";
@@ -333,6 +342,34 @@ const saveGroup = async () => {
     if (msg) return warn(`제목 ${l.label}: ${msg}`);
   }
   if (f.menus.length === 0) return warn("추천 메뉴를 하나 이상 넣으세요.");
+  if (new Set(f.menus).size !== f.menus.length) return warn("같은 메뉴가 두 번 들어 있습니다. 한 번만 넣으세요.");
+  // 1-4 이 그룹을 붙인 메뉴에서 다른 그룹과 메뉴가 겹치면 알림
+  const clash = [];
+  if (f.code) {
+    rows.value
+      .filter((r) => r.groups.includes(String(f.code)))
+      .forEach((r) =>
+        r.groups.forEach((other) => {
+          if (other === String(f.code)) return;
+          const both = f.menus.filter((x) => (groupMap.value.get(other)?.menus || []).includes(x));
+          if (both.length) clash.push(`${r.menuNm}: '${groupMap.value.get(other)?.ko ?? other}'와 ${both.map(menuLabel).join(", ")}`);
+        })
+      );
+  }
+  if (clash.length) {
+    const r = await Swal.fire({
+      title: "같은 메뉴에 붙은 다른 그룹과 겹칩니다",
+      text:
+        clash.slice(0, 5).join(" / ") +
+        (clash.length > 5 ? ` 외 ${clash.length - 5}건` : "") +
+        ". 같은 메뉴는 앞 그룹에만 보이고 뒤 그룹에서는 빠집니다. 그래도 저장할까요?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "저장",
+      cancelButtonText: "취소",
+    });
+    if (!r.isConfirmed) return;
+  }
   const allHidden = f.menus.every((mc) => hiddenReason(mc));
   if (allHidden) {
     const r = await Swal.fire({
@@ -407,9 +444,26 @@ const viewRows = computed(() =>
 const isChanged = (r) => r.groups.join(",") !== r.orig;
 const changedCount = computed(() => rows.value.filter(isChanged).length);
 const linkCount = (code) => rows.value.filter((r) => r.groups.includes(String(code))).length;
-const addLink = (row, code) => {
+/* 1-4 row 의 i 번째 그룹 메뉴 중 앞 그룹에 이미 있는 메뉴 */
+const overlapOf = (row, i) => {
+  const before = new Set(row.groups.slice(0, i).flatMap((c) => groupMap.value.get(c)?.menus || []));
+  return (groupMap.value.get(row.groups[i])?.menus || []).filter((mc) => before.has(mc));
+};
+const addLink = async (row, code) => {
   if (!code || row.groups.includes(String(code))) return;
   if (row.groups.length >= 20) return warn("추천 그룹은 메뉴당 20개까지 붙일 수 있습니다.");
+  const over = overlapOf({ groups: [...row.groups, String(code)] }, row.groups.length);
+  if (over.length) {
+    const r = await Swal.fire({
+      title: "앞 그룹과 겹치는 메뉴가 있습니다",
+      text: `${over.map(menuLabel).join(", ")} 은(는) 이미 붙인 그룹에 있어 이 그룹에서는 보이지 않습니다. 그래도 붙일까요?`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "붙이기",
+      cancelButtonText: "취소",
+    });
+    if (!r.isConfirmed) return;
+  }
   row.groups.push(String(code));
 };
 const selfIncluded = (row) => row.groups.some((gc) => groupMap.value.get(gc)?.menus.includes(row.menuCd));

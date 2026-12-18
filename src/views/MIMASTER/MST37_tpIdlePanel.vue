@@ -8,7 +8,7 @@
 <template>
   <div class="tp">
     <p class="tp-note mt-2">
-      로고는 메뉴 화면 왼쪽 위에, 대기화면은 순번 순서대로 테이블POS 대기화면에 나옵니다. 다 고친 뒤 위의 <b>태블릿에 적용</b>을 눌러야 새 파일이 태블릿으로 배포됩니다.
+      로고는 메뉴 화면 왼쪽 위에, 대기화면은 순번 순서대로 테이블POS 대기화면에 나옵니다. 다 고친 뒤 위의 <b>태블릿에 적용</b>을 눌러야 새 파일이 태블릿으로 배포됩니다. 태블릿 반영 : 파일은 <b>태블릿에 적용</b>(배포)으로, 파일 이름 · 순서 · 표시 시간 · 삭제는 <b>POS 환경수신</b>으로 갑니다. 둘 다 받은 뒤 태블릿 앱을 다시 켜거나 대기화면을 터치하면 바뀝니다.
     </p>
 
     <div class="tp-body">
@@ -175,10 +175,11 @@ const KIND = {
     sizes: [
       { w: 1920, h: 1200 },
       { w: 1920, h: 1080 },
+      { w: 1200, h: 1920 },
     ],
     exts: ["jpg", "jpeg", "png", "mp4"],
     accept: ".jpg,.jpeg,.png,.mp4,image/jpeg,image/png,video/mp4",
-    guide: "권장 1920×1200px 또는 1920×1080px · 이미지 jpg, png 1MB 이하 · 영상 mp4 30MB 이하 (wmv 불가)",
+    guide: "권장 가로 1920×1200px 또는 1920×1080px, 세로 테마 매장은 1200×1920px · 이미지 jpg, png 1MB 이하 · 영상 mp4 30MB 이하 (wmv 불가)",
   },
 };
 const isVideo = (name) => /\.mp4$/i.test(String(name || ""));
@@ -465,7 +466,7 @@ const deleteItem = async () => {
     const res = await tpDeleteIdleImage(groupCd.value, storeCd.value, OPER[f.kind], f.seq);
     if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM);
     store.state.loading = false;
-    await done("삭제했습니다.");
+    await Swal.fire({ title: "삭제했습니다.", text: "삭제는 POS 환경수신으로 반영됩니다 (태블릿에 적용은 필요 없음).", icon: "success", confirmButtonText: "확인" });
     closeForm();
     await searchButton({ force: true });
   } catch (e) {
@@ -497,12 +498,12 @@ const deploy = async () => {
     if (Number(res.data.COUNT) > 0) {
       await Swal.fire({
         title: "태블릿에 적용했습니다.",
-        html: `배포 번호 ${res.data.PATCH_CD} · 파일 ${res.data.COUNT}개<br/><span style="font-size:0.85em;color:#6b7280">${res.data.FILES}</span><br/>태블릿이 배포를 받으면 바뀝니다.`,
+        html: `배포 번호 ${res.data.PATCH_CD} · 파일 ${res.data.COUNT}개<br/><span style="font-size:0.85em;color:#6b7280">${res.data.FILES}</span><br/>배포를 받고 POS 환경수신까지 한 뒤, 태블릿 앱을 다시 켜거나 대기화면을 터치하면 바뀝니다.`,
         icon: "success",
         confirmButtonText: "확인",
       });
     } else {
-      await Swal.fire({ title: res.data.RESULT_NM, icon: "info", confirmButtonText: "확인" });
+      await Swal.fire({ title: res.data.RESULT_NM, text: "삭제 · 순서 · 표시 시간 변경은 POS 환경수신으로 반영됩니다.", icon: "info", confirmButtonText: "확인" });
     }
   } catch (e) {
     fail("태블릿에 적용하지 못했습니다.", e);

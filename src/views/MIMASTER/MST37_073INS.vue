@@ -87,7 +87,7 @@
               <th class="w-20">판매가</th>
               <th class="w-12" title="맵기 · 뱃지 · 19세 · 정가">표시</th>
               <th class="w-12" title="주문 조건">조건</th>
-              <th class="w-12" title="상품 요약">요약</th>
+              <th class="w-12" title="상품 요약 · 상세 설명">상세</th>
               <th class="w-12" title="원산지 · 영양정보">고시</th>
               <th class="w-12" title="추천 그룹">추천</th>
               <th class="w-12" title="안내 팝업">팝업</th>
@@ -110,7 +110,7 @@
               <td class="text-right">{{ formatPrice(m.lngPrice) }}</td>
               <td><span v-if="hasDisp(m.menuCd)" class="tp-dot">●</span></td>
               <td><span v-if="hasOrder(m.menuCd)" class="tp-dot">●</span></td>
-              <td><span v-if="hasText(m.menuCd, 9)" class="tp-dot">●</span></td>
+              <td><span v-if="hasText(m.menuCd, 9) || hasText(m.menuCd, 6)" class="tp-dot">●</span></td>
               <td><span v-if="hasText(m.menuCd, 13) || hasText(m.menuCd, 11)" class="tp-dot">●</span></td>
               <td>{{ (linkMap.get(m.menuCd) || []).length || "" }}</td>
               <td><span v-if="hasText(m.menuCd, 10)" class="tp-dot">●</span></td>
@@ -280,6 +280,19 @@
             <p class="tp-note">
               테마2 메뉴 목록에서 메뉴명 아래에 최대 2줄로 보입니다 (20~30자 권장). 손님이 고른 언어 → 영어 → 한국어 순으로 보이니 한국어는 꼭 넣으세요.
             </p>
+            <div v-for="l in TP_LANGS" :key="'d' + l.id" class="tp-form__row">
+              <label class="tp-form__label">상세 설명 ({{ LANG_SHORT[l.id] }})</label>
+              <div class="tp-form__field">
+                <textarea v-model="f.text[l.id][6]" rows="4" class="tp-input w-full" :class="{ 'is-error': errFor(l.id, 6) }"></textarea>
+                <div class="tp-count">{{ finalText(l.id, 6).length }}/510</div>
+                <p v-if="errFor(l.id, 6)" class="tp-err">{{ errFor(l.id, 6) }}</p>
+              </div>
+            </div>
+            <p class="tp-note">
+              손님이 메뉴를 누르면 주문 화면에 나오는 긴 설명입니다. 손님이 고른 언어 → 영어 → 한국어 순으로 보이고, 하나도 없으면 메뉴 코드 등록의
+              '메뉴설명'이 보입니다. 테마2는 줄바꿈과 html 태그(&lt;b&gt;, &lt;br&gt;, &lt;font color="#RRGGBB"&gt; 등 기본 태그)를 그대로 표시하고, 기본
+              테마는 글자 그대로 보입니다. 줄바꿈 · 태그를 포함해 510자까지 넣을 수 있습니다.
+            </p>
           </div>
 
           <!-- 상품 고시정보 -->
@@ -318,7 +331,7 @@
               </div>
             </div>
             <p class="tp-note">
-              줄마다 '항목 : 값'으로 넣으면 표로 보이고, 항목을 비우면 한 줄 안내 글로 보입니다. 값이 있으면 테마2 주문 팝업에
+              줄마다 '항목 : 값'으로 넣으면 표로 보이고, 항목을 비우면 한 줄 안내 글로 보입니다 (이때 값에는 : 를 넣을 수 없음). 값이 있으면 테마2 주문 팝업에
               '원산지·영양정보' 버튼이 생기고, 옵션 없이 바로 담기던 메뉴도 주문 팝업이 먼저 뜹니다.
             </p>
           </div>
@@ -330,7 +343,11 @@
               <div class="tp-form__field">
                 <label class="tp-check mr-4"><input type="radio" v-model="f.rcmdUse" :value="true" />사용함</label>
                 <label class="tp-check"><input type="radio" v-model="f.rcmdUse" :value="false" />사용안함</label>
-                <p class="tp-note">이 메뉴 주문 팝업의 옵션 아래에 '추천' 묶음으로 나옵니다 (테마2). 고른 메뉴는 별도 메뉴로 원래 가격에 담깁니다.</p>
+                <p class="tp-note">
+                  이 메뉴 주문 팝업의 옵션 아래에 '추천' 묶음으로 나옵니다 (테마2). 손님이 추천 메뉴와 수량(한 메뉴 99개까지)을 고르면 그 수량만큼
+                  별도 메뉴로 원래 가격에 담깁니다. 옵션이 있는 추천 메뉴는 그 아래에 옵션그룹이 나와 옵션을 골라 담고, 금액에 옵션이 포함됩니다
+                  (필수 옵션을 덜 고르면 담기지 않음). '1개만 주문 가능', '한 번에 최대 수량' 같은 주문 조건은 그대로 적용됩니다.
+                </p>
               </div>
             </div>
             <div v-if="f.rcmdUse" class="tp-form__row">
@@ -362,17 +379,20 @@
                     </tr>
                     <tr v-for="(gc, i) in f.links" :key="gc">
                       <td>{{ i + 1 }}</td>
-                      <td class="text-left">{{ groupMap.get(gc)?.ko ?? gc + " (없는 그룹)" }}</td>
+                      <td class="text-left">
+                        <span class="tp-ellipsis" :title="groupMap.get(gc)?.ko ?? ''">{{ groupMap.get(gc)?.ko ?? gc + " (없는 그룹)" }}</span>
+                      </td>
                       <td class="text-left">
                         <template v-if="groupMap.get(gc)">
                           <span
                             v-for="mc in groupMap.get(gc).menus"
                             :key="mc"
                             class="tp-member"
-                            :class="{ 'is-hidden': memberHidden(mc) }"
-                            :title="memberHidden(mc) ? '태블릿에서 숨겨집니다: ' + memberHidden(mc) : ''">
-                            {{ menuNameOf(mc) }}
+                            :class="{ 'is-hidden': linkMemberHidden(i, mc) }"
+                            :title="linkMemberHidden(i, mc) ? '태블릿에서 보이지 않습니다: ' + linkMemberHidden(i, mc) : ''">
+                            {{ menuNameOf(mc) }}<small v-if="linkMemberHidden(i, mc)" class="tp-member__why">({{ linkMemberHidden(i, mc) }})</small>
                           </span>
+                          <span v-if="linkGroupGone(i)" class="tp-warn-text">이 그룹은 보이는 메뉴가 없어 태블릿에 나오지 않습니다.</span>
                         </template>
                       </td>
                       <td>
@@ -384,7 +404,8 @@
                   </tbody>
                 </table>
                 <p class="tp-note">
-                  줄이 그어진 메뉴는 태블릿에서 숨겨집니다 (이 메뉴 자신, 배치 안 된 메뉴, 필수 옵션·필요 주문금액·상위 메뉴·이벤트·안내 팝업이 있는 메뉴).
+                  줄이 그어진 메뉴는 태블릿에서 보이지 않습니다 (이 메뉴 자신, 태블릿 메뉴판에 배치 안 된 메뉴, 필요 주문금액·상위 메뉴·이벤트·안내 팝업이
+                  있는 메뉴, 앞 그룹에 이미 있는 메뉴). 같은 메뉴는 앞 그룹에만 보이고, 보이는 메뉴가 하나도 없는 그룹은 통째로 나오지 않습니다.
                 </p>
               </div>
             </div>
@@ -457,7 +478,7 @@
                   class="cursor-pointer"
                   :class="{ 'is-selected': gform.code === g.code }"
                   @click="pickGroup(g)">
-                  <td class="text-left">{{ g.ko }}</td>
+                  <td class="text-left"><span class="tp-ellipsis" :title="g.ko">{{ g.ko }}</span></td>
                   <td>{{ g.menus.length }}</td>
                   <td>{{ linkCount(g.code) }}</td>
                 </tr>
@@ -480,20 +501,23 @@
                   <select v-model="addMenuCd" class="tp-input flex-1">
                     <option value="">메뉴 선택</option>
                     <option v-for="m in menus" :key="m.menuCd" :value="m.menuCd" :disabled="gform.menus.includes(m.menuCd)">
-                      {{ m.menuCd }} {{ m.menuNm }}{{ hidden.get(m.menuCd) ? " (숨겨짐)" : "" }}
+                      {{ m.menuCd }} {{ m.menuNm }}{{ groupHidden(m.menuCd) ? ` (숨겨짐: ${groupHidden(m.menuCd)})` : "" }}
                     </option>
                   </select>
                   <button type="button" class="tp-btn" @click="addMenu">추가</button>
                 </div>
                 <div v-for="(mc, i) in gform.menus" :key="mc" class="tp-line tp-memberrow">
                   <span class="w-6 text-center text-gray-500">{{ i + 1 }}</span>
-                  <span class="flex-1">{{ menuLabel(mc) }}</span>
-                  <span v-if="hidden.get(mc)" class="tp-warn-text" :title="hidden.get(mc)">숨겨짐: {{ hidden.get(mc) }}</span>
+                  <span class="flex-1 min-w-0 truncate" :title="menuLabel(mc)">{{ menuLabel(mc) }}</span>
+                  <span v-if="groupHidden(mc)" class="tp-warn-text" :title="groupHidden(mc)">숨겨짐: {{ groupHidden(mc) }}</span>
                   <button type="button" class="tp-btn tp-btn--sm" :disabled="i === 0" @click="moveMember(i, -1)">▲</button>
                   <button type="button" class="tp-btn tp-btn--sm" :disabled="i === gform.menus.length - 1" @click="moveMember(i, 1)">▼</button>
                   <button type="button" class="tp-btn tp-btn--sm" @click="gform.menus.splice(i, 1)">빼기</button>
                 </div>
-                <p class="tp-note">앞에서부터 화면에 나오는 순서입니다. 21개까지 넣을 수 있습니다.</p>
+                <p class="tp-note">
+                  앞에서부터 화면에 나오는 순서입니다. 21개까지 넣을 수 있고, 같은 메뉴는 한 번만 넣을 수 있습니다. 숨겨짐 표시가 있는 메뉴는 넣어도 태블릿에
+                  보이지 않습니다.
+                </p>
               </div>
             </div>
             <p v-if="gform.code && linkCount(gform.code) > 0" class="tp-warn-text">
@@ -543,6 +567,7 @@ const TABS = [
 const LANG_SHORT = { 0: "국", 1: "영", 2: "중", 4: "일" };
 const TEXT_TYPES = [
   { type: 9, label: "상품 요약" },
+  { type: 6, label: "상세 설명" },
   { type: 10, label: "안내 팝업" },
   { type: 13, label: "원산지" },
   { type: 11, label: "영양정보" },
@@ -758,7 +783,7 @@ const cur = ref(null);
 const tab = ref("basic");
 const lang = ref(0);
 const addGroupCd = ref("");
-const blankLang = () => ({ 9: "", 10: "", 11: [], 13: [] });
+const blankLang = () => ({ 6: "", 9: "", 10: "", 11: [], 13: [] });
 const f = reactive({
   spicy: 0,
   tags: [],
@@ -826,6 +851,7 @@ const orderRow = () => {
 };
 const finalText = (l, type) => {
   if (type === 10 && !f.popupUse) return "";
+  if (type === 6) return String(f.text[l][6]).replace(/\r\n?/g, "\n").trim();
   return type === 9 || type === 10 ? String(f.text[l][type]).trim() : joinRows(f.text[l][type]);
 };
 const textRows = () => {
@@ -877,6 +903,7 @@ const fillForm = (m) => {
   f.parentUse = f.parent !== "";
 
   TP_LANGS.forEach((l) => {
+    f.text[l.id][6] = textMap.value.get(tkey(6, m.menuCd, l.id)) || "";
     f.text[l.id][9] = textMap.value.get(tkey(9, m.menuCd, l.id)) || "";
     f.text[l.id][10] = textMap.value.get(tkey(10, m.menuCd, l.id)) || "";
     f.text[l.id][11] = splitRows(textMap.value.get(tkey(11, m.menuCd, l.id)));
@@ -917,10 +944,24 @@ const moveKv = (t, i) => {
   [list[i - 1], list[i]] = [list[i], list[i - 1]];
 };
 /* 추천 연결 */
-const addLink = () => {
+const addLink = async () => {
   if (!addGroupCd.value) return warn("추천 그룹을 선택하세요.");
   if (f.links.includes(addGroupCd.value)) return;
   if (f.links.length >= 20) return warn("추천 그룹은 메뉴당 20개까지 붙일 수 있습니다.");
+  // 1-4 같은 메뉴는 앞 그룹에만 보임 : 이미 붙인 그룹과 겹치면 알림
+  const g = groupMap.value.get(addGroupCd.value);
+  const over = overlapWith(g?.menus || [], f.links);
+  if (over.length) {
+    const left = (g?.menus || []).filter((mc) => !over.includes(mc) && !memberHidden(mc));
+    const ok = await ask(
+      "앞 그룹과 겹치는 메뉴가 있습니다",
+      `${over.map(menuNameOf).join(", ")} 은(는) 이미 붙인 그룹에 있어 이 그룹에서는 보이지 않습니다.` +
+        (left.length ? "" : " 이 그룹은 보이는 메뉴가 없어 태블릿에 나오지 않습니다.") +
+        " 그래도 붙일까요?",
+      "붙이기"
+    );
+    if (!ok) return;
+  }
   f.links.push(addGroupCd.value);
   addGroupCd.value = "";
 };
@@ -928,7 +969,31 @@ const moveLink = (i, d) => {
   const j = i + d;
   [f.links[i], f.links[j]] = [f.links[j], f.links[i]];
 };
-const memberHidden = (mc) => (cur.value && mc === cur.value.menuCd ? "이 메뉴 자신" : hidden.value.get(String(mc)) || "");
+/* 2-7 추천에 넣으면 태블릿이 숨기는 이유 (배치 안 됨 + 프로시저가 준 이유) */
+const groupHidden = (mc) => {
+  const k = String(mc);
+  const why = [];
+  if (placedSet.value && !placedSet.value.has(k)) why.push("태블릿 메뉴판에 배치 안 됨");
+  if (hidden.value.get(k)) why.push(hidden.value.get(k));
+  return why.join(", ");
+};
+/* 이 메뉴에 붙였을 때 : 위 이유 + 이 메뉴 자신 */
+const memberHidden = (mc) => {
+  const k = String(mc);
+  if (cur.value && k === cur.value.menuCd) return "이 메뉴 자신";
+  return groupHidden(k);
+};
+/* menus 중 앞 그룹들(codes)에 이미 있는 메뉴 */
+const overlapWith = (menus, codes) => {
+  const before = new Set(codes.flatMap((c) => groupMap.value.get(c)?.menus || []));
+  return menus.filter((mc) => before.has(mc));
+};
+/* 붙인 i 번째 그룹 안의 메뉴 : 숨김 이유 또는 앞 그룹과 겹침 */
+const linkMemberHidden = (i, mc) => memberHidden(mc) || (overlapWith([mc], f.links.slice(0, i)).length ? "앞 그룹에 있음" : "");
+const linkGroupGone = (i) => {
+  const g = groupMap.value.get(f.links[i]);
+  return !!g && g.menus.length > 0 && g.menus.every((mc) => linkMemberHidden(i, mc));
+};
 
 /* ---------- 검사 (기존 화면과 같은 규칙) ---------- */
 const numAttr = (v, extraError = false) => ({
@@ -967,6 +1032,8 @@ const basicError = computed(() => {
 const errFor = (l, type) => {
   if (type === 11 || type === 13) {
     if (f.text[l][type].some((r) => String(r.k).includes(":"))) return "항목에는 : (콜론)을 넣을 수 없습니다. 값에는 넣어도 됩니다.";
+    if (f.text[l][type].some((r) => String(r.k).trim() === "" && String(r.v).includes(":")))
+      return "항목을 비운 줄의 값에는 : (콜론)을 넣을 수 없습니다 (태블릿이 콜론 앞을 항목으로 나눠 보입니다). 항목 칸에 콜론 앞 글을 넣으세요.";
     if (f.text[l][type].some((r) => /[\r\n]/.test(r.k + r.v))) return "한 칸에 줄바꿈을 넣을 수 없습니다. 줄을 추가하세요.";
     if (f.text[l][type].some((r) => String(r.k).trim() !== "" && String(r.v).trim() === "")) return "항목만 있고 값이 비어 있는 줄이 있습니다. 값을 입력하거나 그 줄을 삭제하세요.";
   }
@@ -976,7 +1043,7 @@ const popupEmpty = () => f.popupUse && TP_LANGS.every((l) => finalText(l.id, 10)
 const tabError = (key) => {
   if (!cur.value) return false;
   if (key === "basic") return !!basicError.value;
-  if (key === "detail") return TP_LANGS.some((l) => errFor(l.id, 9));
+  if (key === "detail") return TP_LANGS.some((l) => errFor(l.id, 9) || errFor(l.id, 6));
   if (key === "notice") return TP_LANGS.some((l) => errFor(l.id, 13) || errFor(l.id, 11));
   if (key === "popup") return TP_LANGS.some((l) => errFor(l.id, 10)) || popupEmpty();
   if (key === "rcmd") return f.rcmdUse && f.links.length === 0;
@@ -1008,7 +1075,7 @@ const saveMenu = async () => {
     for (const t of TEXT_TYPES) {
       const msg = errFor(l.id, t.type);
       if (msg) {
-        tab.value = t.type === 9 ? "detail" : t.type === 10 ? "popup" : "notice";
+        tab.value = t.type === 9 || t.type === 6 ? "detail" : t.type === 10 ? "popup" : "notice";
         if (t.type === 11 || t.type === 13) lang.value = l.id;
         return warn(`${t.label} (${LANG_SHORT[l.id]}): ${msg}`);
       }
@@ -1097,6 +1164,22 @@ const setGroupForm = (g) => {
   addMenuCd.value = "";
 };
 const linkCount = (code) => [...linkMap.value.values()].filter((list) => list.includes(String(code))).length;
+/* 그룹 g 를 붙인 메뉴마다, 같은 메뉴에 붙은 다른 그룹과 겹치는 메뉴 → ["메뉴A: 그룹X와 김치, 콜라", ...] */
+const groupClashes = (g) => {
+  const lm = new Map(linkMap.value);
+  if (cur.value) lm.set(cur.value.menuCd, linkList()); // 열어 둔 메뉴는 화면 값 기준
+  const out = [];
+  for (const [mc, list] of lm) {
+    if (!g.code || !list.includes(g.code)) continue;
+    for (const other of list) {
+      if (other === g.code) continue;
+      const om = groupMap.value.get(other)?.menus || [];
+      const both = g.menus.filter((x) => om.includes(x));
+      if (both.length) out.push(`${menuNameOf(mc)}: '${groupMap.value.get(other)?.ko ?? other}'와 ${both.map(menuNameOf).join(", ")}`);
+    }
+  }
+  return out;
+};
 
 const openGroupPopup = () => {
   if (!searched.value) return warn("조회를 먼저 진행해주세요.");
@@ -1120,6 +1203,7 @@ const newGroup = async () => {
 };
 const addMenu = () => {
   if (!addMenuCd.value) return warn("메뉴를 선택하세요.");
+  if (gform.value.menus.includes(addMenuCd.value)) return warn("이미 넣은 메뉴입니다. 같은 메뉴는 한 번만 넣을 수 있습니다.");
   if (gform.value.menus.length >= 21) return warn("추천 메뉴는 21개까지 넣을 수 있습니다.");
   gform.value.menus.push(addMenuCd.value);
   addMenuCd.value = "";
@@ -1143,7 +1227,19 @@ const saveGroup = async () => {
     if (msg) return warn(`제목 (${LANG_SHORT[l.id]}): ${msg}`);
   }
   if (g.menus.length === 0) return warn("추천 메뉴를 하나 이상 넣으세요.");
-  if (g.menus.every((mc) => hidden.value.get(mc))) {
+  if (new Set(g.menus).size !== g.menus.length) return warn("같은 메뉴가 두 번 들어 있습니다. 한 번만 넣으세요.");
+  // 1-4 이 그룹을 붙인 메뉴에서 다른 그룹과 메뉴가 겹치면 알림
+  const clash = groupClashes(g);
+  if (clash.length) {
+    const ok = await ask(
+      "같은 메뉴에 붙은 다른 그룹과 겹칩니다",
+      clash.slice(0, 5).join(" / ") + (clash.length > 5 ? ` 외 ${clash.length - 5}건` : "") +
+        ". 같은 메뉴는 앞 그룹에만 보이고 뒤 그룹에서는 빠집니다. 그래도 저장할까요?",
+      "저장"
+    );
+    if (!ok) return;
+  }
+  if (g.menus.every((mc) => groupHidden(mc))) {
     const ok = await ask("모든 메뉴가 숨겨집니다", "이 그룹의 메뉴가 전부 태블릿에서 숨겨지는 메뉴라 그룹이 보이지 않습니다. 그래도 저장할까요?", "저장");
     if (!ok) return;
   }
@@ -1403,6 +1499,10 @@ span.tp-count {
   margin-top: 0.5rem;
   border: 1px solid #e5e7eb;
 }
+/* 그룹 칸(w-40)보다 넓어지지 않게 : 긴 제목이 ▲▼ · 빼기를 밀지 않음 (2-8) */
+.tp-subtable .tp-ellipsis {
+  max-width: 8rem;
+}
 .tp-member {
   display: inline-block;
   margin: 0.1rem 0.25rem 0.1rem 0;
@@ -1414,6 +1514,12 @@ span.tp-count {
 .tp-member.is-hidden {
   color: #9ca3af;
   text-decoration: line-through;
+}
+.tp-member__why {
+  margin-left: 0.2rem;
+  font-size: 0.72rem;
+  color: #b45309;
+  text-decoration: none;
 }
 .tp-btn--primary {
   background: #1f2937;
