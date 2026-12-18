@@ -907,6 +907,29 @@ export const getDiscountRecords = (
   });
 };
 
+/** SLS11_004RPT 할인코드 여러 개 조회 — discountCodes: 쉼표로 이은 할인코드 ('1101,1102') */
+export const getDiscountRecordsMulti = (
+  groupCd,
+  storeattr,
+  storeteam,
+  storesupervisor,
+  storeCd,
+  startdate,
+  enddate,
+  discountCodes
+) => {
+  return api2.post("/MISALES/SLS11_004RPT.asmx/getDiscountRecordsMulti", {
+    GROUP_CD: groupCd,
+    STORE_ATTR: storeattr,
+    STORE_TEAM: storeteam,
+    STORE_SUPERVISOR: storesupervisor,
+    STORE_CD: storeCd,
+    START_DATE: startdate,
+    END_DATE: enddate,
+    DISCOUNT_CODES: discountCodes,
+  });
+};
+
 export const getDiscountRecordsByMenu = (
   groupCd,
   storeattr,
@@ -926,6 +949,29 @@ export const getDiscountRecordsByMenu = (
     START_DATE: startdate,
     END_DATE: enddate,
     DISCOUNT_CODE: discount,
+  });
+};
+
+/** SLS11_017RPT 할인코드 여러 개 조회 — discountCodes: 쉼표로 이은 할인코드 ('1101,1102') */
+export const getDiscountRecordsByMenuMulti = (
+  groupCd,
+  storeattr,
+  storeteam,
+  storesupervisor,
+  storeCd,
+  startdate,
+  enddate,
+  discountCodes
+) => {
+  return api2.post("/MISALES/SLS11_017RPT.asmx/getDiscountRecordsByMenuMulti", {
+    GROUP_CD: groupCd,
+    STORE_ATTR: storeattr,
+    STORE_TEAM: storeteam,
+    STORE_SUPERVISOR: storesupervisor,
+    STORE_CD: storeCd,
+    START_DATE: startdate,
+    END_DATE: enddate,
+    DISCOUNT_CODES: discountCodes,
   });
 };
 
