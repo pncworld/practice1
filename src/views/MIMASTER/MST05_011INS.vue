@@ -105,6 +105,59 @@
     </div>
   </Teleport>
 
+  <!-- TLU 구성 메뉴 팝업: 제목 줄을 끌어 이동, 오른쪽 아래 모서리로 크기 조절 (공통 useFloatPopup) -->
+  <Teleport to="body">
+    <div v-if="tluPopOpen" class="mk-tlupop-mask" @mousedown.self.prevent="tluPopOpen = false">
+      <div class="mk-tlupop" :style="tluPop.style" role="dialog" aria-modal="true" @mousedown.stop>
+        <div class="mk-tlupop-bar" @mousedown="tluPop.startDrag">
+          <h2 class="mk-tlupop-title">TLU 구성 메뉴</h2>
+          <span class="mk-tlupop-name"
+            ><span class="mk-tlupop-code">{{ tluPopInfo.code }}</span
+            >{{ tluPopInfo.name }}</span
+          >
+          <span class="mk-tlupop-count">{{ tluPopInfo.menus.length }}개</span>
+        </div>
+        <div class="mk-tlupop-body">
+          <table class="mk-tlupop-table">
+            <thead>
+              <tr>
+                <th class="mk-tlupop-no">순서</th>
+                <th class="mk-tlupop-cd">메뉴코드</th>
+                <th>메뉴명</th>
+                <th class="mk-tlupop-price">가격</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="m in tluPopInfo.menus" :key="m.no" :class="{ 'mk-tlupop-missing': !m.found }">
+                <td class="mk-tlupop-no">{{ m.no }}</td>
+                <td class="mk-tlupop-cd">{{ m.code }}</td>
+                <td>{{ m.found ? m.name : "메뉴 목록에 없는 코드" }}</td>
+                <td class="mk-tlupop-price">{{ m.price }}</td>
+              </tr>
+              <tr v-if="tluPopInfo.menus.length == 0">
+                <td colspan="4" class="mk-tlupop-empty">
+                  {{
+                    tluPopInfo.exists
+                      ? "이 TLU 에 등록된 메뉴가 없습니다."
+                      : "TLU 목록에서 이 코드를 찾을 수 없습니다."
+                  }}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="mk-tlupop-foot">
+          <button type="button" class="pnc-sub-btn pnc-sub-btn--gray" @click="tluPopOpen = false">
+            <svg class="pnc-sub-btn__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+            닫기
+          </button>
+        </div>
+        <div class="mk-tlupop-resize" title="크기 조절" @mousedown.stop="tluPop.startResize"></div>
+      </div>
+    </div>
+  </Teleport>
   <!-- 화면키 순서 변경 팝업 -->
   <Teleport to="body">
     <div
@@ -435,6 +488,7 @@
                 :class="{
                   'mk-menu-key--selected':
                     clickedMenuKey == index && clickedScreenOrMenu == true,
+                  'mk-menu-key--tlu': isTluKey(item),
                 }"
                 @click="
                   saveMenuKeyposition(index);
@@ -457,6 +511,16 @@
                       : ""
                   }}</span></span
                 >
+                <!-- TLU 키: 오른쪽 아래 T — 누르면 그 TLU 에 든 메뉴를 순서대로 보여 준다 -->
+                <button
+                  v-if="isTluKey(item)"
+                  type="button"
+                  class="mk-menu-key-tlu"
+                  title="TLU 구성 메뉴 보기"
+                  @mousedown.stop
+                  @click.stop="openTluPop(item)">
+                  T
+                </button>
               </div>
             </VueDraggableNext>
             <!-- 메뉴키 페이지 (한 페이지 30개, 최대 33페이지) -->
@@ -550,6 +614,7 @@ import { VueDraggableNext } from "vue-draggable-next";
  */
 
 import { useStore } from "vuex";
+import { useFloatPopup } from "@/utils/floatPopup";
 
 /**
  * 	화면 Load시 실행 스크립트
@@ -1096,6 +1161,50 @@ function covertKeyName(e) {
     return e;
   }
 }
+
+/** 메뉴키가 TLU 키인지 (intKeyNo 7 = TLU, 6 = 메뉴) */
+const isTluKey = (item) => !!item && !!item.lngKeyscrNo && item.intKeyNo == 7;
+
+/** TLU 구성 메뉴 팝업 */
+const tluPopOpen = ref(false);
+const tluPopInfo = ref({ code: "", name: "", exists: false, menus: [] });
+const tluPop = useFloatPopup({ width: 460, height: 480, minWidth: 340, minHeight: 240 });
+watch(tluPopOpen, (shown) => {
+  if (shown) tluPop.place();
+});
+const openTluPop = (item) => {
+  const tlu = TLUList.value.find((t) => t.lngCode == item.lngKeyscrNo);
+  const menus = [];
+  if (tlu) {
+    // lngMenu1, lngMenu2 ... 자리 순서가 POS 에 나오는 순서
+    Object.keys(tlu)
+      .map((k) => /^lngMenu(\d+)$/.exec(k))
+      .filter(Boolean)
+      .sort((a, b) => Number(a[1]) - Number(b[1]))
+      .forEach((m) => {
+        const code = String(tlu[m[0]] ?? "").trim();
+        if (!code || code == "0") return;
+        const found = MenuList.value.find((x) => x.menuCd == code);
+        // 메뉴 목록의 가격은 "6,000원" 처럼 글자가 붙어 오기도 해서 숫자만 뽑아 다시 맞춘다
+        const priceNum = found ? String(found.lngPrice ?? "").replace(/[^0-9-]/g, "") : "";
+        const price = priceNum !== "" ? formatNumber(priceNum) + "원" : "";
+        menus.push({
+          no: menus.length + 1,
+          code,
+          found: !!found,
+          name: found ? found.menuNm : "",
+          price,
+        });
+      });
+  }
+  tluPopInfo.value = {
+    code: item.lngKeyscrNo,
+    name: tlu ? tlu.strName : covertKeyName(item.strKeyName || ""),
+    exists: !!tlu,
+    menus,
+  };
+  tluPopOpen.value = true;
+};
 
 const getCurrentMenuNm = (item) => {
   if (!item.lngKeyscrNo) return "";
@@ -2192,6 +2301,37 @@ const movePage2 = () => {
   font-size: 0.6875rem;
   color: #475569;
 }
+/* TLU 키: 기본 회색 테두리와 같은 밝기의 청록 테두리 + 오른쪽 아래 T (선택되면 아래 주황이 우선) */
+.mk-menu-key {
+  position: relative;
+}
+.mk-menu-key.mk-menu-key--tlu {
+  border-color: #5eb8b0;
+  background: #f4fbfa;
+}
+.mk-menu-key-tlu {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 1px solid #5eb8b0;
+  border-radius: 0.25rem;
+  background: #fff;
+  color: #0f766e;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+}
+.mk-menu-key-tlu:hover {
+  background: #0f766e;
+  border-color: #0f766e;
+  color: #fff;
+}
 .mk-menu-key--selected .mk-menu-key-code,
 .mk-menu-key--selected .mk-menu-key-name,
 .mk-menu-key--selected .mk-menu-key-price {
@@ -2311,6 +2451,143 @@ const movePage2 = () => {
   background: #2563eb;
   vertical-align: -1px;
 }
+/* TLU 구성 메뉴 팝업 — body 로 Teleport, 덮개 z-index 10050, 이동·크기 조절 */
+.mk-tlupop-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(15, 23, 42, 0.45);
+}
+.mk-tlupop {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0.75rem;
+  background: #fff;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.25);
+}
+.mk-tlupop-bar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+  cursor: move;
+  user-select: none;
+}
+.mk-tlupop-bar::before {
+  content: "";
+  flex-shrink: 0;
+  width: 4px;
+  height: 1.125rem;
+  border-radius: 2px;
+  background: #2563eb;
+}
+.mk-tlupop-title {
+  flex-shrink: 0;
+  font-size: 1.0625rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+.mk-tlupop-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #0f766e;
+}
+.mk-tlupop-code {
+  margin-right: 0.375rem;
+  font-weight: 400;
+  color: #94a3b8;
+}
+.mk-tlupop-count {
+  flex-shrink: 0;
+  margin-left: auto;
+  font-size: 0.8125rem;
+  color: #64748b;
+}
+.mk-tlupop-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  /* 위 여백을 두면 스크롤할 때 고정된 제목 줄 위로 행이 비쳐 보인다 */
+  padding: 0 1.25rem 0.75rem;
+}
+.mk-tlupop-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.mk-tlupop-table th {
+  position: sticky;
+  top: 0;
+  padding: 0.4375rem 0.5rem;
+  /* border-collapse 표에서 고정된 제목 줄의 테두리는 스크롤 때 사라지므로 안쪽 그림자로 선을 긋는다 */
+  box-shadow: inset 0 -1px 0 #cbd5e1;
+  background: #f1f5f9;
+  font-weight: 600;
+  color: #334155;
+  text-align: left;
+}
+.mk-tlupop-table td {
+  padding: 0.4375rem 0.5rem;
+  border-bottom: 1px solid #e2e8f0;
+  color: #0f172a;
+}
+.mk-tlupop-table .mk-tlupop-no {
+  width: 3rem;
+  text-align: center;
+}
+.mk-tlupop-table .mk-tlupop-cd {
+  width: 6.5rem;
+  color: #64748b;
+}
+.mk-tlupop-table .mk-tlupop-price {
+  width: 5.5rem;
+  text-align: right;
+  white-space: nowrap;
+}
+.mk-tlupop-table tr.mk-tlupop-missing td {
+  color: #94a3b8;
+}
+.mk-tlupop-table td.mk-tlupop-empty {
+  padding: 2rem 0.5rem;
+  color: #64748b;
+  text-align: center;
+}
+.mk-tlupop-foot {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.mk-tlupop-resize {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+  background: linear-gradient(
+    135deg,
+    transparent 50%,
+    #94a3b8 50%,
+    #94a3b8 62%,
+    transparent 62%,
+    transparent 74%,
+    #94a3b8 74%
+  );
+}
+
 /* 화면키 순서 변경 팝업 — body 로 Teleport */
 .mk-order-mask {
   position: fixed;
