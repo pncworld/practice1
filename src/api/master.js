@@ -2711,6 +2711,23 @@ export const chatMenu = (groupCd, storeCd, messages, currentItems, groupList) =>
     aiApiBase ? { baseURL: aiApiBase } : undefined
   );
 };
+// 메뉴코드등록 AI로 추가(대화): 목록에 없는 대분류·소분류를 새로 등록 (2026-12-18)
+// kind: "MAIN" 대분류 / "SUB" 소분류(mainCd 필수). 같은 이름이 이미 있으면 새로 만들지 않고 그 코드를 돌려준다 (EXISTS = "Y")
+// 응답: { RESULT_CD, RESULT_NM, CODE, NAME, MAIN_CD, EXISTS }
+export const addAiMenuGroup = (groupCd, storeCd, kind, mainCd, name) => {
+  const aiApiBase = process.env.VUE_APP_AI_API_BASE;
+  return api2.post(
+    "/MIMASTER/MST01_003INS_AI.asmx/addGroup",
+    {
+      GROUP_CD: groupCd,
+      STORE_CD: storeCd,
+      KIND: kind,
+      MAIN_CD: mainCd,
+      NAME: name,
+    },
+    aiApiBase ? { baseURL: aiApiBase } : undefined
+  );
+};
 // 메뉴코드등록 AI 도우미(시작·조회·수정·매출·질문): 입력 문장 → 작업 종류(INTENT) + 조건·답변 (DB 저장 없음)
 // menuStats: 화면에 조회된 메뉴 목록 통계(JSON) — '전부 과세야?' 같은 질문에 답하는 데 쓴다
 export const chatAssist = (groupCd, storeCd, messages, groupList, menuStats) => {

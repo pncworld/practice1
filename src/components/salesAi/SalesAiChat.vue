@@ -682,7 +682,9 @@ watch(
   () => [menuInfo.value.count, menuInfo.value.busy],
   () => scrollToAnswer()
 );
-const inputBusy = computed(() => state.loading || (menuMode.value && menuInfo.value.busy));
+// menuSending: 입력창의 말을 메뉴 관리 도우미가 처리하는 동안 (2026-12-21). 메뉴 관리 칸의 상태(busy)를 아직 못 받은 때에도 입력을 잠근다
+const menuSending = ref(false);
+const inputBusy = computed(() => state.loading || (menuMode.value && (menuInfo.value.busy || menuSending.value)));
 // 입력창이 다시 쓸 수 있게 되면(답이 끝남) 웹(PC)은 커서를 입력창에 둔다 (2026-12-09)
 // 메뉴 관리로 넘어갈 때는 메뉴 관리 도우미가 답하는 동안 입력창이 잠겨 있어, 보낸 직후의 포커스가 걸리지 않았다
 // 다른 입력칸을 쓰는 중이면 건드리지 않는다. 모바일·음성 대화 중에는 두지 않는다 (키보드가 올라와 결과를 가리지 않게)
@@ -733,9 +735,17 @@ function endMenuMode() {
 }
 // 입력창의 말을 메뉴 관리 도우미로 넘긴다. 아직 준비 전(매장 선택 전·불러오는 중)이면 안내한다
 async function sendToMenu(q) {
-  const ok = menuPanelRef ? await menuPanelRef.sendText(q) : false;
+  let ok = false;
+  menuSending.value = true;
+  try {
+    ok = menuPanelRef ? await menuPanelRef.sendText(q) : false;
+  } finally {
+    menuSending.value = false;
+  }
   if (!ok) {
     inputText.value = q;
+    // 메뉴 관리 칸이 열려 있는데 받지 못한 것은 답을 쓰는 중이라서다. 안내 말풍선을 대화 아래에 쌓지 않고 입력한 말만 되돌린다 (2026-12-21)
+    if (menuPanelRef) return;
     state.messages.push({
       role: "ai",
       text: menuInfo.value.ready
