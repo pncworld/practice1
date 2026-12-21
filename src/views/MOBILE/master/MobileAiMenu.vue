@@ -1879,6 +1879,7 @@ const AI_CHAT_STEP_TEXT = {
   sub: "소분류",
   confirm: "확인 (네 / 아니오)",
   newGroup: "새 분류 만들기 (네 / 아니오)",
+  keyRegAsk: "새 메뉴로 등록 (네 / 아니오)",
   newGroupMain: "새 소분류를 넣을 대분류",
   newGroupName: "새로 만들 분류 이름",
   code: "메뉴코드 확정 ('사용' 또는 숫자 4~9자리)",
@@ -2204,7 +2205,50 @@ const resumeAiChatStep = (step) => {
   }
 };
 
+// 등록 요청에 메뉴키도 만들어 달라는 말이 있었는지 ('4찬추가 3000원 키만들어줘', '메뉴키도 추가해 줘', '포스 버튼까지').
+// 있으면 상세 설정 여부를 묻지 않고 메뉴키 설정으로 바로 이어 간다 (2026-12-21, AI 로그 3521: 메뉴만 등록되고 키는 빠짐)
+// '키위주스'처럼 메뉴명에 든 '키'는 뒤에 만들기·추가 등의 말이 없으므로 걸리지 않는다
+const AI_CHAT_WANT_KEY_RE = /메뉴\s*키|포스\s*(버튼|키)|(^|[\s\d원])키\s*(도|를|까지|로)?\s*(만들|추가|넣|등록|설정|생성|잡아)/;
+const aiChatWantKey = ref(false);
+// 메뉴키에 넣으려던 없는 메뉴의 이름 (새 메뉴로 등록할지 묻는 중)
+let aiKeyRegName = "";
+const handleAiKeyRegAnswer = (text) => {
+  pushAiChatLocal("user", text);
+  const t = String(text || "").replace(/\s+/g, "");
+  if (/^(네|예|응|어|좋아|그래|등록|만들어|해줘|해주세요|ㅇㅇ|ok|OK)/.test(t)) {
+    const name = aiKeyRegName;
+    aiKeyRegName = "";
+    aiChatWantKey.value = true;
+    pushAiChatLocal("assistant", `'${name}' 메뉴를 새로 등록합니다. 등록을 마치면 메뉴키 설정으로 이어집니다.`, true);
+    aiEditPending.value = null;
+    aiChatStep.value = "name";
+    aiChatHistoryStart.value = aiChatMessages.value.length;
+    aiChatHideNextUser = true;
+    // 이 입력 처리가 끝나 입력칸이 비워진 뒤에 메뉴명을 등록 대화로 보낸다
+    setTimeout(() => {
+      aiChatText.value = name;
+      sendAiChat();
+    }, 0);
+    return true;
+  }
+  if (/^(아니|아뇨|노|취소|그만|안해|싫어|됐어)/.test(t)) {
+    aiKeyRegName = "";
+    aiChatStep.value = "intent";
+    pushAiChatLocal("assistant", "메뉴키 추가를 그만둡니다.", true);
+    return true;
+  }
+  pushAiChatLocal("assistant", `새 메뉴로 등록하려면 '네', 그만두려면 '아니오'라고 말씀해 주세요.`, true);
+  return true;
+};
 const goAiChatDetailAskStep = () => {
+  const current = aiChatItems.value.find((i) => !i.finished);
+  if (aiChatWantKey.value && current && !current.keyAutoStarted) {
+    current.keyAutoStarted = true;
+    pushAiChatLocal("assistant", "요청하신 메뉴키 설정을 이어서 진행합니다.", true);
+    aiChatStep.value = "options";
+    startAiChatMenuKey();
+    return;
+  }
   aiChatMessages.value.push({
     role: "assistant",
     content: AI_CHAT_DETAIL_ASK_TEXT,
@@ -4944,6 +4988,17 @@ const startAiKey = (editIn) => {
   if (rows.length === 0 && String(edit.target ?? "").trim() && aiAskNearMenu(edit, storeCd)) {
     return `[${edit.keyAction ? "메뉴키" : "품절"}] '${edit.target}' 메뉴 없음: 비슷한 이름 고르기 대기`;
   }
+  // 없는 메뉴를 메뉴키에 넣으려 하면 새 메뉴로 등록할지 묻고, 등록을 마치면 메뉴키 설정으로 이어 간다 (2026-12-21)
+  if (rows.length === 0 && action === "add" && String(edit.target ?? "").trim() && !isCommonMenuReadOnly.value) {
+    aiKeyRegName = String(edit.target).trim();
+    aiChatStep.value = "keyRegAsk";
+    pushAiChatLocal(
+      "assistant",
+      `'${aiKeyRegName}' 메뉴가 없습니다. 새 메뉴로 등록하고 메뉴키까지 만들까요? (네 / 아니오)`,
+      true
+    );
+    return `[메뉴키] '${aiKeyRegName}' 메뉴 없음: 새 메뉴 등록 여부 확인`;
+  }
   if (rows.length === 0) {
     pushAiChatLocal(
       "assistant",
@@ -7244,6 +7299,7 @@ const openAiChat = () => {
 };
 
 const resetAiChat = () => {
+  aiChatWantKey.value = false;
   aiChatMessages.value = [];
   aiChatItems.value = [];
   aiChatText.value = "";
@@ -7294,6 +7350,7 @@ const onAiChatEnter = (e) => {
 const sendAiChat = async () => {
   const text = aiChatText.value.trim();
   if (text === "" || aiChatLoading.value) return;
+  if (AI_CHAT_WANT_KEY_RE.test(text)) aiChatWantKey.value = true;
   if (aiStoreGuardFails()) return;
   // 저장 뒤 새 대화를 시작했으면 닫아도 초기화하지 않는다
   aiChatSavedAndIdle.value = false;
@@ -7306,6 +7363,14 @@ const sendAiChat = async () => {
     return;
   }
   // 등록 중(메뉴명~소분류·확인)에 조회·질문을 하면 도우미로 답한 뒤 같은 등록 단계로 돌아온다
+  if (["price", "main", "sub", "confirm"].includes(aiChatStep.value) && AI_CHAT_WANT_KEY_RE.test(text) && !/\d/.test(text)) {
+    aiChatText.value = "";
+    pushAiChatLocal("user", text);
+    pushAiChatLocal("assistant", "등록을 마치면 이 메뉴의 메뉴키 설정을 이어서 진행합니다.\n" + AI_REGISTER_REASK[aiChatStep.value], true);
+    scrollAiChatLog();
+    focusAiChatInput();
+    return;
+  }
   if (AI_REGISTER_REASK[aiChatStep.value] && AI_SIDE_ASK_RE.test(text)) {
     aiChatText.value = "";
     await sendAiAssist(text, aiChatStep.value);
@@ -7333,6 +7398,7 @@ const sendAiChat = async () => {
     (aiChatStep.value === "multiLang" && handleAiChatMultiLangInput(text)) ||
     (aiChatStep.value === "detailAsk" && handleAiChatDetailAskInput(text)) ||
     (aiChatStep.value === "newGroup" && (await handleAiNewGroupAnswer(text))) ||
+    (aiChatStep.value === "keyRegAsk" && handleAiKeyRegAnswer(text)) ||
     (aiChatStep.value === "newGroupMain" && handleAiNewGroupMainInput(text)) ||
     (aiChatStep.value === "newGroupName" && handleAiNewGroupNameInput(text)) ||
     (aiChatStep.value === "final" && handleAiChatFinalInput(text)) ||
