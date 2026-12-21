@@ -329,6 +329,15 @@ const searchButton = async () => {
 };
 
 /**
+ * 체크 값 판정 (true / "True" / "true" / 1 / "1" 은 체크)
+ */
+const isChecked = (v) => {
+  if (v === true) return true;
+  const s = String(v ?? "").trim().toLowerCase();
+  return s === "true" || s === "1" || s === "y";
+};
+
+/**
  *  저장 버튼 함수
  */
 
@@ -382,8 +391,10 @@ const saveButton = async () => {
         const partNms = updatedrowdata.value
           .map((item) => item.strPartName)
           .join("\u200b");
+        // 조회 값은 "True"/"False" 문자열, 그리드에서 누른 값은 true/false 라서 둘 다 받아야 한다
+        // ("True" == true 는 false 라 조회한 그대로인 행이 모두 미사용으로 저장되던 문제)
         const blnUseYN = updatedrowdata.value
-          .map((item) => (item.blnUseYN == true ? 1 : 0))
+          .map((item) => (isChecked(item.blnUseYN) ? 1 : 0))
           .join("\u200b");
 
         const res = await saveStockPartInfo(
@@ -467,7 +478,7 @@ const saveButton2 = async () => {
           .map((item) => item.lngStoreCode)
           .join("\u200b");
         const lngCheck = updatedrowdata2.value
-          .map((item) => (item.lngCheck == true ? 1 : 0))
+          .map((item) => (isChecked(item.lngCheck) ? 1 : 0))
           .join("\u200b");
 
         // //console.log(gridvalue1.value);
