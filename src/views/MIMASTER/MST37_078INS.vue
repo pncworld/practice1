@@ -215,7 +215,15 @@ const menuLabel = (mc) => {
   const m = menuMap.value.get(String(mc));
   return m ? `${m.menuCd} ${m.menuNm}` : `${mc} (메뉴 목록에 없음)`;
 };
-const hiddenReason = (mc) => hidden.value.get(String(mc)) || "";
+const hiddenReason = (mc) => {
+  const k = String(mc);
+  const why = [];
+  // 이 그룹을 붙인 메뉴 자신은 그 메뉴에서 빠짐 (2-7)
+  const code = String(gform.value.code || "");
+  if (code && rows.value.find((r) => r.menuCd === k)?.groups.includes(code)) why.push("이 그룹을 붙인 메뉴 자신(그 메뉴에서는 빠짐)");
+  if (hidden.value.get(k)) why.push(hidden.value.get(k));
+  return why.join(", ");
+};
 
 const onStore = async (e) => {
   const next = String(e);
@@ -315,15 +323,57 @@ const cloneGroup = (g) => ({ ...g, menus: [...g.menus] });
 const gform = ref(emptyGroup());
 const addMenuCd = ref("");
 
-const pickGroup = (g) => (gform.value = cloneGroup(g));
+const pickGroup = (g) => {
+  gform.value = cloneGroup(g);
+  gAck.value = new Set();
+};
 const newGroup = () => {
   if (!searched.value) return warn("조회를 먼저 진행해주세요.");
   gform.value = emptyGroup();
 };
-const addMenu = () => {
+/* 그룹 f 를 붙인 메뉴에서 다른 그룹과 겹치는 메뉴 (1-4) */
+const gAck = ref(new Set());
+const groupClashes = (f, only = f.menus) => {
+  const out = [];
+  if (!f.code) return out;
+  rows.value
+    .filter((r) => r.groups.includes(String(f.code)))
+    .forEach((r) =>
+      r.groups.forEach((other) => {
+        if (other === String(f.code)) return;
+        const both = only.filter((x) => (groupMap.value.get(other)?.menus || []).includes(x));
+        if (both.length)
+          out.push({
+            keys: both.map((x) => `${r.menuCd}|${other}|${x}`),
+            text: `${r.menuNm}: '${groupMap.value.get(other)?.ko ?? other}'와 ${both.map(menuLabel).join(", ")}`,
+          });
+      })
+    );
+  return out;
+};
+const askClash = async (clash, tail, confirmButtonText) =>
+  (
+    await Swal.fire({
+      title: "같은 메뉴에 붙은 다른 그룹과 겹칩니다",
+      text:
+        clash.slice(0, 5).map((c) => c.text).join(" / ") +
+        (clash.length > 5 ? ` 외 ${clash.length - 5}건` : "") +
+        ". 같은 메뉴는 앞 그룹에만 보이고 뒤 그룹에서는 빠집니다. " + tail,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText,
+      cancelButtonText: "취소",
+    })
+  ).isConfirmed;
+const addMenu = async () => {
   if (!addMenuCd.value) return;
   if (gform.value.menus.includes(addMenuCd.value)) return warn("이미 넣은 메뉴입니다. 같은 메뉴는 한 번만 넣을 수 있습니다.");
   if (gform.value.menus.length >= 21) return warn("추천 메뉴는 21개까지 넣을 수 있습니다.");
+  const clash = groupClashes(gform.value, [addMenuCd.value]);
+  if (clash.length) {
+    if (!(await askClash(clash, "그래도 넣을까요?", "넣기"))) return;
+    clash.forEach((c) => c.keys.forEach((k) => gAck.value.add(k)));
+  }
   gform.value.menus.push(addMenuCd.value);
   addMenuCd.value = "";
 };
@@ -343,34 +393,10 @@ const saveGroup = async () => {
   }
   if (f.menus.length === 0) return warn("추천 메뉴를 하나 이상 넣으세요.");
   if (new Set(f.menus).size !== f.menus.length) return warn("같은 메뉴가 두 번 들어 있습니다. 한 번만 넣으세요.");
-  // 1-4 이 그룹을 붙인 메뉴에서 다른 그룹과 메뉴가 겹치면 알림
-  const clash = [];
-  if (f.code) {
-    rows.value
-      .filter((r) => r.groups.includes(String(f.code)))
-      .forEach((r) =>
-        r.groups.forEach((other) => {
-          if (other === String(f.code)) return;
-          const both = f.menus.filter((x) => (groupMap.value.get(other)?.menus || []).includes(x));
-          if (both.length) clash.push(`${r.menuNm}: '${groupMap.value.get(other)?.ko ?? other}'와 ${both.map(menuLabel).join(", ")}`);
-        })
-      );
-  }
-  if (clash.length) {
-    const r = await Swal.fire({
-      title: "같은 메뉴에 붙은 다른 그룹과 겹칩니다",
-      text:
-        clash.slice(0, 5).join(" / ") +
-        (clash.length > 5 ? ` 외 ${clash.length - 5}건` : "") +
-        ". 같은 메뉴는 앞 그룹에만 보이고 뒤 그룹에서는 빠집니다. 그래도 저장할까요?",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "저장",
-      cancelButtonText: "취소",
-    });
-    if (!r.isConfirmed) return;
-  }
-  const allHidden = f.menus.every((mc) => hiddenReason(mc));
+  // 1-4 이 그룹을 붙인 메뉴에서 다른 그룹과 메뉴가 겹치면 알림 (넣을 때 이미 알린 것은 빼고)
+  const clash = groupClashes(f).filter((c) => c.keys.some((k) => !gAck.value.has(k)));
+  if (clash.length && !(await askClash(clash, "그래도 저장할까요?", "저장"))) return;
+  const allHidden = f.menus.every((mc) => hidden.value.get(String(mc)));
   if (allHidden) {
     const r = await Swal.fire({
       title: "모든 메뉴가 숨겨집니다",

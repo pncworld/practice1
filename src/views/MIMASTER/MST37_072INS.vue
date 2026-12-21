@@ -1266,27 +1266,27 @@ const saveButton = async () => {
           // console.log("추출된 lngCodes:", lngCodes);
           // console.log("추출된 strNames:", strNames);
           // console.log("매핑 확인:", lngCodes.map((code, idx) => ({ lngCode: code, strName: strNames[idx] })));
-          const lngChainMenu1 = sortedData.map((item) => item.lngChainMenu1);
-          const lngChainMenu2 = sortedData.map((item) => item.lngChainMenu2);
-          const lngChainMenu3 = sortedData.map((item) => item.lngChainMenu3);
-          const lngChainMenu4 = sortedData.map((item) => item.lngChainMenu4);
-          const lngChainMenu5 = sortedData.map((item) => item.lngChainMenu5);
-          const lngChainMenu6 = sortedData.map((item) => item.lngChainMenu6);
-          const lngChainMenu7 = sortedData.map((item) => item.lngChainMenu7);
-          const lngChainMenu8 = sortedData.map((item) => item.lngChainMenu8);
-          const lngChainMenu9 = sortedData.map((item) => item.lngChainMenu9);
-          const lngChainMenu10 = sortedData.map((item) => item.lngChainMenu10);
-          const lngChainMenu11 = sortedData.map((item) => item.lngChainMenu11);
-          const lngChainMenu12 = sortedData.map((item) => item.lngChainMenu12);
-          const lngChainMenu13 = sortedData.map((item) => item.lngChainMenu13);
-          const lngChainMenu14 = sortedData.map((item) => item.lngChainMenu14);
-          const lngChainMenu15 = sortedData.map((item) => item.lngChainMenu15);
-          const lngChainMenu16 = sortedData.map((item) => item.lngChainMenu16);
-          const lngChainMenu17 = sortedData.map((item) => item.lngChainMenu17);
-          const lngChainMenu18 = sortedData.map((item) => item.lngChainMenu18);
-          const lngChainMenu19 = sortedData.map((item) => item.lngChainMenu19);
-          const lngChainMenu20 = sortedData.map((item) => item.lngChainMenu20);
-          const lngChainMenu21 = sortedData.map((item) => item.lngChainMenu21);
+          const lngChainMenu1 = sortedData.map((item) => item.lngChainMenu1 || 0);
+          const lngChainMenu2 = sortedData.map((item) => item.lngChainMenu2 || 0);
+          const lngChainMenu3 = sortedData.map((item) => item.lngChainMenu3 || 0);
+          const lngChainMenu4 = sortedData.map((item) => item.lngChainMenu4 || 0);
+          const lngChainMenu5 = sortedData.map((item) => item.lngChainMenu5 || 0);
+          const lngChainMenu6 = sortedData.map((item) => item.lngChainMenu6 || 0);
+          const lngChainMenu7 = sortedData.map((item) => item.lngChainMenu7 || 0);
+          const lngChainMenu8 = sortedData.map((item) => item.lngChainMenu8 || 0);
+          const lngChainMenu9 = sortedData.map((item) => item.lngChainMenu9 || 0);
+          const lngChainMenu10 = sortedData.map((item) => item.lngChainMenu10 || 0);
+          const lngChainMenu11 = sortedData.map((item) => item.lngChainMenu11 || 0);
+          const lngChainMenu12 = sortedData.map((item) => item.lngChainMenu12 || 0);
+          const lngChainMenu13 = sortedData.map((item) => item.lngChainMenu13 || 0);
+          const lngChainMenu14 = sortedData.map((item) => item.lngChainMenu14 || 0);
+          const lngChainMenu15 = sortedData.map((item) => item.lngChainMenu15 || 0);
+          const lngChainMenu16 = sortedData.map((item) => item.lngChainMenu16 || 0);
+          const lngChainMenu17 = sortedData.map((item) => item.lngChainMenu17 || 0);
+          const lngChainMenu18 = sortedData.map((item) => item.lngChainMenu18 || 0);
+          const lngChainMenu19 = sortedData.map((item) => item.lngChainMenu19 || 0);
+          const lngChainMenu20 = sortedData.map((item) => item.lngChainMenu20 || 0);
+          const lngChainMenu21 = sortedData.map((item) => item.lngChainMenu21 || 0);
 
           // 백엔드로 전송되는 데이터 확인
           // console.log("=== 백엔드 전송 데이터 ===");
@@ -1350,26 +1350,26 @@ const saveButton = async () => {
           // 3. 정렬된 데이터에서 각 필드 추출
           const lngCodes2 = sortedData2.map((item) => item.lngCode);
           const strNames2 = sortedData2.map((item) => item.strName.replace(/,/g, '/'));
-          const lngChainGroup1 = sortedData2.map((item) => item.lngChainGroup1);
-          const lngChainGroup2 = sortedData2.map((item) => item.lngChainGroup2);
-          const lngChainGroup3 = sortedData2.map((item) => item.lngChainGroup3);
-          const lngChainGroup4 = sortedData2.map((item) => item.lngChainGroup4);
-          const lngChainGroup5 = sortedData2.map((item) => item.lngChainGroup5);
-          const lngChainGroup6 = sortedData2.map((item) => item.lngChainGroup6);
-          const lngChainGroup7 = sortedData2.map((item) => item.lngChainGroup7);
-          const lngChainGroup8 = sortedData2.map((item) => item.lngChainGroup8);
-          const lngChainGroup9 = sortedData2.map((item) => item.lngChainGroup9);
-          const lngChainGroup10 = sortedData2.map((item) => item.lngChainGroup10);
-          const lngChainGroup11 = sortedData2.map((item) => item.lngChainGroup11);
-          const lngChainGroup12 = sortedData2.map((item) => item.lngChainGroup12);
-          const lngChainGroup13 = sortedData2.map((item) => item.lngChainGroup13);
-          const lngChainGroup14 = sortedData2.map((item) => item.lngChainGroup14);
-          const lngChainGroup15 = sortedData2.map((item) => item.lngChainGroup15);
-          const lngChainGroup16 = sortedData2.map((item) => item.lngChainGroup16);
-          const lngChainGroup17 = sortedData2.map((item) => item.lngChainGroup17);
-          const lngChainGroup18 = sortedData2.map((item) => item.lngChainGroup18);
-          const lngChainGroup19 = sortedData2.map((item) => item.lngChainGroup19);
-          const lngChainGroup20 = sortedData2.map((item) => item.lngChainGroup20);
+          const lngChainGroup1 = sortedData2.map((item) => item.lngChainGroup1 || 0);
+          const lngChainGroup2 = sortedData2.map((item) => item.lngChainGroup2 || 0);
+          const lngChainGroup3 = sortedData2.map((item) => item.lngChainGroup3 || 0);
+          const lngChainGroup4 = sortedData2.map((item) => item.lngChainGroup4 || 0);
+          const lngChainGroup5 = sortedData2.map((item) => item.lngChainGroup5 || 0);
+          const lngChainGroup6 = sortedData2.map((item) => item.lngChainGroup6 || 0);
+          const lngChainGroup7 = sortedData2.map((item) => item.lngChainGroup7 || 0);
+          const lngChainGroup8 = sortedData2.map((item) => item.lngChainGroup8 || 0);
+          const lngChainGroup9 = sortedData2.map((item) => item.lngChainGroup9 || 0);
+          const lngChainGroup10 = sortedData2.map((item) => item.lngChainGroup10 || 0);
+          const lngChainGroup11 = sortedData2.map((item) => item.lngChainGroup11 || 0);
+          const lngChainGroup12 = sortedData2.map((item) => item.lngChainGroup12 || 0);
+          const lngChainGroup13 = sortedData2.map((item) => item.lngChainGroup13 || 0);
+          const lngChainGroup14 = sortedData2.map((item) => item.lngChainGroup14 || 0);
+          const lngChainGroup15 = sortedData2.map((item) => item.lngChainGroup15 || 0);
+          const lngChainGroup16 = sortedData2.map((item) => item.lngChainGroup16 || 0);
+          const lngChainGroup17 = sortedData2.map((item) => item.lngChainGroup17 || 0);
+          const lngChainGroup18 = sortedData2.map((item) => item.lngChainGroup18 || 0);
+          const lngChainGroup19 = sortedData2.map((item) => item.lngChainGroup19 || 0);
+          const lngChainGroup20 = sortedData2.map((item) => item.lngChainGroup20 || 0);
 
           const saveOptions2Api =
             isStoreScopeFeatureEnabled.value && dataScope.value === "STORE"
@@ -1594,251 +1594,25 @@ const searchOption2 = (e) => {
 };
 const deleteAll1 = ref(false);
 const deleteAll = async () => {
-  changeColid.value = "lngChainMenu1";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu2";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu3";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu4";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu5";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu6";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu7";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu8";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu9";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu10";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu11";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu12";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu13";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu14";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu15";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-  changeColid.value = "lngChainMenu16";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu17";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu18";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu19";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu20";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainMenu21";
-  changeValue.value = 0;
-  changeNow3.value = !changeNow3.value;
-
-  await nextTick();
+  if (afterSearch.value == false || optionCd.value === "" || optionCd.value == undefined) return;
+  for (let i = 1; i <= 21; i++) {
+    changeColid.value = "lngChainMenu" + i;
+    changeValue.value = 0;
+    changeNow3.value = !changeNow3.value;
+    await nextTick();
+  }
+  refreshComposition();
 };
 const deleteAll2 = ref(false);
 const deleteAlls = async () => {
-  changeColid.value = "lngChainGroup1";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup2";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup3";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup4";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup5";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup6";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup7";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup8";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup9";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup10";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup11";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup12";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup13";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup14";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup15";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup16";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup17";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-  changeColid.value = "lngChainGroup18";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup19";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
-
-  changeColid.value = "lngChainGroup20";
-  changeValue.value = 0;
-  changeNow4.value = !changeNow4.value;
-
-  await nextTick();
+  if (afterSearch.value == false || optionGroupCd.value === "" || optionGroupCd.value == undefined) return;
+  for (let i = 1; i <= 20; i++) {
+    changeColid.value = "lngChainGroup" + i;
+    changeValue2.value = 0; // 옵션그룹 표는 changeValue2 를 읽음 (changeValue 에 넣어 초기화가 안 되던 것)
+    changeNow4.value = !changeNow4.value;
+    await nextTick();
+  }
+  refreshGroupComposition();
 };
 // const updateOptionNm = (e) => {
 //   const confirmdata = e.target.value;
@@ -1955,6 +1729,16 @@ const deleteRowData1 = () => {
     });
     return;
   }
+  // 테이블POS 추천 그룹(80001~89999)은 테이블POS 메뉴관리 [추천상품] 탭에서 관리
+  if (Number(optionCd.value) >= 80001 && Number(optionCd.value) <= 89999) {
+    Swal.fire({
+      title: "테이블POS 추천 그룹입니다.",
+      text: "80001~89999 번은 테이블POS 메뉴관리의 [추천상품] 탭에서 지워 주세요.",
+      icon: "warning",
+      confirmButtonText: "확인",
+    });
+    return;
+  }
   deleterow1.value = !deleterow1.value;
 };
 /**
@@ -1985,8 +1769,15 @@ const deleteRowData2 = async () => {
   }
   ////console.log(filteredrowData2.value);
 
+  if (compRow.value == undefined || compRow.value < 0 || compRow.value >= filteredrowData2.value.length) {
+    Swal.fire({
+      title: "삭제할 줄을 구성 표에서 선택하세요.",
+      confirmButtonText: "확인",
+    });
+    return;
+  }
   const updateLngCode = filteredrowData2.value
-    .filter((item, index) => index != changeRow2.value)
+    .filter((item, index) => index != compRow.value)
     .map((item) => item.lngCode);
 
   for (let i = 0; i < updateLngCode.length; i++) {
@@ -2004,6 +1795,7 @@ const deleteRowData2 = async () => {
 
   //changeNow
   //deleterow3.value = !deleterow3.value;
+  refreshComposition();
 };
 /**
  * 그리드 행 삭제 버튼 함수
@@ -2019,8 +1811,15 @@ const deleteRowData4 = async () => {
   }
 
   ////console.log(filteredrowData4.value);
+  if (groupCompRow.value == undefined || groupCompRow.value < 0 || groupCompRow.value >= filteredrowData4.value.length) {
+    Swal.fire({
+      title: "삭제할 줄을 구성 표에서 선택하세요.",
+      confirmButtonText: "확인",
+    });
+    return;
+  }
   const updateLngCode = filteredrowData4.value
-    .filter((item, index) => index != changeRow3.value)
+    .filter((item, index) => index != groupCompRow.value)
     .map((item) => item.lngCode);
 
   for (let i = 0; i < updateLngCode.length; i++) {
@@ -2035,6 +1834,7 @@ const deleteRowData4 = async () => {
     changeNow4.value = !changeNow4.value;
     await nextTick();
   }
+  refreshGroupComposition();
 };
 
 const addMenus = () => {
@@ -2131,6 +1931,39 @@ const clickaddMenu2 = (newValue) => {
  */
 
 const changeNow3 = ref(false);
+const compRow = ref(); // 옵션 구성 표에서 고른 줄 (다른 표와 변수를 같이 쓰던 것 분리)
+const groupCompRow = ref(); // 옵션그룹 구성 표에서 고른 줄
+const isEmptyChainSlot = (v) => v === undefined || v === null || v === "" || Number(v) === 0;
+/** 옵션 구성 표를 지금 값으로 다시 그림 (추가·삭제·초기화 뒤 표가 그대로이던 문제) */
+const refreshComposition = () => {
+  const row = updatedRowData4.value.find((item) => item.lngCode == optionCd.value);
+  const list = [];
+  if (row) {
+    for (let i = 1; i <= 21; i++) {
+      const v = row[`lngChainMenu${i}`];
+      if (isEmptyChainSlot(v)) continue;
+      const m = rowData2.value.find((item) => item.lngCode == Number(v));
+      if (m) list.push({ lngCode: m.lngCode, strName: m.strName, lngPrice: m.lngPrice });
+    }
+  }
+  filteredrowData2.value = list;
+  compRow.value = undefined;
+};
+/** 옵션그룹 구성 표를 지금 값으로 다시 그림 */
+const refreshGroupComposition = () => {
+  const row = updatedRowData5.value.find((item) => item.lngCode == optionGroupCd.value);
+  const list = [];
+  if (row) {
+    for (let i = 1; i <= 20; i++) {
+      const v = row[`lngChainGroup${i}`];
+      if (isEmptyChainSlot(v)) continue;
+      const m = rowData4.value.find((item) => item.lngCode == Number(v));
+      if (m) list.push({ lngCode: m.lngCode, strName: m.strName });
+    }
+  }
+  filteredrowData4.value = list;
+  groupCompRow.value = undefined;
+};
 
 /** 메뉴 조회 팝업: 클릭은 getRows(배열), 더블클릭은 getJsonRow(객체)로 올 수 있음 */
 const menuLngCodeFromPopupRow = (row) => {
@@ -2194,6 +2027,7 @@ const dblclickedRowData = (newValue) => {
     placed = true;
     break;
   }
+  if (placed) nextTick(refreshComposition);
 
   if (!placed) {
     Swal.fire({
@@ -2270,6 +2104,7 @@ const dblclickedRowData2 = (newValue) => {
     placed = true;
     break;
   }
+  if (placed) nextTick(refreshGroupComposition);
 
   if (!placed) {
     Swal.fire({
@@ -2308,7 +2143,7 @@ const changeRow2 = ref();
  */
 
 const selectedIndex4 = (newValue) => {
-  changeRow2.value = newValue;
+  compRow.value = newValue;
 };
 const changeRow3 = ref();
 /**
@@ -2316,7 +2151,7 @@ const changeRow3 = ref();
  */
 
 const selectedIndex3 = (newValue) => {
-  changeRow3.value = newValue;
+  groupCompRow.value = newValue;
 };
 /**
  * 조회 초기화

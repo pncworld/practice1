@@ -501,7 +501,7 @@
                   <select v-model="addMenuCd" class="tp-input flex-1">
                     <option value="">메뉴 선택</option>
                     <option v-for="m in menus" :key="m.menuCd" :value="m.menuCd" :disabled="gform.menus.includes(m.menuCd)">
-                      {{ m.menuCd }} {{ m.menuNm }}{{ groupHidden(m.menuCd) ? ` (숨겨짐: ${groupHidden(m.menuCd)})` : "" }}
+                      {{ m.menuCd }} {{ m.menuNm }}{{ popupHidden(m.menuCd) ? ` (숨겨짐: ${popupHidden(m.menuCd)})` : "" }}
                     </option>
                   </select>
                   <button type="button" class="tp-btn" @click="addMenu">추가</button>
@@ -509,7 +509,7 @@
                 <div v-for="(mc, i) in gform.menus" :key="mc" class="tp-line tp-memberrow">
                   <span class="w-6 text-center text-gray-500">{{ i + 1 }}</span>
                   <span class="flex-1 min-w-0 truncate" :title="menuLabel(mc)">{{ menuLabel(mc) }}</span>
-                  <span v-if="groupHidden(mc)" class="tp-warn-text" :title="groupHidden(mc)">숨겨짐: {{ groupHidden(mc) }}</span>
+                  <span v-if="popupHidden(mc)" class="tp-warn-text" :title="popupHidden(mc)">숨겨짐: {{ popupHidden(mc) }}</span>
                   <button type="button" class="tp-btn tp-btn--sm" :disabled="i === 0" @click="moveMember(i, -1)">▲</button>
                   <button type="button" class="tp-btn tp-btn--sm" :disabled="i === gform.menus.length - 1" @click="moveMember(i, 1)">▼</button>
                   <button type="button" class="tp-btn tp-btn--sm" @click="gform.menus.splice(i, 1)">빼기</button>
@@ -1158,27 +1158,48 @@ const gOrigin = ref("");
 const addMenuCd = ref("");
 const gKey = (g) => JSON.stringify([g.ko, g.en, g.zh, g.ja, g.menus]);
 const gDirty = computed(() => gKey(gform.value) !== gOrigin.value);
+const gAck = ref(new Set()); // 이미 알린 겹침 (메뉴를 넣을 때 알린 것은 저장 때 다시 묻지 않음)
 const setGroupForm = (g) => {
   gform.value = { ...g, menus: [...g.menus] };
   gOrigin.value = gKey(gform.value);
   addMenuCd.value = "";
+  gAck.value = new Set();
 };
 const linkCount = (code) => [...linkMap.value.values()].filter((list) => list.includes(String(code))).length;
-/* 그룹 g 를 붙인 메뉴마다, 같은 메뉴에 붙은 다른 그룹과 겹치는 메뉴 → ["메뉴A: 그룹X와 김치, 콜라", ...] */
-const groupClashes = (g) => {
+/* 화면 값 기준 메뉴별 연결 (열어 둔 메뉴는 입력 중인 값) */
+const liveLinks = () => {
   const lm = new Map(linkMap.value);
-  if (cur.value) lm.set(cur.value.menuCd, linkList()); // 열어 둔 메뉴는 화면 값 기준
+  if (cur.value) lm.set(cur.value.menuCd, linkList());
+  return lm;
+};
+/* 그룹 g 를 붙인 메뉴마다, 같은 메뉴에 붙은 다른 그룹과 겹치는 메뉴 → [{ key, text }] (1-4) */
+const groupClashes = (g, only = g.menus) => {
   const out = [];
-  for (const [mc, list] of lm) {
-    if (!g.code || !list.includes(g.code)) continue;
+  if (!g.code) return out;
+  for (const [mc, list] of liveLinks()) {
+    if (!list.includes(g.code)) continue;
     for (const other of list) {
       if (other === g.code) continue;
       const om = groupMap.value.get(other)?.menus || [];
-      const both = g.menus.filter((x) => om.includes(x));
-      if (both.length) out.push(`${menuNameOf(mc)}: '${groupMap.value.get(other)?.ko ?? other}'와 ${both.map(menuNameOf).join(", ")}`);
+      const both = only.filter((x) => om.includes(x));
+      if (both.length)
+        out.push({
+          key: `${mc}|${other}|${both.join(",")}`,
+          keys: both.map((x) => `${mc}|${other}|${x}`),
+          text: `${menuNameOf(mc)}: '${groupMap.value.get(other)?.ko ?? other}'와 ${both.map(menuNameOf).join(", ")}`,
+        });
     }
   }
   return out;
+};
+/* 그룹 창 : 숨김 이유 + 이 그룹을 붙인 메뉴 자신 (그 메뉴에서는 빠짐, 2-7) */
+const popupHidden = (mc) => {
+  const k = String(mc);
+  const why = [];
+  const code = gform.value.code;
+  if (code && (liveLinks().get(k) || []).includes(code)) why.push("이 그룹을 붙인 메뉴 자신(그 메뉴에서는 빠짐)");
+  if (groupHidden(k)) why.push(groupHidden(k));
+  return why.join(", ");
 };
 
 const openGroupPopup = () => {
@@ -1201,10 +1222,22 @@ const newGroup = async () => {
   if (!(await confirmGroupDiscard())) return;
   setGroupForm(emptyGroup());
 };
-const addMenu = () => {
+const addMenu = async () => {
   if (!addMenuCd.value) return warn("메뉴를 선택하세요.");
   if (gform.value.menus.includes(addMenuCd.value)) return warn("이미 넣은 메뉴입니다. 같은 메뉴는 한 번만 넣을 수 있습니다.");
   if (gform.value.menus.length >= 21) return warn("추천 메뉴는 21개까지 넣을 수 있습니다.");
+  // 1-4 넣는 메뉴가 같은 메뉴에 붙은 다른 그룹에 이미 있으면 알림
+  const clash = groupClashes(gform.value, [addMenuCd.value]);
+  if (clash.length) {
+    const ok = await ask(
+      "같은 메뉴에 붙은 다른 그룹과 겹칩니다",
+      clash.slice(0, 5).map((c) => c.text).join(" / ") + (clash.length > 5 ? ` 외 ${clash.length - 5}건` : "") +
+        ". 같은 메뉴는 앞 그룹에만 보이고 뒤 그룹에서는 빠집니다. 그래도 넣을까요?",
+      "넣기"
+    );
+    if (!ok) return;
+    clash.forEach((c) => c.keys.forEach((k) => gAck.value.add(k)));
+  }
   gform.value.menus.push(addMenuCd.value);
   addMenuCd.value = "";
 };
@@ -1229,11 +1262,11 @@ const saveGroup = async () => {
   if (g.menus.length === 0) return warn("추천 메뉴를 하나 이상 넣으세요.");
   if (new Set(g.menus).size !== g.menus.length) return warn("같은 메뉴가 두 번 들어 있습니다. 한 번만 넣으세요.");
   // 1-4 이 그룹을 붙인 메뉴에서 다른 그룹과 메뉴가 겹치면 알림
-  const clash = groupClashes(g);
+  const clash = groupClashes(g).filter((c) => c.keys.some((k) => !gAck.value.has(k)));
   if (clash.length) {
     const ok = await ask(
       "같은 메뉴에 붙은 다른 그룹과 겹칩니다",
-      clash.slice(0, 5).join(" / ") + (clash.length > 5 ? ` 외 ${clash.length - 5}건` : "") +
+      clash.slice(0, 5).map((c) => c.text).join(" / ") + (clash.length > 5 ? ` 외 ${clash.length - 5}건` : "") +
         ". 같은 메뉴는 앞 그룹에만 보이고 뒤 그룹에서는 빠집니다. 그래도 저장할까요?",
       "저장"
     );
