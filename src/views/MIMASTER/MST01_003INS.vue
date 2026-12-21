@@ -2086,6 +2086,12 @@
                 v-model="gridvalue9"
                 @change="changeInfo">
                 <option value="">선택</option>
+                <!-- 목록(공통 선택연결)에 없는 값 = 매장별 선택연결. 빈 값으로 보이지 않게 그대로 표시 -->
+                <option
+                  v-if="gridvalue9 && gridvalue9 != '0' && !(optionGroup || []).some((i) => i.lngCode == gridvalue9)"
+                  :value="gridvalue9">
+                  [{{ gridvalue9 }}] 매장별 옵션그룹
+                </option>
                 <option :value="i.lngCode" v-for="i in optionGroup">
                   [{{ i.lngCode }}]{{ i.strName }}
                 </option>

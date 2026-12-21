@@ -1079,8 +1079,12 @@ const groupPicker = reactive({
 const groupPickerRows = computed(() => {
   const keyword = (groupPicker.keyword || "").trim();
   const used = new Set(draft.value.filter((n) => n.code).map((n) => n.code));
+  // 테이블POS 추천 그룹(80001~89999, 선택 연결에 걸리지 않은 것)은 옵션이 아니므로 후보에서 뺀다
+  // (추천 그룹은 MST37_073INS 추천상품 탭에서 관리. 선택 연결에 걸면 POS 에서 일반 옵션으로 주문됨)
+  const chained = new Set(chains.value.flatMap((c) => c.groups || []).map((c) => toNum(c)));
   return [...effGroupMap.value.values()].filter((g) => {
     if (used.has(g.lngCode)) return false;
+    if (g.lngCode >= 80001 && g.lngCode <= 89999 && !chained.has(toNum(g.lngCode))) return false;
     if (!keyword) return true;
     return (
       String(g.lngCode).includes(keyword) ||
