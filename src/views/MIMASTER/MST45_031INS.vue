@@ -240,14 +240,29 @@ const clickedRowData = async (e) => {
   gridvalue1.value = e[0];
   gridvalue2.value = e[1];
 
+  // 저장하지 않은 신규 파트(파트코드 없음)는 매장을 조회·저장하지 않는다
+  // (빈 파트코드로 저장하면 파트코드 0번에 매장이 들어감)
+  if (!hasPartCode(gridvalue1.value)) {
+    rowData2.value = [];
+    return;
+  }
+
+  await loadStoreInfo(gridvalue1.value);
+};
+
+/**
+ * 선택한 파트의 매장 목록 조회 (행 클릭·매장 저장 후 다시 조회에 사용)
+ */
+const loadStoreInfo = async (partCd) => {
   try {
     const res = await getStockStoreInfo(
       store.state.userData.lngStoreGroup,
-      gridvalue1.value
+      partCd
     );
-
-    rowData2.value = res.data.stockStoreInfo;
-  } catch (error) {}
+    rowData2.value = res.data.stockStoreInfo ?? [];
+  } catch (error) {
+    rowData2.value = [];
+  }
 };
 
 /**
@@ -314,19 +329,33 @@ const searchButton = async () => {
     let res;
     res = await getStockPartInfo(store.state.userData.lngStoreGroup);
 
-    rowData.value = res.data.stockPartInfo;
-    updateRow.value = JSON.parse(JSON.stringify(rowData.value));
-    // //console.log(res);
+    rowData.value = res.data.stockPartInfo ?? [];
+    afterSearch.value = true;
   } catch (error) {
     afterSearch.value = false;
   } finally {
     store.state.loading = false;
-    afterSearch.value = true;
     rowData2.value = [];
-    gridvalue1.value = [];
-    gridvalue2.value = [];
+    gridvalue1.value = "";
+    gridvalue2.value = "";
   }
 };
+
+/**
+ * 저장된 파트인지 판정 (신규 행은 파트코드가 비어 있음)
+ */
+const hasPartCode = (v) => {
+  const s = String(v ?? "").trim();
+  return s !== "" && s !== "0";
+};
+
+/**
+ * 그리드 변경 행 수 (조회 전 등 상태 값이 아직 없을 때는 0)
+ */
+const changedCount = (s) =>
+  (s?.created?.length ?? 0) +
+  (s?.updated?.length ?? 0) +
+  (s?.deleted?.length ?? 0);
 
 /**
  * 체크 값 판정 (true / "True" / "true" / 1 / "1" 은 체크)
@@ -352,12 +381,7 @@ const saveButton = async () => {
     return;
   }
 
-  const ulength =
-    allstaterows.value.created.length +
-    allstaterows.value.updated.length +
-    allstaterows.value.deleted.length;
-
-  // //console.log(ulength);
+  const ulength = changedCount(allstaterows.value);
 
   if (ulength == 0) {
     Swal.fire({
@@ -369,7 +393,19 @@ const saveButton = async () => {
     return;
   }
 
-  // //console.log(updatedrowdata.value);
+  // 파트명 빈 값 저장 방지
+  const emptyNameRow = updatedrowdata.value.findIndex(
+    (item) => String(item.strPartName ?? "").trim() === ""
+  );
+  if (emptyNameRow > -1) {
+    Swal.fire({
+      title: "경고",
+      text: `${emptyNameRow + 1}번째 행의 파트명을 입력해 주세요.`,
+      icon: "warning",
+      confirmButtonText: "확인",
+    });
+    return;
+  }
 
   await Swal.fire({
     title: "저장",
@@ -405,7 +441,9 @@ const saveButton = async () => {
           store.state.userData.lngSequence
         );
 
-        // //console.log(res);
+        if (res?.data?.RESULT_CD !== "00") {
+          throw new Error(res?.data?.RESULT_NM || "저장 실패");
+        }
 
         Swal.fire({
           title: "저장 되었습니다.",
@@ -441,12 +479,20 @@ const saveButton2 = async () => {
     return;
   }
 
-  const ulength =
-    allStaterows2.value.created.length +
-    allStaterows2.value.updated.length +
-    allStaterows2.value.deleted.length;
+  if (!hasPartCode(gridvalue1.value)) {
+    Swal.fire({
+      title: "경고",
+      text: "파트를 먼저 저장해 주세요.",
+      icon: "warning",
+      confirmButtonText: "확인",
+    });
+    return;
+  }
 
-  // //console.log(ulength);
+  // 저장 확인 중 다른 파트를 눌러도 처음 고른 파트로 저장
+  const partCd = gridvalue1.value;
+
+  const ulength = changedCount(allStaterows2.value);
 
   if (ulength == 0) {
     Swal.fire({
@@ -485,27 +531,29 @@ const saveButton2 = async () => {
 
         const res = await saveStockStoreInfo(
           store.state.userData.lngStoreGroup,
-          gridvalue1.value,
+          partCd,
           storeCds,
           lngCheck,
           store.state.userData.lngSequence
         );
 
-        // //console.log(res);
+        if (res?.data?.RESULT_CD !== "00") {
+          throw new Error(res?.data?.RESULT_NM || "저장 실패");
+        }
 
         Swal.fire({
           title: "저장 되었습니다.",
           confirmButtonText: "확인",
         });
-        store.state.loading = false;
       } catch (error) {
         Swal.fire({
           title: "저장이 실패되었습니다.",
           confirmButtonText: "확인",
         });
       } finally {
+        // 저장 결과를 바로 확인할 수 있게 같은 파트의 매장 목록을 다시 조회
+        await loadStoreInfo(partCd);
         store.state.loading = false;
-        rowData2.value = [];
       }
     }
   });
