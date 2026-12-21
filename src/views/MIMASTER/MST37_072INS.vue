@@ -55,6 +55,31 @@
     </div>
   </div>
   <!-- 조회 조건  -->
+  <!-- 옵션명 번역 (mstMultilingual 종류 5) -->
+  <div
+    v-if="trans.show"
+    class="fixed inset-0 bg-gray-500 bg-opacity-50 flex justify-center items-center z-50">
+    <div class="bg-white p-6 rounded shadow-lg w-[480px] text-left">
+      <h1 class="text-xl font-bold">옵션명 번역</h1>
+      <p class="text-sm text-gray-600 mt-1">
+        [{{ trans.code }}] {{ trans.name }} · 외국어를 고른 손님에게 보이는 이름입니다. 비워 두면 한국어 옵션명이 나옵니다.
+      </p>
+      <div v-for="l in TRANS_LANGS" :key="l.id" class="flex items-center mt-3">
+        <span class="w-20 font-semibold text-sm">{{ l.label }}</span>
+        <input
+          type="text"
+          maxlength="50"
+          class="border border-gray-400 rounded-lg flex-1 h-9 px-2"
+          v-model="trans.text[l.id]" />
+      </div>
+      <p class="text-sm text-red-500 mt-2 h-5">{{ trans.msg }}</p>
+      <p class="text-xs text-gray-500">번역은 이 창의 [저장]으로 바로 저장됩니다. POS 환경수신 후 태블릿에 반영됩니다.</p>
+      <div class="flex justify-end gap-2 mt-3">
+        <button class="whitebutton" :disabled="trans.busy" @click="saveTrans">저장</button>
+        <button class="whitebutton" :disabled="trans.busy" @click="trans.show = false">닫기</button>
+      </div>
+    </div>
+  </div>
   <!--그리드 영역 및 연동 데이터 영역 -->
   <div
     v-if="addMenu"
@@ -410,7 +435,14 @@
                 v-model="optionNm"
                 name="strName"
                 @input="changeOptionManage1"
-                :disabled="!clickrowData1" />
+                :disabled="!clickrowData1 || isRecGroup" />
+              <button
+                type="button"
+                class="whitebutton ml-1 shrink-0"
+                title="외국어를 고른 손님에게 보일 옵션명 (영어 · 중국어 · 일본어)"
+                @click="openTrans">
+                번역
+              </button>
             </div>
             <div
               class="border border-black p-2 w-full h-full flex items-center justify-center text-blue-500 font-semibold bg-gray-100">
@@ -425,7 +457,7 @@
                   v-model="selectedOption"
                   value="1"
                   @input="changeOptionManage1"
-                  :disabled="!clickrowData1" />필수</label
+                  :disabled="!clickrowData1 || isRecGroup" />필수</label
               >
               <label
                 ><input
@@ -434,7 +466,7 @@
                   v-model="selectedOption"
                   value="0"
                   @input="changeOptionManage1"
-                  :disabled="!clickrowData1" />선택</label
+                  :disabled="!clickrowData1 || isRecGroup" />선택</label
               >
             </div>
             <div
@@ -449,7 +481,7 @@
                 class="border border-gray-300 rounded-lg w-full h-full p-2"
                 v-model="optionNo"
                 @input="changeOptionManage1"
-                :disabled="!clickrowData1" />
+                :disabled="!clickrowData1 || isRecGroup" />
             </div>
           </div>
           <div class="mt-5 w-full h-[73%]">
@@ -562,12 +594,14 @@ import {
   saveOptions2,
   saveNewOption1,
   saveNewOption2,
+  tpGetText,
+  tpSaveText,
 } from "@/api/master";
 /*
  * 공통 표준  Function
  */
 
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, reactive, ref, watch } from "vue";
 /**
  *  Vuex 상태관리 및 로그인세션 관련 라이브러리
  */
@@ -819,6 +853,96 @@ watch(dataScope, (newValue) => {
   }
 });
 const afterCategory = ref(false);
+/** 조회한 때의 "공통 여부|매장" — 저장은 조회한 대상으로만 한다 */
+const searchedKey = ref("");
+const searchedStore = ref(0);
+const scopeKey = () => `${dataScope.value}|${String(getEffectiveStoreCd() ?? "")}`;
+/** 고른 옵션이 테이블POS 추천 그룹(80001~89999)인지 — 테이블POS 메뉴관리 [추천상품] 탭에서 관리 */
+const isRecGroup = computed(() => {
+  const c = Number(optionCd.value);
+  return !isNewColumn.value && c >= 80001 && c <= 89999;
+});
+const warnRecGroup = () =>
+  Swal.fire({
+    title: "테이블POS 추천 그룹입니다.",
+    text: "80001~89999 번은 테이블POS 메뉴관리의 [추천상품] 탭에서 고쳐 주세요.",
+    icon: "warning",
+    confirmButtonText: "확인",
+  });
+
+/* 옵션명 번역 : mstMultilingual 종류 5, lngManageCode = 옵션코드, 언어 1 영어 · 2 중국어 · 4 일본어 */
+const TRANS_TYPE = 5;
+const TRANS_LANGS = [
+  { id: 1, label: "English" },
+  { id: 2, label: "中文" },
+  { id: 4, label: "日本語" },
+];
+const trans = reactive({ show: false, busy: false, code: 0, name: "", text: { 1: "", 2: "", 4: "" }, msg: "" });
+const loadTransOf = async (code) => {
+  const res = await tpGetText(groupCd.value, searchedStore.value);
+  if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "번역 조회 실패");
+  const out = { 1: "", 2: "", 4: "" };
+  (res.data.text || []).forEach((t) => {
+    if (Number(t.lngType) == TRANS_TYPE && Number(t.lngMenuCode) == Number(code) && t.lngLanguageID in out)
+      out[t.lngLanguageID] = String(t.strText ?? "");
+  });
+  return out;
+};
+const openTrans = async () => {
+  if (afterSearch.value == false || optionCd.value === "" || optionCd.value == undefined) {
+    Swal.fire({ title: "옵션을 먼저 선택하세요.", confirmButtonText: "확인" });
+    return;
+  }
+  if (isRecGroup.value) {
+    warnRecGroup();
+    return;
+  }
+  if (isNewColumn.value || !confirmitem.value.some((i) => i.lngCode == optionCd.value)) {
+    Swal.fire({ title: "새 옵션은 먼저 저장한 뒤 번역을 넣으세요.", confirmButtonText: "확인" });
+    return;
+  }
+  if (searchedKey.value != scopeKey()) {
+    Swal.fire({ title: "경고", text: "조회한 뒤 공통 여부나 매장이 바뀌었습니다. 다시 조회하세요.", icon: "warning", confirmButtonText: "확인" });
+    return;
+  }
+  try {
+    store.state.loading = true;
+    trans.text = await loadTransOf(optionCd.value);
+    trans.code = Number(optionCd.value);
+    trans.name = (confirmitem.value.find((i) => i.lngCode == optionCd.value) || {}).strName || "";
+    trans.msg = "";
+    trans.show = true;
+  } catch (e) {
+    Swal.fire({ title: "경고", text: e.message || "번역 조회 중 오류가 발생했습니다.", icon: "warning", confirmButtonText: "확인" });
+  } finally {
+    store.state.loading = false;
+  }
+};
+const saveTrans = async () => {
+  const rows = [];
+  for (const l of TRANS_LANGS) {
+    const v = String(trans.text[l.id] ?? "").trim();
+    if (v.length > 50) return (trans.msg = `${l.label}: 50자까지 입력할 수 있습니다.`);
+    if (v.includes("|")) return (trans.msg = "| (세로줄) 문자는 넣을 수 없습니다.");
+    if (/[\uD800-\uDFFF]/.test(v)) return (trans.msg = "이모지는 쓸 수 없습니다.");
+    rows.push([TRANS_TYPE, l.id, v]);
+  }
+  trans.busy = true;
+  trans.msg = "";
+  try {
+    const res = await tpSaveText(groupCd.value, searchedStore.value, trans.code, rows);
+    if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "저장 실패");
+    // 서버에 실제로 들어갔는지 다시 읽어 확인
+    const now = await loadTransOf(trans.code);
+    if (rows.some((r) => now[r[1]] !== r[2])) throw new Error("번역이 저장되지 않았습니다. (서버 프로시저 반영 여부 확인)");
+    trans.show = false;
+    Swal.fire({ title: "저장", text: "번역을 저장했습니다. POS 환경수신 후 태블릿에 반영됩니다.", icon: "success", confirmButtonText: "확인" });
+  } catch (e) {
+    trans.msg = e.message || "저장 중 오류가 발생했습니다.";
+  } finally {
+    trans.busy = false;
+  }
+};
 /**
  * 페이지 매장 코드 세팅
  */
@@ -1081,6 +1205,8 @@ const searchButton = async () => {
     MenuGroup.value = res4.data.MAINGROUP;
     SubMenuGroup.value = res4.data.SUBGROUP;
     afterSearch.value = true;
+    searchedKey.value = scopeKey();
+    searchedStore.value = Number(effectiveStoreCd) || 0;
     confirmitem.value = JSON.parse(JSON.stringify(rowData1.value));
     updatedRowData4.value = JSON.parse(JSON.stringify(rowData1.value));
     confirmitem2.value = JSON.parse(JSON.stringify(rowData3.value));
@@ -1129,6 +1255,16 @@ const saveButton = async () => {
     Swal.fire({
       title: "경고",
       text: "조회를 먼저 진행해주세요.",
+      icon: "warning",
+      confirmButtonText: "확인",
+    });
+    return;
+  }
+  // 조회한 뒤 공통 여부·매장이 바뀌면 다른 대상에 덮어쓰게 되므로 막는다
+  if (searchedKey.value != scopeKey()) {
+    Swal.fire({
+      title: "경고",
+      text: "조회한 뒤 공통 여부나 매장이 바뀌었습니다. 다시 조회한 뒤 저장하세요.",
       icon: "warning",
       confirmButtonText: "확인",
     });
@@ -1595,6 +1731,7 @@ const searchOption2 = (e) => {
 const deleteAll1 = ref(false);
 const deleteAll = async () => {
   if (afterSearch.value == false || optionCd.value === "" || optionCd.value == undefined) return;
+  if (isRecGroup.value) return warnRecGroup();
   for (let i = 1; i <= 21; i++) {
     changeColid.value = "lngChainMenu" + i;
     changeValue.value = 0;
@@ -1767,7 +1904,7 @@ const deleteRowData2 = async () => {
     });
     return;
   }
-  ////console.log(filteredrowData2.value);
+  if (isRecGroup.value) return warnRecGroup();
 
   if (compRow.value == undefined || compRow.value < 0 || compRow.value >= filteredrowData2.value.length) {
     Swal.fire({
@@ -1852,6 +1989,7 @@ const addMenus = () => {
     });
     return;
   }
+  if (isRecGroup.value) return warnRecGroup();
 
   addMenu.value = true;
 };
