@@ -2,7 +2,7 @@
 # Filename : MST37_077INS.vue
 # Description : 마스터관리 > 테이블POS 메뉴 설명·원산지
 #               mstMultilingual lngType 9 요약 설명 / 10 안내 팝업 문구 / 11 영양정보 / 13 원산지
-#               언어 0 한국어 / 1 영어 / 2 중국어 / 4 일본어. 글 하나 510자 (줄바꿈 포함)
+#               언어 0 한국어 / 1 영어 / 2 중국어 / 4 일본어. 글 하나 10,000자 (줄바꿈 포함, 2026-12-23 510자 → 10,000자, 칸 NVARCHAR(MAX))
 #               고른 영업그룹 · 매장(lngStoreGroup, lngStoreCode)으로 조회 · 저장
 # Date : 2026-12-04
 ################################################################################*/
@@ -124,7 +124,7 @@
           <section class="tp-sec">
             <div class="tp-sec__title">
               안내 팝업 문구 <span class="tp-note">값이 있으면 이 메뉴를 누를 때마다 안내 창이 뜹니다</span>
-              <span class="tp-count">{{ ed[lang][10].length }}/510</span>
+              <span class="tp-count">{{ ed[lang][10].length }}자</span>
             </div>
             <textarea v-model="ed[lang][10]" rows="3" class="tp-input w-full" :class="{ 'is-error': errOf(10) }"></textarea>
             <div v-if="errOf(10)" class="tp-err">{{ errOf(10) }}</div>
@@ -135,7 +135,7 @@
             <div class="tp-sec__title">
               {{ t === 13 ? "원산지" : "영양정보" }}
               <span class="tp-note">항목을 비우면 표가 아닌 한 줄 안내 글로 보입니다 (이때 값에는 : 를 넣을 수 없음)</span>
-              <span class="tp-count">{{ joinRows(ed[lang][t]).length }}/510</span>
+              <span class="tp-count">{{ joinRows(ed[lang][t]).length }}자</span>
             </div>
             <div v-for="(r, i) in ed[lang][t]" :key="i" class="tp-kv">
               <input v-model="r.k" type="text" class="tp-input w-40" :placeholder="t === 13 ? '돼지고기(등심)' : '열량'" />
@@ -171,6 +171,9 @@ import PickStore from "@/components/pickStore.vue";
 import { insertPageLog } from "@/customFunc/customFunc";
 import { tpGetText, tpSaveText } from "@/api/master";
 import { TP_LANGS, checkTpText, filterTpMenus, isRealStore, loadTpMenus, textStoreOf } from "./MST37_tpCommon";
+
+// 글 하나 최대 길이 (mstMultilingual.strManageName NVARCHAR(MAX), 저장 ASMX MST37_077INS.saveText 와 같은 값)
+const TEXT_MAX = 10000;
 
 const TYPES = [
   { type: 9, label: "요약 설명" },
@@ -315,7 +318,7 @@ const errFor = (l, type) => {
     if (ed[l][type].some((r) => /[\r\n]/.test(r.k + r.v))) return "한 칸에 줄바꿈을 넣을 수 없습니다. 줄을 추가하세요.";
     if (ed[l][type].some((r) => String(r.k).trim() !== "" && String(r.v).trim() === "")) return "항목만 있고 값이 비어 있는 줄이 있습니다. 값을 입력하거나 그 줄을 삭제하세요.";
   }
-  return checkTpText(finalText(l, type));
+  return checkTpText(finalText(l, type), { max: TEXT_MAX });
 };
 const errOf = (type) => errFor(lang.value, type);
 

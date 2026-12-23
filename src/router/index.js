@@ -15,6 +15,7 @@ import miposRouter from "./miposRouter";
 import mipurRouter from "./mipurRouter";
 import mistockRouter from "./mistockRouter";
 import mobileRouter from "./mobileRouter";
+import qrorderRouter from "./qrorderRouter";
 import salesRouter from "./salesRouter";
 import systemRouter from "./systemRouter";
 
@@ -99,6 +100,10 @@ const routes = [
     path: "/MIPUR",
     //component : BasicLayout ,
     children: mipurRouter(),
+  },
+  {
+    path: "/MIQRORDER",
+    children: qrorderRouter(),
   },
 ];
 
