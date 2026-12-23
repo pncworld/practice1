@@ -656,14 +656,20 @@ function menuNoticeParts(text) {
   return parts;
 }
 
+// 화면 보관(keep-alive)으로 숨겨진 동안에는 메뉴 관리 칸을 그리지 않는다 (2026-12-23 #3623~3625)
+//  홈 새로고침마다 이전 홈 화면이 숨은 채 남아, 숨은 화면들도 같은 대화 상태를 보고 칸을 만들어 첫 문장을 여러 번 보냈다
+//  처음 값은 보임: 팝업은 keep-alive 밖이라 숨김·복귀가 불리지 않아 늘 보임
+const kaVisible = ref(true);
+
 function isLiveMenuPanel(msg) {
+  if (!kaVisible.value) return false;
   if (!msg.menuPanelId || !state.menuPanel || state.menuPanel.id !== msg.menuPanelId) return false;
   return liveSurface() === props.surface;
 }
 
 // ===== 메뉴 관리 중: 입력창 하나로 (2026-11-27) =====
 // 메뉴 관리 칸이 이 대화 영역에 펼쳐져 있으면 입력창의 말은 메뉴 관리 도우미가 받는다
-const menuMode = computed(() => !!state.menuPanel && liveSurface() === props.surface);
+const menuMode = computed(() => kaVisible.value && !!state.menuPanel && liveSurface() === props.surface);
 const EMPTY_MENU_INFO = { ready: false, busy: false, placeholder: "", count: 0, numeric: false };
 const menuInfo = ref({ ...EMPTY_MENU_INFO });
 let menuPanelRef = null;
@@ -849,9 +855,11 @@ function rememberLogScroll() {
 }
 onDeactivated(() => {
   logDetached = true;
+  kaVisible.value = false;
 });
 onActivated(() => {
   logDetached = false;
+  kaVisible.value = true;
   if (savedLogScroll < 0) return;
   nextTick(() => {
     requestAnimationFrame(() => {

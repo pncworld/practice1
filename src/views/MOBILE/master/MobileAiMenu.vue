@@ -6259,15 +6259,30 @@ const prepareAiEdit = (row, changes, ask = []) => {
         .map((f) => (askList.length > 1 ? `${f.label} ` : "") + aiEditFieldText(f.key, row))
         .join(", ");
       pushAiChatLocal("assistant", `${title} 메뉴의 새 ${names}${aiObjParticle(names)} 말씀해 주세요. (지금: ${now})`);
+      // 한 항목의 새 값을 물었으면 다음 답(값만)은 화면이 바로 받는다 (handleAiEditAskValue, 2026-12-23)
+      aiEditPending.value.askWait = askList.map((f) => f.key);
+      aiEditPending.value.askStore = String(nowStoreCd.value ?? "");
       return `[수정 준비] ${title}: ${names} 새 값 대기`;
     }
     aiChatStep.value = "intent";
     // 말한 값이 모두 지금 값과 같으면 그렇다고 알린다 (같은 질문만 되풀이하지 않게)
     const askedSame = Object.keys(changes || {}).length > 0 && notes.length === 0;
+    // 같은 값이면 어느 매장의 지금 값인지 함께 알린다 (2026-12-23 #3586: 다른 매장을 바꾸려던 것을 알아채지 못해 같은 말을 되풀이함)
+    const sameFields = AI_EDIT_FIELDS.filter((f) => changes?.[f.key] !== undefined);
+    const sameStore = !isStoreImageFeatureEnabled.value && clickedStoreNm.value ? String(clickedStoreNm.value) : "";
+    let sameText = "";
+    if (askedSame && sameFields.length > 0) {
+      sameText =
+        (sameStore ? `${sameStore}의 ` : "") +
+        `${title} 메뉴는 지금도 ${sameFields.map((f) => `${f.label} ${aiEditFieldText(f.key, row)}`).join(", ")}입니다.` +
+        (sameStore ? " 다른 매장의 메뉴라면 매장을 바꾼 뒤 다시 말씀해 주세요." : "") +
+        " ";
+    } else if (askedSame) {
+      sameText = "말씀하신 값이 지금 값과 같습니다. ";
+    }
     pushAiChatLocal(
       "assistant",
-      (askedSame ? "말씀하신 값이 지금 값과 같습니다. " : "") +
-        `${title} 메뉴에서 바꿀 내용을 말씀해 주세요. (메뉴명·판매가·대분류·소분류·과세구분·사용여부)`
+      sameText + `${title} 메뉴에서 바꿀 내용을 말씀해 주세요. (메뉴명·판매가·대분류·소분류·과세구분·사용여부)`
     );
     return `[수정 준비] ${title}: 바꿀 내용 대기`;
   }
@@ -7347,6 +7362,43 @@ const onAiChatEnter = (e) => {
   sendAiChat();
 };
 
+// 수정할 항목의 새 값을 물은 뒤 값만 답하면 AI 를 거치지 않고 화면이 바로 받는다 (2026-12-23 #3576)
+//  AI 가 앞 대화(다른 매장에서 같은 이름으로 바꾼 기록)를 보고 '지금 메뉴명과 같습니다'라고 잘못 답해 저장하지 못했다
+//  받은 값은 지금처럼 변경 전/후 확인 표로 보여 주고 [수정 저장]을 눌러야 저장된다. 같은 값인지는 지금 매장의 목록 값과 비교한다
+//  다른 요청으로 보이는 말, 자모만 따로 남은 글자(오타 확인 필요), 숫자가 아닌 판매가는 지금처럼 AI 로 보낸다
+const AI_EDIT_ASK_CMD_RE = /변경|바꿔|바꾸|바꿀|수정|등록|삭제|취소|그만|품절|메뉴키|조회|찾아|보여|매출|아니|말고/;
+const handleAiEditAskValue = (text) => {
+  const p = aiEditPending.value;
+  if (aiChatStep.value !== "intent" || !p || !p.row || !Array.isArray(p.askWait) || p.askWait.length !== 1) return false;
+  const t = String(text ?? "").trim();
+  if (!t || AI_EDIT_ASK_CMD_RE.test(t)) return false;
+  const key = p.askWait[0];
+  let value = "";
+  if (key === "strName") {
+    if (t.length > 50 || /^\d+$/.test(t) || /[ㄱ-ㅎㅏ-ㅣ]/.test(t)) return false;
+    value = t;
+  } else if (key === "lngPrice") {
+    const m = t.replace(/[\s,]/g, "").match(/^(\d{1,9})원?$/);
+    if (!m) return false;
+    value = String(Number(m[1]));
+  } else {
+    return false;
+  }
+  // 물은 뒤 매장을 바꿨으면 받지 않는다. 지금 매장의 목록에서 같은 메뉴를 다시 찾는다 (없으면 AI 로 보낸다)
+  if (String(nowStoreCd.value ?? "") !== String(p.askStore ?? "")) return false;
+  const row = aiMenuRows().find((r) => String(r.lngCode) === String(p.row.lngCode));
+  if (!row) return false;
+  pushAiChatLocal("user", t);
+  const summary = prepareAiEdit(row, { ...p.changes, [key]: value }, []);
+  // 대화 기록은 user/assistant 쌍으로 붙인다 (다음 질문을 AI 에 보낼 때 앞 대화로 쓴다)
+  aiAssistHistory.value = [
+    ...aiAssistHistory.value,
+    { role: "user", content: t },
+    { role: "assistant", content: summary },
+  ].slice(-(AI_ASSIST_MAX_MESSAGES - 1));
+  return true;
+};
+
 const sendAiChat = async () => {
   const text = aiChatText.value.trim();
   if (text === "" || aiChatLoading.value) return;
@@ -7357,6 +7409,13 @@ const sendAiChat = async () => {
   // 시작(작업 판단)·조회·질문·메뉴 수정 단계는 chatAssist 로 처리한다 (등록 단계는 아래 기존 chatMenu 흐름)
   if (["intent", "editPick", "editMain", "editSub", "editValue", "editConfirm", "soldPick"].includes(aiChatStep.value)) {
     aiChatText.value = "";
+    if (handleAiEditAskValue(text)) {
+      scrollAiChatLog();
+      focusAiChatInput();
+      return;
+    }
+    // AI 로 보낸 뒤에는 값만 받는 대기를 끝낸다 (나중에 입력한 숫자를 엉뚱한 메뉴의 값으로 받지 않게)
+    if (aiEditPending.value) delete aiEditPending.value.askWait;
     await sendAiAssist(text);
     scrollAiChatLog();
     focusAiChatInput();
