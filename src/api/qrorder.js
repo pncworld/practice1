@@ -62,7 +62,7 @@ export const qrSaveOptAttach = (groupCd, storeCd, menuCode, groups) =>
 export const qrCopyOptions = (groupCd, storeCd, fromStoreCode) =>
   call("QR01_001INS", "copyOptions", groupCd, storeCd, { fromStoreCode });
 
-/* QR01_002INS 매장 QR 설정 */
+/* QR01_002INS 매장 QR오더 설정 */
 export const qrGetStoreConfig = (groupCd, storeCd) => call("QR01_002INS", "getStoreConfig", groupCd, storeCd);
 export const qrGetStoreConfigList = (groupCd) => call("QR01_002INS", "getStoreConfigList", groupCd, 0);
 export const qrSaveStoreConfig = (groupCd, storeCd, config) =>
@@ -81,7 +81,7 @@ export const qrAssignQr = (groupCd, storeCd, spareCount, useSpare) =>
 /** SP(여분) 메모 저장 (SP 번호는 스티커 글자라 고치지 않음) */
 export const qrSaveSpareMemo = (groupCd, storeCd, spareNo, memo) =>
   call("QR01_003INS", "saveSpareMemo", groupCd, storeCd, { spareNo, memo });
-/** 인쇄 양식(로고·문구)용 매장 QR 설정 */
+/** 인쇄 양식(로고·문구)용 매장 QR오더 설정 */
 export const qrGetPrintConfig = (groupCd, storeCd) => call("QR01_003INS", "getPrintConfig", groupCd, storeCd);
 
 /* QR01_004INS 배너 관리 (storeCd 0 = 브랜드 공통) */

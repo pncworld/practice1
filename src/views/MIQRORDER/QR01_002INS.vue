@@ -1,6 +1,6 @@
 <!-- /*--############################################################################
 # Filename : QR01_002INS.vue
-# Description : QR ORDER > 매장 QR 설정 (QR 사용·주문 시간·언어·재스캔 시간·배너 사용·크기·넘김 시간·인쇄 양식)
+# Description : QR ORDER > 매장 QR오더 설정 (QR 사용·주문 시간·언어·재스캔 시간·배너 사용·크기·넘김 시간·인쇄 양식)
 #   2026-12-24 POS 인증키 칸 뺌: 인증키는 POS API getStoreInfo 가 처음 요청 때 만들어 저장 (화면 발급 없음)
 #   QR DB 전용 마스터 mstQrStoreConfig (매장마다 한 줄)
 #   저장 경로: 화면 → 114 MIQRORDER/QR01_002INS.asmx → QR API /api/admin → QR DB

@@ -345,7 +345,7 @@
               {{ s.strStoreName || "(이름 없음)" }}({{ s.lngStoreCode }})
             </option>
           </select>
-          <p v-if="!copyStores.length" class="qr011-hint">QR 설정이 저장된 다른 매장이 없습니다. 매장 QR 설정 화면에서 먼저 저장해 주세요.</p>
+          <p v-if="!copyStores.length" class="qr011-hint">QR 설정이 저장된 다른 매장이 없습니다. 매장 QR오더 설정 화면에서 먼저 저장해 주세요.</p>
         </div>
         <div class="qr011-resize" @mousedown.stop="copyPop.startResize"></div>
       </div>

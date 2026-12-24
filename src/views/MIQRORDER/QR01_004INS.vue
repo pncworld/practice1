@@ -95,18 +95,18 @@
               <label class="qr014-flabel" for="qr014-title">제목 (관리용)</label>
               <div class="qr014-cell"><input id="qr014-title" v-model="form.strTitle" class="qr014-input" maxlength="100" placeholder="손님에게는 보이지 않음" /></div>
 
-              <!-- 크기는 고르지 않고 보여 주기만 함: 매장 QR 설정의 배너 크기를 따름 (2026-12-24) -->
+              <!-- 크기는 고르지 않고 보여 주기만 함: 매장 QR오더 설정의 배너 크기를 따름 (2026-12-24) -->
               <div class="qr014-flabel">크기</div>
               <!-- 안내 줄도 같은 값 칸 안에 (라벨 칸이 비지 않게) -->
               <div class="qr014-stack">
-                <!-- 브랜드 공통 배너만 크기를 고름: 매장 QR 설정 크기가 같은 매장에만 보임 -->
+                <!-- 브랜드 공통 배너만 크기를 고름: 매장 QR오더 설정 크기가 같은 매장에만 보임 -->
                 <div v-if="form.lngStoreCode === 0" class="qr014-radio">
                   <label><input v-model="form.lngSize" type="radio" :value="1" /> 큰 배너 (1080 × 400)</label>
                   <label><input v-model="form.lngSize" type="radio" :value="2" /> 띠 배너 (1080 × 180)</label>
                 </div>
                 <div v-else class="qr014-row">
                   <span class="qr014-size-val">{{ sizeNm(form.lngSize) }} ({{ form.lngSize === 2 ? "1080 × 180" : "1080 × 400" }})</span>
-                  <span v-if="storeBanner" class="qr014-hint">매장 QR 설정</span>
+                  <span v-if="storeBanner" class="qr014-hint">매장 QR오더 설정</span>
                 </div>
                 <p v-if="sizeNote" class="qr014-size-note">{{ sizeNote }}</p>
               </div>
@@ -132,7 +132,7 @@
                       <input v-model="form.stores" type="checkbox" :value="s.lngStoreCode" />
                       {{ s.strStoreName || "(이름 없음)" }}({{ s.lngStoreCode }})
                     </label>
-                    <span v-if="!sizeStores.length" class="qr014-hint">매장 QR 설정에서 {{ sizeNm(form.lngSize) }}로 정한 매장이 없습니다.</span>
+                    <span v-if="!sizeStores.length" class="qr014-hint">매장 QR오더 설정에서 {{ sizeNm(form.lngSize) }}로 정한 매장이 없습니다.</span>
                   </div>
                 </template>
                 </div>
@@ -437,7 +437,7 @@ const onStore = (v) => {
 
 /* ---------- 목록 ---------- */
 const banners = ref([]);
-/** 고른 매장의 배너 설정 (매장 QR 설정: 배너 사용·크기). 브랜드 공통이거나 설정이 없으면 null (2026-12-24) */
+/** 고른 매장의 배너 설정 (매장 QR오더 설정: 배너 사용·크기). 브랜드 공통이거나 설정이 없으면 null (2026-12-24) */
 const storeBanner = ref(null);
 const stateFilter = ref("all");
 const listFocus = ref(-1);
@@ -519,7 +519,7 @@ const searchButton = async () => {
 /* ---------- 편집 ---------- */
 const storeChoices = ref([]);
 const sizeNm = (n) => (Number(n) === 2 ? "띠 배너" : "큰 배너");
-/** 브랜드 공통 배너가 보이는 매장 = 매장 QR 설정에서 배너를 쓰고 크기가 같은 매장 */
+/** 브랜드 공통 배너가 보이는 매장 = 매장 QR오더 설정에서 배너를 쓰고 크기가 같은 매장 */
 const storeFits = (st, size) => Number(st.blnUseBanner ?? 1) === 1 && (Number(st.lngBannerSize) === 2 ? 2 : 1) === size;
 const sizeStores = computed(() => storeChoices.value.filter((st) => storeFits(st, form.value.lngSize)));
 const otherSizeCnt = computed(() => storeChoices.value.length - sizeStores.value.length);
@@ -533,13 +533,13 @@ watch(
     form.value.stores = form.value.stores.filter((cd) => ok.has(Number(cd)));
   }
 );
-/** 배너 크기는 이 화면에서 고르지 않음 (매장 QR 설정 크기). 꼭 알아야 할 때만 안내 */
+/** 배너 크기는 이 화면에서 고르지 않음 (매장 QR오더 설정 크기). 꼭 알아야 할 때만 안내 */
 const sizeNote = computed(() => {
   const f = form.value;
   if (f.lngStoreCode === 0) return "";
-  if (!storeBanner.value) return "이 매장은 매장 QR 설정이 없어 큰 배너로 만듭니다. 매장 QR 설정에서 배너 크기를 먼저 정해 주세요.";
+  if (!storeBanner.value) return "이 매장은 매장 QR오더 설정이 없어 큰 배너로 만듭니다. 매장 QR오더 설정에서 배너 크기를 먼저 정해 주세요.";
   const parts = [];
-  if (!Number(storeBanner.value.blnUseBanner)) parts.push("이 매장은 매장 QR 설정에서 배너를 쓰지 않도록 되어 있어 손님 화면에 배너가 보이지 않습니다.");
+  if (!Number(storeBanner.value.blnUseBanner)) parts.push("이 매장은 매장 QR오더 설정에서 배너를 쓰지 않도록 되어 있어 손님 화면에 배너가 보이지 않습니다.");
   if (f.lngSavedSize && f.lngSavedSize !== f.lngSize) parts.push(`이 배너는 ${sizeNm(f.lngSavedSize)}로 저장되어 있습니다. 저장하면 매장 설정 크기(${sizeNm(f.lngSize)})로 바뀌니 이미지도 그 크기로 다시 올려 주세요.`);
   return parts.join(" ");
 });
@@ -614,7 +614,7 @@ const openBanner = async (row) => {
   f.strTitle = b.strTitle || "";
   f.lngSize = Number(b.lngSize) === 2 ? 2 : 1;
   f.lngSavedSize = f.lngSize;
-  // 매장 전용 배너는 매장 QR 설정 크기로 보여 주고 저장 (저장된 크기와 다르면 안내)
+  // 매장 전용 배너는 매장 QR오더 설정 크기로 보여 주고 저장 (저장된 크기와 다르면 안내)
   if (f.lngStoreCode > 0 && storeBanner.value) f.lngSize = Number(storeBanner.value.lngBannerSize) === 2 ? 2 : 1;
   f.dtmShowFrom = toLocal(b.dtmShowFrom);
   f.dtmShowTo = toLocal(b.dtmShowTo);
@@ -1099,7 +1099,7 @@ const deleteBanner = async () => {
   border: 1px solid #fdba74;
   border-radius: 999px;
 }
-/* 영역 카드: 매장 QR 설정(QR01_002INS)과 같은 모양 (회색 테두리, 연회색 제목 줄, 옅은 색 아이콘) */
+/* 영역 카드: 매장 QR오더 설정(QR01_002INS)과 같은 모양 (회색 테두리, 연회색 제목 줄, 옅은 색 아이콘) */
 .qr014-sec {
   --qr014-c: #475569;
   --qr014-c-bg: #f1f5f9;
