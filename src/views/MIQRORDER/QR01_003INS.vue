@@ -2,6 +2,7 @@
 # Filename : QR01_003INS.vue
 # Description : QR ORDER > 테이블 QR 발급·인쇄
 #   테이블(115 slsTable → QR DB 복사본)마다 QR 코드(mstQrTable) 발급·재발급·사용 중지
+#   2026-12-24 QR 배정: 매장에 QR 배정 → 테이블 자동 매핑 → 남은 수는 SP(여분) (mstQrSpare, 스티커에는 SP-03 만 찍힘)
 #   QR 이미지는 브라우저에서 만듦 (qrcode). 인쇄 = 세움판 / A4 스티커 6칸·12칸 (인쇄 창에서 PDF 로 저장 가능)
 #   내려받기 = SVG·PNG ZIP (파일 이름: 테이블번호_테이블명), 엑셀 = 주소 목록
 # Date : 2026-12-23
@@ -12,7 +13,7 @@
       <PageName></PageName>
       <div class="flex justify-center space-x-2 pr-5">
         <button class="button search md:w-auto w-14" @click="searchButton">조회</button>
-        <button class="button new w-auto" @click="issueNew">QR 발급</button>
+        <button class="button new w-auto" @click="openAssign">QR 배정</button>
         <button class="button search w-auto" @click="openCards">전체 보기</button>
         <button class="button print w-auto" @click="openPrint">인쇄</button>
         <button class="button excel w-auto" @click="exportExcel">엑셀</button>
@@ -21,6 +22,7 @@
 
     <!-- 조회 AREA -->
     <div class="qr013-search-panel mt-3 w-full min-w-0 shrink-0 rounded-lg bg-gray-200">
+      <!-- 1줄: 매장 · 구분 / 2줄: 화면명+테이블(같은 칸, 화면명 콤보는 그룹 콤보 아래·테이블은 매장 콤보 아래) · QR 발급 -->
       <div class="qr013-search-grid min-w-0">
         <div class="qr013-cell">
           <div class="qr013-label">매장</div>
@@ -36,10 +38,25 @@
           </div>
         </div>
         <div class="qr013-cell">
-          <div class="qr013-label">테이블</div>
+          <div class="qr013-label">구분</div>
           <div class="qr013-cell-field min-w-0">
+            <select v-model="tableKind" class="qr013-input" :disabled="!keyLayout">
+              <option value="all">전체</option>
+              <option value="used">사용 테이블 (POS 키 배치)</option>
+              <option value="unused">미사용 테이블</option>
+            </select>
+          </div>
+        </div>
+        <div class="qr013-cell">
+          <div class="qr013-label">화면·테이블</div>
+          <div class="qr013-cell-field qr013-pair min-w-0">
+            <select v-model="screenSel" class="qr013-input qr013-input--screen" :disabled="!screenOptions.length">
+              <option value="">전체</option>
+              <option v-for="n in screenOptions" :key="n" :value="n">{{ n }}</option>
+            </select>
             <input
               class="qr013-input"
+              aria-label="테이블 번호·이름"
               placeholder="테이블 번호·이름"
               :value="keyword"
               @compositionstart="onKeyword"
@@ -48,16 +65,31 @@
               @input="onKeyword" />
           </div>
         </div>
+        <div class="qr013-cell">
+          <div class="qr013-label">QR 발급</div>
+          <div class="qr013-cell-field min-w-0">
+            <select v-model="qrSel" class="qr013-input">
+              <option value="all">전체</option>
+              <option value="issued">QR 발급 테이블</option>
+              <option value="none">QR 미발급 테이블</option>
+            </select>
+          </div>
+        </div>
       </div>
     </div>
 
     <div class="qr013-body mt-3 min-h-0 flex-1">
       <div class="qr013-left">
         <div class="qr013-subbar">
-          <div class="qr013-title">
-            테이블 <span class="qr013-count">{{ viewRows.length }}개 · QR 있음 {{ issuedCnt }}개 · 체크 {{ checked.length }}개</span>
+          <div class="qr013-tabs" role="tablist">
+            <button type="button" role="tab" class="qr013-tab" :class="{ 'qr013-tab--on': tab === 'table' }" :aria-selected="tab === 'table'" @click="setTab('table')">
+              테이블 QR <span class="qr013-tab-n">{{ tables.length }}</span>
+            </button>
+            <button type="button" role="tab" class="qr013-tab" :class="{ 'qr013-tab--on': tab === 'spare' }" :aria-selected="tab === 'spare'" @click="setTab('spare')">
+              SP(여분) QR <span class="qr013-tab-n">{{ spareLeft }}</span>
+            </button>
           </div>
-          <div class="qr013-subbtns">
+          <div v-if="tab === 'table'" class="qr013-subbtns">
             <button type="button" class="pnc-sub-btn" :disabled="!checked.length" @click="setUse(1)">
               <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
               사용
@@ -79,23 +111,106 @@
               SVG ZIP
             </button>
           </div>
+          <div v-else class="qr013-subbtns">
+            <button type="button" class="pnc-sub-btn" @click="downloadZip('png')">
+              <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v7.5M4.5 7 8 10.5 11.5 7M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              PNG ZIP
+            </button>
+            <button type="button" class="pnc-sub-btn" @click="downloadZip('svg')">
+              <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v7.5M4.5 7 8 10.5 11.5 7M3 13h10" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              SVG ZIP
+            </button>
+          </div>
         </div>
-        <div class="qr013-grid">
+        <!-- 숫자 요약: QR 대상 테이블 · 발급 · SP(여분) -->
+        <div v-if="loadedStore.cd" class="qr013-stats">
+          <div class="qr013-stat">
+            <span class="qr013-stat-l">QR 대상 테이블</span>
+            <span class="qr013-stat-v">{{ targetCount }}</span>
+          </div>
+          <div class="qr013-stat qr013-stat--ok">
+            <span class="qr013-stat-l">QR 발급</span>
+            <span class="qr013-stat-v">{{ issuedCount }}</span>
+          </div>
+          <div class="qr013-stat" :class="{ 'qr013-stat--todo': targetCount - issuedCount > 0 }">
+            <span class="qr013-stat-l">미발급</span>
+            <span class="qr013-stat-v">{{ Math.max(0, targetCount - issuedCount) }}</span>
+          </div>
+          <div class="qr013-stat qr013-stat--sp">
+            <span class="qr013-stat-l">SP(여분) 보관</span>
+            <span class="qr013-stat-v">{{ spareLeft }}</span>
+            <span class="qr013-stat-s">/ 한도 {{ spareLimit }}</span>
+          </div>
+          <span v-if="!keyLayout" class="qr013-count">POS 키 배치 자료가 없어 POS 테이블 전체를 보여 줍니다</span>
+        </div>
+        <div v-show="tab === 'table'" class="qr013-grid">
           <Realgrid
             :progname="'QR01_003INS_VUE'"
             :progid="1"
             :rowData="viewRows"
             :showCheckBar="true"
+            :checkRowAuto="false"
             :selectionStyle="'singleRow'"
             :rowStateeditable="false"
             :setStateBar="false"
             :setFooter="false"
             :documentTitle="'QR01_003INS'"
+            @gridReady="onGridReady"
             @selectedIndex="onRow"
             @checkedRowData="onChecked"></Realgrid>
         </div>
-        <p class="qr013-hint mt-1">
-          체크한 테이블만 발급·인쇄·내려받기 합니다. 체크하지 않으면 [QR 발급]은 QR 이 없는 테이블 전체, 인쇄·내려받기는 QR 이 있는 테이블 전체가 대상입니다.
+        <!-- SP(여분) 목록: 연결 안 된 SP 먼저, 연결된 SP 는 아래에 (스티커 이름으로 어느 테이블에 붙었는지 확인) -->
+        <div v-show="tab === 'spare'" class="qr013-spwrap">
+          <table class="qr013-sp">
+            <colgroup>
+              <col style="width: 3.5rem" />
+              <col style="width: 6rem" />
+              <col style="width: 10rem" />
+              <col />
+              <col style="width: 18rem" />
+              <col style="width: 9rem" />
+              <col style="width: 6rem" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th><input type="checkbox" aria-label="모두 선택" :checked="spareRows.length > 0 && spareChecked.length === spareRows.length" @change="checkAllSpare($event.target.checked)" /></th>
+                <th>SP 번호</th>
+                <th>상태</th>
+                <th>메모 (보관 위치 등)</th>
+                <th>QR 주소</th>
+                <th>발급일시</th>
+                <th>발급자</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="sp in spareRows" :key="sp.intSpareNo" :class="{ 'qr013-sp--cur': cur && cur.isSpare && cur.intSpareNo === sp.intSpareNo, 'qr013-sp--linked': sp.lngTableCode }" @click="onSpareRow(sp)">
+                <td @click.stop><input v-model="spareChecked" type="checkbox" :value="sp.intSpareNo" :aria-label="sp.strSpareNo + ' 선택'" /></td>
+                <td class="qr013-sp-no">{{ sp.strSpareNo }}</td>
+                <td>{{ sp.lngTableCode ? `연결: ${sp.strTableLabel}` : "보관 중" }}</td>
+                <td @click.stop>
+                  <input
+                    class="qr013-sp-memo"
+                    maxlength="100"
+                    :aria-label="sp.strSpareNo + ' 메모'"
+                    :value="sp.strMemo"
+                    @keydown.enter.prevent="$event.target.blur()"
+                    @blur="saveMemo(sp, $event.target.value)" />
+                </td>
+                <td class="qr013-sp-url">{{ sp.strUrl }}</td>
+                <td>{{ sp.dtmIssue }}</td>
+                <td>{{ sp.strIssueUser }}</td>
+              </tr>
+              <tr v-if="!spareRows.length">
+                <td colspan="7" class="qr013-sp-empty">SP(여분) QR 이 없습니다. [QR 배정]에서 만들 수 있습니다.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p v-if="tab === 'table'" class="qr013-hint mt-1">
+          체크한 테이블만 인쇄·내려받기 합니다. 체크하지 않으면 지금 목록에 보이는 테이블 중 QR 이 있는 테이블이 대상입니다. 테이블에 QR 을 만들려면 [QR 배정]을 누르세요.
+        </p>
+        <p v-else class="qr013-hint mt-1">
+          SP(여분)는 테이블에 연결하지 않은 예비 QR 입니다. 스티커에는 SP 번호만 찍혀 손님은 예비인지 알 수 없습니다. 체크하지 않으면 보관 중인 SP 가 인쇄·내려받기 대상입니다.
         </p>
       </div>
 
@@ -105,11 +220,19 @@
         <div class="qr013-preview">
           <template v-if="cur && cur.strUrl">
             <div class="qr013-prev-name">{{ tableLabel(cur) }}</div>
+            <ul v-if="cur.screens && cur.screens.length" class="qr013-prev-screens">
+              <li v-for="(sc, i) in cur.screens" :key="i">
+                <span class="qr013-prev-scr">{{ sc.name }}</span>
+                <span v-if="cur.strTableName">표기명 {{ sc.name }}·{{ cur.strTableName }}</span>
+              </li>
+            </ul>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div class="qr013-prev-qr" v-html="curSvg"></div>
             <div class="qr013-prev-url">{{ cur.strUrl }}</div>
             <div class="qr013-prev-meta">
-              <span :class="Number(cur.blnUse) ? 'qr013-on' : 'qr013-off'">{{ Number(cur.blnUse) ? "사용" : "사용 중지" }}</span>
+              <span v-if="cur.isSpare" class="qr013-on">{{ cur.lngLinkTable ? `SP(여분) · 연결: ${cur.strTableLabel}` : "SP(여분) · 보관 중" }}</span>
+              <span v-else :class="Number(cur.blnUse) ? 'qr013-on' : 'qr013-off'">{{ Number(cur.blnUse) ? "사용" : "사용 중지" }}</span>
+              <span v-if="!cur.isSpare && cur.strSpareNo">스티커 {{ cur.strSpareNo }}</span>
               <span>발급 {{ cur.dtmIssue || "-" }} {{ cur.strIssueUser || "" }}</span>
             </div>
             <div class="qr013-prev-btns">
@@ -123,7 +246,16 @@
               </a>
             </div>
           </template>
-          <p v-else-if="cur" class="qr013-hint">이 테이블은 아직 QR 이 없습니다. 체크하고 [QR 발급]을 눌러 주세요.</p>
+          <template v-else-if="cur">
+            <div class="qr013-prev-name">{{ tableLabel(cur) }}</div>
+            <ul v-if="cur.screens && cur.screens.length" class="qr013-prev-screens">
+              <li v-for="(sc, i) in cur.screens" :key="i">
+                <span class="qr013-prev-scr">{{ sc.name }}</span>
+                <span v-if="cur.strTableName">표기명 {{ sc.name }}·{{ cur.strTableName }}</span>
+              </li>
+            </ul>
+            <p class="qr013-hint">이 테이블은 아직 QR 이 없습니다. [QR 배정]을 누르면 QR 이 없는 테이블에 QR 을 연결합니다.</p>
+          </template>
           <p v-else class="qr013-hint">왼쪽에서 테이블을 누르면 QR 을 보여 줍니다.</p>
         </div>
         <p class="qr013-hint mt-2">
@@ -132,6 +264,72 @@
       </div>
     </div>
   </div>
+
+  <!-- QR 배정: 매장에 QR 배정 → QR 없는 테이블 자동 매핑 → 남은 수는 SP(여분) -->
+  <Teleport to="body">
+    <div v-if="assignOpen" class="qr013-backdrop" @mousedown.self.prevent>
+      <div class="qr013-pop" role="dialog" aria-modal="true" aria-label="QR 배정" :style="assignPop.style" @mousedown.stop>
+        <div class="qr013-pop-head" @mousedown="assignPop.startDrag">
+          <h2 class="qr013-pop-title">QR 배정 · {{ loadedStore.nm }}</h2>
+          <div class="qr013-pop-actions" @mousedown.stop>
+            <button type="button" class="pnc-sub-btn qr013-btn-reg" @click="runAssign">
+              <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              배정
+            </button>
+            <button type="button" class="pnc-sub-btn pnc-sub-btn--gray" @click="assignOpen = false">
+              <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
+              닫기
+            </button>
+          </div>
+        </div>
+        <div class="qr013-assign">
+          <div class="qr013-as-row">
+            <div class="qr013-flabel">QR 대상 테이블</div>
+            <div>{{ targetCount }}개 <span class="qr013-hint">(POS 좌석 화면에 키로 배치되고 테이블명이 있는 테이블)</span></div>
+          </div>
+          <div class="qr013-as-row">
+            <div class="qr013-flabel">테이블 매핑</div>
+            <div>
+              <template v-if="todoCount > 0">
+                QR 이 없는 테이블 <b>{{ todoCount }}개</b>에 화면 → 키 순서대로 QR 을 연결합니다.
+                <label v-if="spareLeft > 0" class="qr013-as-opt">
+                  <input v-model="assignUseSpare" type="checkbox" />
+                  보관 중인 SP(여분) {{ spareLeft }}장을 먼저 연결 (그 SP 스티커를 해당 테이블에 붙임)
+                </label>
+              </template>
+              <template v-else>모든 테이블에 QR 이 있습니다. 이미 QR 이 있는 테이블은 바꾸지 않습니다.</template>
+            </div>
+          </div>
+          <div class="qr013-as-row">
+            <div class="qr013-flabel">SP(여분) 추가</div>
+            <div>
+              <input
+                v-model.number="assignSpare"
+                class="qr013-as-num"
+                type="number"
+                min="0"
+                :max="spareRoom"
+                step="1"
+                aria-label="SP(여분) 추가 장 수" />
+              장
+              <span class="qr013-hint">
+                한도 {{ spareLimit }}장 (테이블 수의 30%, 올림) · 매핑 후 남는 SP {{ spareAfterMap }}장 → 최대 {{ spareRoom }}장 추가
+              </span>
+              <p v-if="assignErr" class="qr013-as-err">{{ assignErr }}</p>
+            </div>
+          </div>
+          <div class="qr013-as-sum">
+            결과: 테이블 {{ todoCount }}개 연결<span v-if="assignUseSpare && spareLeft > 0 && todoCount > 0"> (SP {{ Math.min(spareLeft, todoCount) }}장 사용)</span>
+            · SP(여분) {{ spareAfterMap + (Number(assignSpare) || 0) }}장 보관
+          </div>
+          <p class="qr013-hint">
+            SP 번호는 매장마다 SP-01 부터 이어서 붙고 바꿀 수 없습니다. 스티커에는 SP 번호만 찍혀 손님은 예비 QR 인지 알 수 없습니다. 배정한 뒤 [인쇄] 또는 PNG·SVG ZIP 으로 제작처에 넘기세요.
+          </p>
+        </div>
+        <div class="qr013-resize" @mousedown.stop="assignPop.startResize"></div>
+      </div>
+    </div>
+  </Teleport>
 
   <!-- 전체 보기 (QR 카드) -->
   <Teleport to="body">
@@ -147,11 +345,10 @@
           </div>
         </div>
         <div class="qr013-cards">
-          <div v-for="c in cards" :key="c.t.lngTableCode" class="qr013-card" :class="{ 'qr013-card--off': !Number(c.t.blnUse) }">
+          <div v-for="c in cards" :key="itemKey(c.t)" class="qr013-card" :class="{ 'qr013-card--off': !Number(c.t.blnUse) }">
             <div class="qr013-card-name">{{ tableLabel(c.t) }}</div>
             <!-- eslint-disable-next-line vue/no-v-html -->
             <div class="qr013-card-qr" v-html="c.svg"></div>
-            <div class="qr013-card-code">No. {{ c.t.lngTableCode }} · {{ c.t.strQrCode }}</div>
             <div v-if="!Number(c.t.blnUse)" class="qr013-off">사용 중지</div>
           </div>
         </div>
@@ -198,16 +395,10 @@
           <p class="qr013-hint">
             {{ layout.desc }} QR 한 변 {{ layout.qrMm }}mm. 문구·로고는 [매장 QR 설정]에서 바꿉니다. PDF 로 받으려면 인쇄 창에서 대상(프린터)을 "PDF로 저장"으로 고르세요. 인쇄 창의 배율은 100%(실제 크기), 여백은 "없음"으로 두세요.
           </p>
+          <!-- 미리보기: 인쇄와 같은 HTML·CSS 를 그대로 그림 (스티커 한 칸, 화면에 맞게 축소) -->
           <div class="qr013-sample">
-            <div class="qr013-tile" :style="{ width: layout.wMm * 1.6 + 'px', height: layout.hMm * 1.6 + 'px' }">
-              <img v-if="printCfg.logoUrl" :src="printCfg.logoUrl" alt="" class="qr013-tile-logo" />
-              <div class="qr013-tile-store" :class="{ 'qr013-tile-store--small': printCfg.logoUrl }">{{ printCfg.storeName }}</div>
-              <div class="qr013-tile-msg">{{ printCfg.msg }}</div>
-              <!-- eslint-disable-next-line vue/no-v-html -->
-              <div class="qr013-tile-qr" :style="{ width: layout.qrMm * 1.6 + 'px' }" v-html="sampleSvg"></div>
-              <div class="qr013-tile-table">{{ printTargets[0] ? tableLabel(printTargets[0]) : "" }}</div>
-              <div class="qr013-tile-no">No. {{ printTargets[0]?.lngTableCode }}</div>
-              <div class="qr013-tile-sub">{{ printCfg.sub }}</div>
+            <div class="qr013-sample-box" :style="samplePreview.box">
+              <iframe class="qr013-sample-frame" title="인쇄 미리보기" :srcdoc="samplePreview.html" :style="samplePreview.frame"></iframe>
             </div>
           </div>
         </div>
@@ -227,10 +418,11 @@ import * as XLSX from "xlsx";
 import PageName from "@/components/pageName.vue";
 import PickStore from "@/components/pickStore.vue";
 import Realgrid from "@/components/realgrid.vue";
+import { rgGetInstance } from "@/components/realgridInstanceRegistry";
 import { insertPageLog } from "@/customFunc/customFunc";
 import { useFloatPopup } from "@/utils/floatPopup";
 import { matchNameWithChoseong } from "@/utils/choseongFilter";
-import { qrGetPrintConfig, qrGetTableList, qrImageUrl, qrIssueTableQr, qrSetTableUse } from "@/api/qrorder";
+import { qrAssignQr, qrGetPrintConfig, qrGetTableList, qrImageUrl, qrIssueTableQr, qrSaveSpareMemo, qrSetTableUse } from "@/api/qrorder";
 
 const store = useStore();
 onMounted(async () => {
@@ -266,7 +458,10 @@ const run = async (fn) => {
 };
 const esc = (s) =>
   String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const tableLabel = (t) => (t.strTableName ? `${t.strTableName}` : `테이블 ${t.lngTableCode}`);
+/** 인쇄·미리보기 이름: 표기명(화면명·테이블명, 화면 1곳일 때) → 테이블명 → 번호 */
+const tableLabel = (t) => t.strLabel || t.strTableName || `테이블 ${t.lngTableCode}`;
+/** 테이블·SP(여분) 항목 구분 키 (전체 보기 카드 등) */
+const itemKey = (t) => (t.isSpare ? `sp${t.intSpareNo}` : `t${t.lngTableCode}`);
 const svgOf = (url) => QRCode.toString(url, { type: "svg", errorCorrectionLevel: "M", margin: 1 });
 
 /* ---------- 매장 ---------- */
@@ -276,6 +471,11 @@ const pickStoreNm = ref("");
 const loadedStore = ref({ cd: 0, nm: "" });
 const clearAll = () => {
   tables.value = [];
+  spares.value = [];
+  spareChecked.value = [];
+  targetCount.value = 0;
+  spareLimit.value = 0;
+  spareLeft.value = 0;
   checked.value = [];
   cur.value = null;
   loadedStore.value = { cd: 0, nm: "" };
@@ -286,42 +486,146 @@ const onGroup = (v) => {
     clearAll();
   }
 };
+/** 매장을 고르면 그 매장의 화면명(POS 좌석 화면) 콤보 목록만 불러옴. 테이블 목록은 [조회] 때 */
 const onStore = (v) => {
   if (Number(v) !== Number(storeCd.value)) {
     storeCd.value = Number(v) || 0;
     clearAll();
+    screenNames.value = [];
+    screenSel.value = "";
+    if (storeCd.value > 0) loadScreens();
   }
 };
 
 /* ---------- 목록 ---------- */
 const tables = ref([]);
+/** 탭: table = 테이블 QR, spare = SP(여분) QR */
+const tab = ref("table");
+const spares = ref([]);
+const spareChecked = ref([]); // 체크된 SP 번호(intSpareNo)
+const targetCount = ref(0); // QR 대상 테이블 수 (배치된 테이블)
+const spareLimit = ref(0); // SP(여분) 한도 (테이블 수의 30% 올림)
+const spareLeft = ref(0); // 연결 안 된 SP
+/** QR 대상 테이블 중 QR 이 있는 수 */
+const issuedCount = computed(() => tables.value.filter((t) => Number(t.blnPlaced) && t.strQrCode).length);
+/** SP 목록: 보관 중 먼저(번호 순), 연결된 SP 는 아래 */
+const spareRows = computed(() =>
+  [...spares.value].sort((a, b) => (a.lngTableCode ? 1 : 0) - (b.lngTableCode ? 1 : 0) || a.intSpareNo - b.intSpareNo)
+);
+/** SP 를 미리보기·인쇄·내려받기에 쓰는 모양으로 (이름 = SP 번호) */
+const spareItem = (sp) => ({
+  isSpare: true,
+  intSpareNo: sp.intSpareNo,
+  strSpareNo: sp.strSpareNo,
+  strLabel: sp.strSpareNo,
+  strTableName: "",
+  lngTableCode: 0,
+  lngLinkTable: sp.lngTableCode || 0,
+  strTableLabel: sp.strTableLabel || "",
+  strUrl: sp.strUrl,
+  blnUse: 1,
+  dtmIssue: sp.dtmIssue,
+  strIssueUser: sp.strIssueUser,
+});
+const setTab = (v) => {
+  if (tab.value === v) return;
+  tab.value = v;
+  checked.value = [];
+  spareChecked.value = [];
+  cur.value = null;
+  curSvg.value = "";
+};
+const checkAllSpare = (on) => {
+  spareChecked.value = on ? spareRows.value.map((sp) => sp.intSpareNo) : [];
+};
+const onSpareRow = async (sp) => {
+  cur.value = spareItem(sp);
+  curSvg.value = await svgOf(sp.strUrl);
+};
+/** SP 메모 저장 (칸을 벗어나거나 Enter). 이름(SP-03)은 스티커 글자라 고치지 않음 */
+const saveMemo = async (sp, value) => {
+  const memo = String(value ?? "").trim();
+  if (memo === (sp.strMemo || "")) return;
+  const res = await run(() => qrSaveSpareMemo(groupCd.value, storeCd.value, sp.intSpareNo, memo));
+  if (!res) return;
+  if (!isOk(res)) return warn(msgOf(res));
+  sp.strMemo = memo;
+};
+const keyLayout = ref(true); // false = 이 매장 POS 키 배치 자료가 QR DB 에 없어 테이블 전체를 보여 줌
 const keyword = ref("");
 const onKeyword = (e) => {
   keyword.value = e.target.value;
 };
+/** 구분: 사용 테이블 = POS 테이블 화면에 키로 배치된 테이블 (기본), 미사용 = 배치 안 된 테이블 */
+const tableKind = ref("used");
+/** 체크 칸: 행을 눌러도 체크되지 않게(:checkRowAuto false) 하고, 체크 칸은 「선택」 제목을 달고 넓혀 누르기 쉽게 */
+const onGridReady = (id) => {
+  const gv = rgGetInstance(id)?.gridView;
+  if (!gv) return;
+  gv.setCheckBar({ width: 56, headText: "선택", checkLocation: "left", itemGap: 4 });
+};
+/** 화면명(POS 좌석 화면 = 테이블 AREA) 콤보: 매장을 고르면 불러옴, POS 화면 순서 그대로 */
+const screenSel = ref("");
+const screenNames = ref([]);
+const screenNamesOf = (list) => {
+  const names = [];
+  for (const t of list || []) for (const sc of t.screens || []) if (sc.name && !names.includes(sc.name)) names.push(sc.name);
+  return names;
+};
+const screenOptions = computed(() => screenNames.value);
+const loadScreens = async () => {
+  const reqCd = storeCd.value;
+  const res = await run(() => qrGetTableList(groupCd.value, reqCd));
+  if (reqCd !== storeCd.value || !res || !isOk(res)) return;
+  screenNames.value = screenNamesOf(dataOf(res).tables);
+};
+watch(screenOptions, (list) => {
+  if (screenSel.value && !list.includes(screenSel.value)) screenSel.value = "";
+});
+/** QR 발급 여부: all = 전체, issued = QR 이 있는 테이블만, none = QR 이 없는 테이블만 */
+const qrSel = ref("all");
+const kindList = computed(() => {
+  let list = tables.value;
+  if (qrSel.value === "issued") list = list.filter((t) => Boolean(t.strQrCode));
+  else if (qrSel.value === "none") list = list.filter((t) => !t.strQrCode);
+  if (tableKind.value !== "all" && keyLayout.value) {
+    const used = tableKind.value === "used";
+    list = list.filter((t) => Boolean(Number(t.blnPlaced)) === used);
+  }
+  if (screenSel.value) list = list.filter((t) => (t.screens || []).some((sc) => sc.name === screenSel.value));
+  return list;
+});
 const viewList = computed(() => {
   const k = keyword.value.trim();
-  if (!k) return tables.value;
-  return tables.value.filter((t) => String(t.lngTableCode).includes(k) || matchNameWithChoseong(t.strTableName || "", k));
+  if (!k) return kindList.value;
+  return kindList.value.filter(
+    (t) =>
+      String(t.lngTableCode).includes(k) ||
+      matchNameWithChoseong(t.strTableName || "", k) ||
+      matchNameWithChoseong(t.strKeyName || "", k) ||
+      matchNameWithChoseong(t.strScreenName || "", k)
+  );
 });
+/** 상태 한 칸: QR 없음 / 사용 / 사용 중지 (+ POS 테이블에서 없어진 테이블 표시) */
 const stateNm = (t) => {
-  if (Number(t.blnSrcMissing)) return "POS 에서 없어진 테이블";
-  if (!t.strQrCode) return "QR 없음";
-  return "";
+  const base = !t.strQrCode ? "QR 없음" : Number(t.blnUse) ? "사용" : "사용 중지";
+  if (t.strQrCode && t.strSpareNo) return `${base} · 스티커 ${t.strSpareNo}`; // SP(여분)를 연결한 테이블: 붙은 스티커 글자
+  if (Number(t.blnSrcMissing)) return `${base} · 테이블 미등록`; // 키 배치에는 있지만 POS 테이블 마스터(slsTable)에 번호가 없음
+  return base;
 };
 const viewRows = computed(() =>
   viewList.value.map((t) => ({
     lngTableCode: t.lngTableCode,
     strTableName: t.strTableName || "",
+    strKeyName: t.strKeyName || "",
+    strScreenName: t.strScreenName || "",
     strQrCode: t.strQrCode || "",
-    strUseNm: t.strQrCode ? (Number(t.blnUse) ? "사용" : "사용 중지") : "",
     strStateNm: stateNm(t),
     dtmIssue: t.dtmIssue || "",
     strIssueUser: t.strIssueUser || "",
     strUrl: t.strUrl || "",
   }))
 );
-const issuedCnt = computed(() => viewList.value.filter((t) => t.strQrCode).length);
 // 검색어가 바뀌면 그리드를 다시 그리므로 체크도 비움
 watch(viewList, () => {
   checked.value = [];
@@ -345,7 +649,9 @@ const onRow = async (index) => {
 };
 
 const loadTables = async () => {
-  const res = await run(() => qrGetTableList(groupCd.value, storeCd.value));
+  const reqCd = storeCd.value;
+  const res = await run(() => qrGetTableList(groupCd.value, reqCd));
+  if (reqCd !== storeCd.value) return false; // 불러오는 사이 다른 매장을 고름 → 이 결과는 버림
   if (!res) return false;
   if (!isOk(res)) {
     warn(msgOf(res));
@@ -353,9 +659,20 @@ const loadTables = async () => {
   }
   const d = dataOf(res);
   tables.value = d.tables || [];
-  loadedStore.value = { cd: storeCd.value, nm: d.storeName || pickStoreNm.value };
+  spares.value = d.spares || [];
+  spareChecked.value = [];
+  targetCount.value = Number(d.targetCount) || 0;
+  spareLimit.value = Number(d.spareLimit) || 0;
+  spareLeft.value = Number(d.spareLeft) || 0;
+  screenNames.value = screenNamesOf(tables.value);
+  keyLayout.value = d.keyLayout !== false;
+  loadedStore.value = { cd: reqCd, nm: d.storeName || pickStoreNm.value };
   checked.value = [];
-  if (cur.value) {
+  if (cur.value && cur.value.isSpare) {
+    const sp = spares.value.find((x) => x.intSpareNo === cur.value.intSpareNo);
+    cur.value = sp ? spareItem(sp) : null;
+    curSvg.value = sp ? await svgOf(sp.strUrl) : "";
+  } else if (cur.value) {
     const again = tables.value.find((t) => t.lngTableCode === cur.value.lngTableCode) || null;
     cur.value = again;
     curSvg.value = again && again.strUrl ? await svgOf(again.strUrl) : "";
@@ -370,33 +687,83 @@ const searchButton = async () => {
   }
 };
 
-const needLoaded = () => {
-  if (!loadedStore.value.cd) {
-    warn("매장을 골라 조회해 주세요.");
+/** 버튼 전 확인: 매장만 고르고 [조회] 를 안 눌렀으면 먼저 조회한 뒤 이어서 진행 */
+const needLoaded = async () => {
+  if (!(storeCd.value > 0)) {
+    warn("매장을 골라 주세요.");
     return false;
+  }
+  if (Number(loadedStore.value.cd) !== Number(storeCd.value)) {
+    await searchButton();
+    return Number(loadedStore.value.cd) === Number(storeCd.value) && tables.value.length > 0;
   }
   return true;
 };
 
 /* ---------- 발급·재발급·사용 ---------- */
-const issueNew = async () => {
-  if (!needLoaded()) return;
-  const base = checked.value.length ? checkedTables() : tables.value;
-  const targets = base.filter((t) => !t.strQrCode && !Number(t.blnSrcMissing));
-  if (!targets.length) {
-    return warn(checked.value.length ? "체크한 테이블은 모두 QR 이 있습니다. 바꾸려면 [재발급]을 쓰세요." : "QR 이 없는 테이블이 없습니다.");
-  }
-  if (!(await ask(`QR 이 없는 테이블 ${targets.length}개에 QR 을 발급할까요?`, "발급", "취소"))) return;
-  const res = await run(() => qrIssueTableQr(groupCd.value, storeCd.value, targets.map((t) => t.lngTableCode), "new"));
+/* ---------- QR 배정 (2026-12-24) ---------- */
+// 매장에 QR 배정 → QR 없는 QR 대상 테이블에 화면 → 키 순으로 자동 매핑 → 남은 수는 SP(여분)
+// SP 한도: 테이블 수의 30% 올림 (보관 중인 SP 포함). 기본값 = 한도까지, 0 장 가능
+const assignOpen = ref(false);
+const assignPop = useFloatPopup({ width: 720, height: 460, minWidth: 520, minHeight: 360 });
+watch(assignOpen, (v) => v && assignPop.place());
+const assignSpare = ref(0);
+const assignUseSpare = ref(true);
+/** QR 이 없는 QR 대상 테이블 수 */
+const todoCount = computed(() => tables.value.filter((t) => Number(t.blnPlaced) && !t.strQrCode).length);
+/** 매핑에 SP 를 쓰고 남는 보관 SP */
+const spareAfterMap = computed(() =>
+  assignUseSpare.value ? Math.max(0, spareLeft.value - todoCount.value) : spareLeft.value
+);
+/** 이번에 더 만들 수 있는 SP */
+const spareRoom = computed(() => Math.max(0, spareLimit.value - spareAfterMap.value));
+const assignErr = computed(() => {
+  const n = assignSpare.value;
+  if (n === "" || !Number.isInteger(Number(n)) || Number(n) < 0) return "SP(여분) 장 수는 0 이상 정수로 넣어 주세요.";
+  if (Number(n) > spareRoom.value) return `SP(여분)는 ${spareRoom.value}장까지 추가할 수 있습니다. (한도 ${spareLimit.value}장)`;
+  return "";
+});
+watch(assignUseSpare, () => {
+  if (Number(assignSpare.value) > spareRoom.value) assignSpare.value = spareRoom.value;
+});
+const openAssign = async () => {
+  if (!(await needLoaded())) return;
+  if (!(targetCount.value > 0)) return warn("QR 대상 테이블이 없습니다. POS 좌석 화면에 테이블 키를 먼저 배치해 주세요.");
+  assignUseSpare.value = true;
+  assignSpare.value = spareRoom.value;
+  assignOpen.value = true;
+};
+const runAssign = async () => {
+  if (assignErr.value) return warn(assignErr.value);
+  const spareCount = Number(assignSpare.value) || 0;
+  const useSpare = assignUseSpare.value && spareLeft.value > 0;
+  if (!todoCount.value && !spareCount) return warn("연결할 테이블도, 추가할 SP(여분)도 없습니다.");
+  const parts = [];
+  if (todoCount.value) parts.push(`테이블 ${todoCount.value}개에 QR 연결`);
+  if (spareCount) parts.push(`SP(여분) ${spareCount}장 추가`);
+  if (!(await ask(`${parts.join(", ")}. 배정할까요?`, "배정", "취소"))) return;
+  const res = await run(() => qrAssignQr(groupCd.value, storeCd.value, spareCount, useSpare));
   if (!res) return;
   if (!isOk(res)) return warn(msgOf(res));
   const d = dataOf(res);
+  assignOpen.value = false;
   await loadTables();
-  done(`${d.issued || 0}개를 발급했습니다.${d.skipped ? ` (${d.skipped}개는 건너뜀)` : ""}`);
+  const linked = Array.isArray(d.linked) ? d.linked : [];
+  const label = (code) => {
+    const t = tables.value.find((x) => Number(x.lngTableCode) === Number(code));
+    return t ? tableLabel(t) : `테이블 ${code}`;
+  };
+  let html = `테이블 ${d.mapped || 0}개에 QR 을 연결했습니다.<br>SP(여분) ${d.spareMade || 0}장을 만들었습니다. (보관 ${d.spareLeft || 0}장)`;
+  if (linked.length) {
+    const lines = linked.map((x) => `${esc(x.strSpareNo)} → ${esc(label(x.lngTableCode))}`).join("<br>");
+    html += `<br><br><b>아래 SP 스티커를 해당 테이블에 붙여 주세요.</b><br>${lines}`;
+  }
+  if (d.issued) html += "<br><br>새로 연결한 테이블은 [인쇄] 또는 PNG·SVG ZIP 으로 스티커를 만들어 주세요.";
+  Swal.fire({ icon: "success", title: "QR 배정 완료", html, confirmButtonText: "확인" });
 };
 
 const reissue = async () => {
-  if (!needLoaded()) return;
+  if (!(await needLoaded())) return;
   const targets = checkedTables().filter((t) => t.strQrCode && !Number(t.blnSrcMissing));
   if (!targets.length) return warn("재발급할 테이블(QR 이 있는 테이블)을 체크해 주세요.");
   const names = targets.slice(0, 5).map(tableLabel).join(", ") + (targets.length > 5 ? ` 외 ${targets.length - 5}개` : "");
@@ -418,7 +785,7 @@ const reissue = async () => {
 };
 
 const setUse = async (use) => {
-  if (!needLoaded()) return;
+  if (!(await needLoaded())) return;
   const targets = checkedTables().filter((t) => t.strQrCode && Number(t.blnUse) !== use);
   if (!targets.length) return warn(use ? "사용으로 바꿀 테이블이 없습니다." : "사용 중지할 테이블이 없습니다.");
   const text = use
@@ -434,9 +801,16 @@ const setUse = async (use) => {
 
 /** 인쇄·내려받기 대상: 체크한 테이블 (없으면 QR 있는 테이블 전체) */
 const outputTargets = () => {
+  if (tab.value === "spare") {
+    const set = new Set(spareChecked.value);
+    const base = spareChecked.value.length ? spareRows.value.filter((sp) => set.has(sp.intSpareNo)) : spareRows.value.filter((sp) => !sp.lngTableCode);
+    return base.map(spareItem);
+  }
   const base = checked.value.length ? checkedTables() : viewList.value;
   return base.filter((t) => t.strUrl);
 };
+const noOutputMsg = () =>
+  tab.value === "spare" ? "보관 중인 SP(여분) QR 이 없습니다. [QR 배정]에서 만들 수 있습니다." : "QR 이 있는 테이블이 없습니다. 먼저 [QR 배정]을 해 주세요.";
 
 const copyUrl = async (url) => {
   try {
@@ -450,7 +824,8 @@ const copyUrl = async (url) => {
 /* ---------- 내려받기·엑셀 ---------- */
 const safeName = (s) => String(s ?? "").replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "");
 const fileBase = (t) => {
-  const nm = safeName(t.strTableName);
+  if (t.isSpare) return safeName(t.strSpareNo);
+  const nm = safeName(tableLabel(t));
   return nm ? `${t.lngTableCode}_${nm}` : String(t.lngTableCode);
 };
 const saveBlob = (blob, name) => {
@@ -470,9 +845,9 @@ const today = () => {
 const storeFileName = () => safeName(`${loadedStore.value.nm}_${loadedStore.value.cd}`);
 
 const downloadZip = async (type) => {
-  if (!needLoaded()) return;
+  if (!(await needLoaded())) return;
   const targets = outputTargets();
-  if (!targets.length) return warn("QR 이 있는 테이블이 없습니다.");
+  if (!targets.length) return warn(noOutputMsg());
   store.state.loading = true;
   try {
     const zip = new JSZip();
@@ -489,7 +864,7 @@ const downloadZip = async (type) => {
       }
     }
     const blob = await zip.generateAsync({ type: "blob" });
-    saveBlob(blob, `QR_${storeFileName()}_${type.toUpperCase()}_${today()}.zip`);
+    saveBlob(blob, `QR_${storeFileName()}_${tab.value === "spare" ? "SP_" : ""}${type.toUpperCase()}_${today()}.zip`);
   } catch (e) {
     warn("QR 파일을 만들지 못했습니다.");
   } finally {
@@ -497,22 +872,42 @@ const downloadZip = async (type) => {
   }
 };
 
-const exportExcel = () => {
-  if (!needLoaded()) return;
+const exportExcel = async () => {
+  if (!(await needLoaded())) return;
+  if (tab.value === "spare") {
+    const set = new Set(spareChecked.value);
+    const list = spareChecked.value.length ? spareRows.value.filter((sp) => set.has(sp.intSpareNo)) : spareRows.value;
+    if (!list.length) return warn("내보낼 SP(여분) QR 이 없습니다.");
+    const rows = list.map((sp) => ({
+      SP번호: sp.strSpareNo,
+      상태: sp.lngTableCode ? `연결: ${sp.strTableLabel}` : "보관 중",
+      메모: sp.strMemo || "",
+      QR주소: sp.strUrl || "",
+      발급일시: sp.dtmIssue || "",
+      발급자: sp.strIssueUser || "",
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws["!cols"] = [{ wch: 10 }, { wch: 22 }, { wch: 24 }, { wch: 44 }, { wch: 18 }, { wch: 12 }];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "SP(여분) QR");
+    XLSX.writeFile(wb, `SP여분QR_${storeFileName()}_${today()}.xlsx`);
+    return;
+  }
   const base = checked.value.length ? checkedTables() : viewList.value;
   if (!base.length) return warn("내보낼 테이블이 없습니다.");
   const rows = base.map((t) => ({
     테이블번호: t.lngTableCode,
     테이블명: t.strTableName || "",
+    표기명: t.strKeyName || "",
+    화면명: t.strScreenName || "",
     QR코드: t.strQrCode || "",
     QR주소: t.strUrl || "",
-    사용: t.strQrCode ? (Number(t.blnUse) ? "사용" : "사용 중지") : "",
     상태: stateNm(t),
     발급일시: t.dtmIssue || "",
     발급자: t.strIssueUser || "",
   }));
   const ws = XLSX.utils.json_to_sheet(rows);
-  ws["!cols"] = [{ wch: 10 }, { wch: 18 }, { wch: 12 }, { wch: 44 }, { wch: 10 }, { wch: 22 }, { wch: 18 }, { wch: 12 }];
+  ws["!cols"] = [{ wch: 10 }, { wch: 14 }, { wch: 22 }, { wch: 22 }, { wch: 12 }, { wch: 44 }, { wch: 22 }, { wch: 18 }, { wch: 12 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "테이블 QR");
   XLSX.writeFile(wb, `테이블QR_${storeFileName()}_${today()}.xlsx`);
@@ -524,9 +919,9 @@ const cardsPop = useFloatPopup({ width: 1100, height: 720, minWidth: 520, minHei
 watch(cardsOpen, (v) => v && cardsPop.place());
 const cards = ref([]);
 const openCards = async () => {
-  if (!needLoaded()) return;
+  if (!(await needLoaded())) return;
   const targets = outputTargets();
-  if (!targets.length) return warn("QR 이 있는 테이블이 없습니다. 먼저 [QR 발급]을 해 주세요.");
+  if (!targets.length) return warn(noOutputMsg());
   store.state.loading = true;
   try {
     const list = [];
@@ -547,11 +942,25 @@ const layout = computed(() => LAYOUTS.find((l) => l.id === layoutId.value) || LA
 const printTargets = ref([]);
 const printCfg = ref({ msg: DEFAULT_PRINT_MSG, sub: DEFAULT_PRINT_SUB, logoUrl: "", storeName: "" });
 const sampleSvg = ref("");
+/** 인쇄 미리보기: 스티커 한 칸을 인쇄와 같은 HTML 로, 화면 폭 380px 안에 맞게 축소 (1mm = 3.78px) */
+const samplePreview = computed(() => {
+  const l = layout.value;
+  const t = printTargets.value[0];
+  const wPx = l.wMm * 3.78;
+  const hPx = l.hMm * 3.78;
+  const k = Math.min(1, 380 / wPx);
+  const tile = t ? tileHtml(t, sampleSvg.value, printCfg.value, l) : "";
+  return {
+    html: `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><style>${printCss(l)} html,body{background:transparent;overflow:hidden} .tile{border:0.2mm dashed #bbb}</style></head><body>${tile}</body></html>`,
+    box: { width: `${wPx * k}px`, height: `${hPx * k}px` },
+    frame: { width: `${wPx}px`, height: `${hPx}px`, transform: `scale(${k})` },
+  };
+});
 
 const openPrint = async () => {
-  if (!needLoaded()) return;
+  if (!(await needLoaded())) return;
   const targets = outputTargets();
-  if (!targets.length) return warn("QR 이 있는 테이블이 없습니다. 먼저 [QR 발급]을 해 주세요.");
+  if (!targets.length) return warn(noOutputMsg());
   const res = await run(() => qrGetPrintConfig(groupCd.value, storeCd.value));
   if (!res) return;
   if (!isOk(res)) return warn(msgOf(res));
@@ -573,9 +982,37 @@ const tileHtml = (t, svg, cfg, l) => `
     <div class="msg">${esc(cfg.msg)}</div>
     <div class="qr" style="width:${l.qrMm}mm;height:${l.qrMm}mm">${svg}</div>
     <div class="table">${esc(tableLabel(t))}</div>
-    <div class="no">No. ${esc(t.lngTableCode)}</div>
     <div class="sub">${esc(cfg.sub)}</div>
   </div>`;
+
+/** 인쇄 CSS (미리보기도 같은 CSS) — 칸 높이를 넘지 않게: 줄 간격 1.15, 칸 사이 간격 작게, 넘치면 칸 안에서 잘림 */
+const printCss = (l) => {
+  const fs = l.qrMm >= 50 ? 1 : l.qrMm >= 40 ? 0.86 : 0.72;
+  return `
+@page { size: A4 portrait; margin: 0; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #111; line-height: 1.15; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page { width: 210mm; height: 297mm; page-break-after: always; overflow: hidden; }
+.page:last-child { page-break-after: auto; }
+.grid { display: grid; justify-content: center; align-content: center; }
+.grid .tile { border: 0.2mm dashed #bbb; }
+.stand { display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.stand .half { height: 138mm; display: flex; align-items: center; justify-content: center; }
+.stand .flip { transform: rotate(180deg); }
+.stand .fold { width: 200mm; border-top: 0.3mm dashed #999; }
+.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${1.6 * fs}mm; padding: ${3 * fs}mm; text-align: center; overflow: hidden; background: #fff; }
+.tile > * { flex: 0 0 auto; max-width: 100%; }
+.logo { max-width: 70%; max-height: ${12 * fs}mm; object-fit: contain; }
+/* 색: 매장명 진회색, 큰 문구 주황(주문 유도), QR 은 옅은 테두리 둥근 틀, 테이블 이름은 진회색 바탕 흰 글자 둥근 표, 작은 글자 회색 */
+.store { font-size: ${13 * fs}pt; font-weight: 700; color: #1f2937; }
+.store--small { font-size: ${9 * fs}pt; font-weight: 600; color: #4b5563; }
+.msg { font-size: ${13 * fs}pt; font-weight: 800; color: #ea580c; }
+.qr { padding: ${1.6 * fs}mm; border: 0.35mm solid #e5e7eb; border-radius: ${2.4 * fs}mm; background: #fff; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.table { font-size: ${16 * fs}pt; font-weight: 800; color: #fff; background: #1f2937; border-radius: 999px; padding: ${0.6 * fs}mm ${4 * fs}mm; }
+.sub { font-size: ${9.5 * fs}pt; color: #4b5563; }
+`;
+};
 
 const buildPrintHtml = (items, cfg, l) => {
   const pages = [];
@@ -594,30 +1031,8 @@ const buildPrintHtml = (items, cfg, l) => {
       pages.push(`<section class="page grid" style="grid-template-columns:repeat(${l.cols},${l.wMm}mm);grid-auto-rows:${l.hMm}mm">${cells}</section>`);
     }
   }
-  const fs = l.qrMm >= 50 ? 1 : 0.72;
   return `<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>QR ${esc(cfg.storeName)}</title>
-<style>
-@page { size: A4 portrait; margin: 0; }
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.page { width: 210mm; height: 297mm; page-break-after: always; overflow: hidden; }
-.page:last-child { page-break-after: auto; }
-.grid { display: grid; justify-content: center; align-content: center; }
-.grid .tile { border: 0.2mm dashed #bbb; }
-.stand { display: flex; flex-direction: column; align-items: center; justify-content: center; }
-.stand .half { height: 138mm; display: flex; align-items: center; justify-content: center; }
-.stand .flip { transform: rotate(180deg); }
-.stand .fold { width: 200mm; border-top: 0.3mm dashed #999; }
-.tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: ${2.2 * fs}mm; padding: 3mm; text-align: center; }
-.logo { max-width: 70%; max-height: ${14 * fs}mm; object-fit: contain; }
-.store { font-size: ${15 * fs}pt; font-weight: 700; }
-.store--small { font-size: ${9 * fs}pt; font-weight: 600; color: #333; }
-.no { font-size: ${8 * fs}pt; color: #555; margin-top: -${1.5 * fs}mm; }
-.msg { font-size: ${15 * fs}pt; font-weight: 700; }
-.qr svg { width: 100%; height: 100%; display: block; }
-.table { font-size: ${20 * fs}pt; font-weight: 800; }
-.sub { font-size: ${8.5 * fs}pt; color: #444; }
-</style></head><body>${pages.join("")}</body></html>`;
+<style>${printCss(l)}</style></head><body>${pages.join("")}</body></html>`;
 };
 
 const runPrint = async () => {
@@ -654,17 +1069,24 @@ const runPrint = async () => {
 
 <style scoped>
 .qr013-search-panel {
-  --qr013-pad: 7rem;
-  --qr013-label-w: 4rem;
-  --qr013-gap: 3rem;
-  padding: 0.6rem var(--qr013-pad);
-  border: 1px solid #cbd5e1;
+  /* 조회 AREA 통일 (기준 STK32_001INS): 콤보 높이 2rem·테두리 #cbd5e1, 매장 콤보 18rem, 그룹·구분 콤보 8rem */
+  --qr013-pad: 6.5rem;
+  --qr013-gap: 2.5rem;
+  --qr013-ctl-w: 18rem;
+  --qr013-sub-w: 8rem;
+  --qr013-border: #cbd5e1;
+  --qr013-label-w: 4.75rem;
+  padding: 0.75rem var(--qr013-pad);
 }
 .qr013-search-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, max-content);
+  justify-content: space-between;
   column-gap: var(--qr013-gap);
+  row-gap: 0.625rem;
   align-items: center;
+  width: 100%;
+  min-width: 0;
 }
 @media (max-width: 1280px) {
   .qr013-search-panel {
@@ -672,42 +1094,86 @@ const runPrint = async () => {
     --qr013-gap: 1.5rem;
   }
 }
+/* 화면명 콤보 + 테이블 입력: 사이 간격 0.5rem = 매장 콤보 사이 간격 (테이블 입력이 매장 콤보 바로 아래) */
+.qr013-pair {
+  gap: 0.5rem;
+}
 .qr013-cell {
   display: flex;
   align-items: center;
+  gap: 1.25rem;
   min-width: 0;
-  height: 2rem;
+  min-height: 2rem;
+}
+/* 체크 칸 「선택」 제목: 다른 칸 제목(mstGridInfo 헤더 #545876·흰 글자)과 같은 색 */
+.qr013-grid :deep(.rg-checkbar-head),
+.qr013-grid :deep(.rg-checkbar-head td) {
+  background: #545876 !important;
+  color: #ffffff !important;
+  font-weight: 600;
+}
+/* 화면명 콤보: 위 줄 매장 그룹·구분 콤보 2개(8rem + 간격 0.5rem + 8rem) 끝선에 맞춤 */
+.qr013-input.qr013-input--screen {
+  width: calc(var(--qr013-sub-w) * 2 + 0.5rem);
 }
 .qr013-label {
+  /* 라벨 칸 폭 통일·가운데 정렬 (2~3글자 라벨이 섞여도 콤보 시작선이 열마다 같게) */
   flex: 0 0 var(--qr013-label-w);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  width: var(--qr013-label-w);
+  text-align: center;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #334155;
+  color: rgb(17 24 39);
+  white-space: nowrap;
 }
 .qr013-cell-field {
   display: flex;
   align-items: center;
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-width: 0;
-  width: 100%;
 }
-.qr013-cell-field > *,
-.qr013-pick-slot :deep(> div) {
-  width: 100%;
+/* 매장 PickStore (compact) — 안쪽 제목 숨김, 그룹·구분 콤보는 작게, 매장 콤보는 --ctl-w */
+.qr013-pick-slot :deep(> div.flex.text-base) {
+  width: auto !important;
+  max-width: none !important;
   min-width: 0;
+  margin: 0 !important;
+  align-items: center;
+  gap: 0.5rem !important;
+}
+.qr013-pick-slot :deep(> div.flex > div:first-child) {
+  display: none;
+}
+.qr013-pick-slot :deep(select) {
+  box-sizing: border-box;
+  width: var(--qr013-sub-w) !important;
+  height: 2rem !important;
+  border: 1px solid var(--qr013-border) !important;
+  border-radius: 0.375rem;
+}
+.qr013-pick-slot :deep(.relative.min-w-0.flex-1) {
+  flex: 0 0 var(--qr013-ctl-w) !important;
+  width: var(--qr013-ctl-w) !important;
+  min-width: 0 !important;
+  max-width: var(--qr013-ctl-w) !important;
+}
+.qr013-pick-slot :deep(.pickstore-vs-shell) {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
+  height: 2rem !important;
+  border: 1px solid var(--qr013-border) !important;
 }
 .qr013-input {
+  box-sizing: border-box;
+  width: var(--qr013-ctl-w);
   height: 2rem;
   padding: 0 0.6rem;
   font-size: 0.875rem;
-  border: 1px solid #cbd5e1;
+  border: 1px solid var(--qr013-border);
   border-radius: 0.375rem;
   background: #fff;
   min-width: 0;
-  width: 100%;
 }
 
 .qr013-body {
@@ -806,6 +1272,22 @@ const runPrint = async () => {
   width: 100%;
   height: 100%;
   display: block;
+}
+.qr013-prev-screens {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  margin: 0.25rem 0 0.5rem;
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+  color: #475569;
+  text-align: center;
+}
+.qr013-prev-scr {
+  margin-right: 0.4rem;
+  font-weight: 700;
+  color: #1e293b;
 }
 .qr013-prev-url {
   font-size: 0.78rem;
@@ -918,39 +1400,16 @@ const runPrint = async () => {
   background: #e2e8f0;
   border-radius: 0.375rem;
 }
-.qr013-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  padding: 0.5rem;
+.qr013-sample-box {
+  position: relative;
+  overflow: hidden;
   background: #fff;
-  text-align: center;
   box-shadow: 0 1px 3px rgb(15 23 42 / 0.15);
 }
-.qr013-tile-logo {
-  max-width: 70%;
-  max-height: 2.2rem;
-  object-fit: contain;
-}
-.qr013-tile-store,
-.qr013-tile-msg {
-  font-size: 0.85rem;
-  font-weight: 700;
-}
-.qr013-tile-qr :deep(svg) {
-  width: 100%;
-  height: auto;
+.qr013-sample-frame {
   display: block;
-}
-.qr013-tile-store--small {
-  font-size: 0.7rem;
-  font-weight: 600;
-}
-.qr013-tile-no {
-  font-size: 0.6rem;
-  color: #475569;
+  border: 0;
+  transform-origin: 0 0;
 }
 .qr013-cards {
   flex: 1 1 auto;
@@ -958,6 +1417,7 @@ const runPrint = async () => {
   overflow: auto;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+  align-content: start; /* 카드가 남는 높이만큼 늘어나지 않게 */
   gap: 0.75rem;
   padding: 0.75rem;
   background: #f1f5f9;
@@ -989,18 +1449,6 @@ const runPrint = async () => {
   height: 100%;
   display: block;
 }
-.qr013-card-code {
-  font-size: 0.72rem;
-  color: #64748b;
-}
-.qr013-tile-table {
-  font-size: 1rem;
-  font-weight: 800;
-}
-.qr013-tile-sub {
-  font-size: 0.62rem;
-  color: #475569;
-}
 .qr013-resize {
   position: absolute;
   right: 0;
@@ -1008,5 +1456,210 @@ const runPrint = async () => {
   width: 16px;
   height: 16px;
   cursor: nwse-resize;
+}
+/* 탭: 테이블 QR / SP(여분) QR (선택 = 주황, 화면 색 규칙) */
+.qr013-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+.qr013-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  height: 2.25rem;
+  padding: 0 0.875rem;
+  margin-bottom: -1px;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: #64748b;
+  border-bottom: 3px solid transparent;
+  transition: color 0.15s, border-color 0.15s;
+}
+.qr013-tab:hover {
+  color: #334155;
+}
+.qr013-tab--on {
+  font-weight: 700;
+  color: #c2410c;
+  border-bottom-color: #ea580c;
+}
+.qr013-tab-n {
+  min-width: 1.5rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background: #f1f5f9;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.25rem;
+  text-align: center;
+  color: #64748b;
+}
+.qr013-tab--on .qr013-tab-n {
+  background: #ffedd5;
+  color: #c2410c;
+}
+/* 숫자 요약: 칸마다 이름(회색 작은 글자) + 숫자(굵게). 색은 뜻대로 — 발급 초록, 미발급 빨강(남았을 때만), SP 호박색 */
+.qr013-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+.qr013-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  height: 2rem;
+  padding: 0 0.875rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 0.5rem;
+  background: #f8fafc;
+  line-height: 2rem;
+}
+.qr013-stat-l {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: #64748b;
+}
+.qr013-stat-v {
+  font-size: 1.0625rem;
+  font-weight: 800;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+.qr013-stat-s {
+  font-size: 0.8125rem;
+  color: #94a3b8;
+}
+.qr013-stat--ok {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+.qr013-stat--ok .qr013-stat-v {
+  color: #15803d;
+}
+.qr013-stat--todo {
+  border-color: #fecaca;
+  background: #fef2f2;
+}
+.qr013-stat--todo .qr013-stat-v {
+  color: #dc2626;
+}
+.qr013-stat--sp {
+  border-color: #fde68a;
+  background: #fffbeb;
+}
+.qr013-stat--sp .qr013-stat-v {
+  color: #b45309;
+}
+/* SP(여분) 목록 */
+.qr013-spwrap {
+  flex: 1 1 auto;
+  height: 62vh;
+  min-height: 16rem;
+  overflow: auto;
+  border: 1px solid #cbd5e1;
+}
+.qr013-sp {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+.qr013-sp th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #545876;
+  color: #fff;
+  font-weight: 600;
+  padding: 0.375rem;
+  border: 1px solid #6b6f8c;
+}
+.qr013-sp td {
+  padding: 0.25rem 0.375rem;
+  border: 1px solid #e2e8f0;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qr013-sp tbody tr {
+  cursor: pointer;
+}
+.qr013-sp tbody tr:hover {
+  background: #f8fafc;
+}
+.qr013-sp--cur td {
+  background: #fff7ed;
+}
+.qr013-sp--linked td {
+  color: #64748b;
+}
+.qr013-sp-no {
+  font-weight: 700;
+}
+.qr013-sp-url {
+  text-align: left !important;
+}
+.qr013-sp-memo {
+  width: 100%;
+  height: 1.75rem;
+  padding: 0 0.375rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.25rem;
+  background: #fff;
+}
+.qr013-sp-empty {
+  padding: 1.5rem !important;
+  color: #64748b;
+}
+/* QR 배정 팝업 (등록 계열 버튼 = 연두) */
+.qr013-btn-reg {
+  background: #ecfccb;
+  border-color: #84cc16;
+  color: #3f6212;
+}
+.qr013-assign {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  padding: 1rem 1.25rem;
+  overflow: auto;
+  font-size: 0.875rem;
+}
+.qr013-as-row {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+}
+.qr013-as-opt {
+  display: flex;
+  gap: 0.375rem;
+  align-items: center;
+  margin-top: 0.375rem;
+}
+.qr013-as-num {
+  width: 5rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.25rem;
+  text-align: right;
+}
+.qr013-as-err {
+  margin-top: 0.25rem;
+  font-size: 0.8125rem;
+  color: #dc2626;
+}
+.qr013-as-sum {
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.375rem;
+  background: #f1f5f9;
+  font-weight: 600;
 }
 </style>

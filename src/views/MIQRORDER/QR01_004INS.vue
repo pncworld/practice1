@@ -35,25 +35,32 @@
               @storeNm="(v) => (pickStoreNm = v)"></PickStore>
           </div>
         </div>
-        <div class="qr014-cell">
-          <div class="qr014-label">상태</div>
-          <div class="qr014-cell-field min-w-0">
-            <div class="qr014-seg">
-              <button v-for="s in STATE_FILTERS" :key="s.id" type="button" :class="{ on: stateFilter === s.id }" @click="stateFilter = s.id">
-                {{ s.name }}
-              </button>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
     <div class="qr014-body mt-3 min-h-0 flex-1">
       <!-- 목록 -->
       <div class="qr014-left">
-        <div class="qr014-title">
-          배너 <span class="qr014-count">{{ viewList.length }}개</span>
-          <span class="qr014-hint ml-2">{{ loaded.cd ? `${loaded.nm} 기준` : "" }}</span>
+        <div class="qr014-listbar">
+          <div class="qr014-title">
+            배너 <span class="qr014-count">{{ viewList.length }}개</span>
+            <span class="qr014-hint ml-2">{{ loaded.cd ? `${loaded.nm} 기준` : "" }}</span>
+          </div>
+          <!-- 상태 걸러 보기: 조회한 목록 안에서만 거름 (서버 다시 안 부름), 상태별 건수 표시 -->
+          <div class="qr014-chips" role="group" aria-label="상태로 걸러 보기">
+            <button
+              v-for="s in STATE_FILTERS"
+              :key="s.id"
+              type="button"
+              class="qr014-chip"
+              :class="{ 'qr014-chip--on': stateFilter === s.id }"
+              :aria-pressed="stateFilter === s.id"
+              @click="stateFilter = s.id">
+              <span v-if="s.id !== 'all'" class="qr014-dot" :class="`qr014-dot--${s.id}`"></span>
+              {{ s.name }}
+              <span class="qr014-chip-n">{{ stateCount(s.id) }}</span>
+            </button>
+          </div>
         </div>
         <div class="qr014-grid">
           <Realgrid
@@ -82,34 +89,53 @@
         </div>
 
         <div class="qr014-scroll">
-          <section class="qr014-sec">
-            <h3 class="qr014-sec-title">기본</h3>
+          <section class="qr014-sec qr014-sec--base">
+            <h3 class="qr014-sec-title"><span class="qr014-sec-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="3" y="3.5" width="14" height="13" rx="1.5"/><path d="M6.5 7.5h7M6.5 10.5h7M6.5 13.5h4"/></svg></span><span class="qr014-sec-tt">기본<small>제목·크기·보여 줄 매장·기간</small></span></h3>
             <div class="qr014-form">
               <label class="qr014-flabel" for="qr014-title">제목 (관리용)</label>
-              <input id="qr014-title" v-model="form.strTitle" class="qr014-input" maxlength="100" placeholder="손님에게는 보이지 않음" />
+              <div class="qr014-cell"><input id="qr014-title" v-model="form.strTitle" class="qr014-input" maxlength="100" placeholder="손님에게는 보이지 않음" /></div>
 
+              <!-- 크기는 고르지 않고 보여 주기만 함: 매장 QR 설정의 배너 크기를 따름 (2026-12-24) -->
               <div class="qr014-flabel">크기</div>
-              <div class="qr014-radio">
-                <label><input v-model="form.lngSize" type="radio" :value="1" /> 큰 배너 (1080 × 400)</label>
-                <label><input v-model="form.lngSize" type="radio" :value="2" /> 띠 배너 (1080 × 180)</label>
+              <!-- 안내 줄도 같은 값 칸 안에 (라벨 칸이 비지 않게) -->
+              <div class="qr014-stack">
+                <!-- 브랜드 공통 배너만 크기를 고름: 매장 QR 설정 크기가 같은 매장에만 보임 -->
+                <div v-if="form.lngStoreCode === 0" class="qr014-radio">
+                  <label><input v-model="form.lngSize" type="radio" :value="1" /> 큰 배너 (1080 × 400)</label>
+                  <label><input v-model="form.lngSize" type="radio" :value="2" /> 띠 배너 (1080 × 180)</label>
+                </div>
+                <div v-else class="qr014-row">
+                  <span class="qr014-size-val">{{ sizeNm(form.lngSize) }} ({{ form.lngSize === 2 ? "1080 × 180" : "1080 × 400" }})</span>
+                  <span v-if="storeBanner" class="qr014-hint">매장 QR 설정</span>
+                </div>
+                <p v-if="sizeNote" class="qr014-size-note">{{ sizeNote }}</p>
               </div>
 
               <template v-if="form.lngStoreCode === 0">
                 <div class="qr014-flabel">보여 줄 매장</div>
+                <div class="qr014-stack">
+                <!-- 라디오 오른쪽 빈 곳에 보이는 매장 수 -->
+                <div class="qr014-row">
                 <div class="qr014-radio">
                   <label><input v-model="form.blnAllStore" type="radio" :value="1" /> 브랜드 전체 매장</label>
                   <label><input v-model="form.blnAllStore" type="radio" :value="0" /> 고른 매장만</label>
                 </div>
+                <p class="qr014-reach">
+                  {{ sizeNm(form.lngSize) }} 매장
+                  <b>{{ form.blnAllStore ? sizeStores.length : form.stores.length }}곳</b>에 보입니다
+                  <span v-if="otherSizeCnt" class="qr014-hint">(배너 크기가 다르거나 배너를 쓰지 않는 매장 {{ otherSizeCnt }}곳은 보이지 않음)</span>
+                </p>
+                </div>
                 <template v-if="!form.blnAllStore">
-                  <div></div>
                   <div class="qr014-stores">
-                    <label v-for="s in storeChoices" :key="s.lngStoreCode" class="qr014-check">
+                    <label v-for="s in sizeStores" :key="s.lngStoreCode" class="qr014-check">
                       <input v-model="form.stores" type="checkbox" :value="s.lngStoreCode" />
                       {{ s.strStoreName || "(이름 없음)" }}({{ s.lngStoreCode }})
                     </label>
-                    <span v-if="!storeChoices.length" class="qr014-hint">QR 설정이 저장된 매장이 없습니다.</span>
+                    <span v-if="!sizeStores.length" class="qr014-hint">매장 QR 설정에서 {{ sizeNm(form.lngSize) }}로 정한 매장이 없습니다.</span>
                   </div>
                 </template>
+                </div>
               </template>
 
               <div class="qr014-flabel">노출 기간</div>
@@ -126,12 +152,12 @@
               </div>
 
               <div class="qr014-flabel">사용</div>
-              <label class="qr014-check"><input v-model="form.blnUse" type="checkbox" /> 사용 (끄면 기간 안이라도 보이지 않음)</label>
+              <label class="qr014-check"><span class="qr014-switch"><input v-model="form.blnUse" type="checkbox" role="switch" /><i aria-hidden="true"></i></span><span class="qr014-hint">끄면 기간 안이라도 보이지 않음</span></label>
             </div>
           </section>
 
-          <section class="qr014-sec">
-            <h3 class="qr014-sec-title">누르면 하는 동작</h3>
+          <section class="qr014-sec qr014-sec--act">
+            <h3 class="qr014-sec-title"><span class="qr014-sec-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M7.5 9V4a1.5 1.5 0 0 1 3 0v5l3.6.8a1.5 1.5 0 0 1 1.1 1.8l-1 4.4H8.3L5 12.2a1.4 1.4 0 0 1 2-2l.5.4"/></svg></span><span class="qr014-sec-tt">배너 터치 시 동작<small>손님이 배너를 눌렀을 때</small></span></h3>
             <div class="qr014-form">
               <div class="qr014-flabel">동작</div>
               <div class="qr014-radio qr014-radio--wrap">
@@ -140,7 +166,7 @@
 
               <template v-if="form.lngAction !== 1 && form.lngAction !== 5">
                 <label class="qr014-flabel" for="qr014-url">{{ form.lngAction === 4 ? "상세 URL" : "자세히 보기 URL" }}</label>
-                <input id="qr014-url" v-model="form.strLinkUrl" class="qr014-input" maxlength="500" placeholder="https://..." />
+                <div class="qr014-cell"><input id="qr014-url" v-model="form.strLinkUrl" class="qr014-input" maxlength="500" placeholder="https://..." /></div>
               </template>
               <p v-if="form.lngAction === 4" class="qr014-hint qr014-span2">
                 인스타그램·네이버처럼 다른 사이트 안에서 열리는 것을 막은 사이트는 손님 화면에서 새 탭으로 열립니다.
@@ -160,8 +186,8 @@
             </div>
           </section>
 
-          <section class="qr014-sec">
-            <h3 class="qr014-sec-title">이미지·내용 (언어별)</h3>
+          <section class="qr014-sec qr014-sec--img">
+            <h3 class="qr014-sec-title"><span class="qr014-sec-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="2.5" y="4" width="15" height="12" rx="1.5"/><circle cx="7" cy="8" r="1.3"/><path d="m3 15 4.5-4.5 3 3 2-2 4.5 4.5"/></svg></span><span class="qr014-sec-tt">이미지·내용<small>언어별로 올립니다</small></span></h3>
             <div class="qr014-langtabs">
               <button
                 v-for="l in LANGS"
@@ -171,8 +197,9 @@
                 @click="switchLang(l.id)">
                 {{ l.name }}
               </button>
+              <!-- 탭 오른쪽 빈 곳에 안내 (탭과 표 사이를 띄우지 않음) -->
+              <span v-if="langId !== 0" class="qr014-hint qr014-langtip">비워 두면 이 언어 손님에게도 한국어 내용을 보여 줍니다.</span>
             </div>
-            <p v-if="langId !== 0" class="qr014-hint px-3 pt-2">비워 두면 이 언어 손님에게도 한국어 내용을 보여 줍니다.</p>
             <div class="qr014-form">
               <div class="qr014-flabel">배너 이미지</div>
               <div class="qr014-imgrow">
@@ -210,7 +237,7 @@
 
               <template v-if="form.lngAction === 3">
                 <label class="qr014-flabel" for="qr014-ptitle">게시글 제목</label>
-                <input id="qr014-ptitle" v-model="langData.title" class="qr014-input" maxlength="200" />
+                <div class="qr014-cell"><input id="qr014-ptitle" v-model="langData.title" class="qr014-input" maxlength="200" /></div>
                 <div class="qr014-flabel">게시글 본문</div>
                 <div class="qr014-editor">
                   <div class="qr014-edbar">
@@ -237,8 +264,8 @@
             </div>
           </section>
 
-          <section v-if="form.lngBannerNo" class="qr014-sec">
-            <h3 class="qr014-sec-title">기록</h3>
+          <section v-if="form.lngBannerNo" class="qr014-sec qr014-sec--log">
+            <h3 class="qr014-sec-title"><span class="qr014-sec-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7.5"/><path d="M10 5.5V10l3 2"/></svg></span><span class="qr014-sec-tt">기록<small>등록·수정 (읽기만)</small></span></h3>
             <div class="qr014-form">
               <div class="qr014-flabel">등록</div>
               <div class="qr014-text">{{ meta.dtmInsert || "-" }} {{ meta.strInsertUser || "" }}</div>
@@ -343,9 +370,9 @@ const STATE_FILTERS = [
   { id: 2, name: "노출 중" },
   { id: 1, name: "예정" },
   { id: 3, name: "끝남" },
-  { id: 0, name: "사용 안 함" },
+  { id: 0, name: "미사용" },
 ];
-const STATE_NM = { 0: "사용 안 함", 1: "예정", 2: "노출 중", 3: "끝남" };
+const STATE_NM = { 0: "미사용", 1: "예정", 2: "노출 중", 3: "끝남" };
 
 const isOk = (res) => res?.data?.RESULT_CD === "00";
 const msgOf = (res) => res?.data?.RESULT_NM || "처리하지 못했습니다.";
@@ -389,6 +416,7 @@ const pickStoreNm = ref("");
 const loaded = ref({ cd: 0, nm: "", searched: false });
 const clearAll = () => {
   banners.value = [];
+  storeBanner.value = null;
   loaded.value = { cd: 0, nm: "", searched: false };
   menus.value = null;
   resetForm(0);
@@ -409,9 +437,13 @@ const onStore = (v) => {
 
 /* ---------- 목록 ---------- */
 const banners = ref([]);
+/** 고른 매장의 배너 설정 (매장 QR 설정: 배너 사용·크기). 브랜드 공통이거나 설정이 없으면 null (2026-12-24) */
+const storeBanner = ref(null);
 const stateFilter = ref("all");
 const listFocus = ref(-1);
 const listSel = ref(-1);
+const stateCount = (id) =>
+  id === "all" ? banners.value.length : banners.value.filter((b) => Number(b.lngShowState) === id).length;
 const viewList = computed(() =>
   stateFilter.value === "all" ? banners.value : banners.value.filter((b) => Number(b.lngShowState) === stateFilter.value)
 );
@@ -458,6 +490,7 @@ const loadList = async () => {
     return false;
   }
   banners.value = dataOf(res).banners || [];
+  storeBanner.value = dataOf(res).storeBanner || null;
   loaded.value = { cd: storeCd.value, nm: storeCd.value ? pickStoreNm.value : "브랜드 공통", searched: true };
   return true;
 };
@@ -485,6 +518,31 @@ const searchButton = async () => {
 
 /* ---------- 편집 ---------- */
 const storeChoices = ref([]);
+const sizeNm = (n) => (Number(n) === 2 ? "띠 배너" : "큰 배너");
+/** 브랜드 공통 배너가 보이는 매장 = 매장 QR 설정에서 배너를 쓰고 크기가 같은 매장 */
+const storeFits = (st, size) => Number(st.blnUseBanner ?? 1) === 1 && (Number(st.lngBannerSize) === 2 ? 2 : 1) === size;
+const sizeStores = computed(() => storeChoices.value.filter((st) => storeFits(st, form.value.lngSize)));
+const otherSizeCnt = computed(() => storeChoices.value.length - sizeStores.value.length);
+// 크기를 바꾸면 그 크기가 아닌 매장은 고른 목록에서 뺌
+// (배너를 새로 열어 form 이 통째로 바뀐 경우는 저장된 매장을 그대로 둠)
+watch(
+  () => [form.value, form.value.lngSize],
+  ([fNew], [fOld]) => {
+    if (fNew !== fOld || form.value.lngStoreCode !== 0) return;
+    const ok = new Set(sizeStores.value.map((st) => Number(st.lngStoreCode)));
+    form.value.stores = form.value.stores.filter((cd) => ok.has(Number(cd)));
+  }
+);
+/** 배너 크기는 이 화면에서 고르지 않음 (매장 QR 설정 크기). 꼭 알아야 할 때만 안내 */
+const sizeNote = computed(() => {
+  const f = form.value;
+  if (f.lngStoreCode === 0) return "";
+  if (!storeBanner.value) return "이 매장은 매장 QR 설정이 없어 큰 배너로 만듭니다. 매장 QR 설정에서 배너 크기를 먼저 정해 주세요.";
+  const parts = [];
+  if (!Number(storeBanner.value.blnUseBanner)) parts.push("이 매장은 매장 QR 설정에서 배너를 쓰지 않도록 되어 있어 손님 화면에 배너가 보이지 않습니다.");
+  if (f.lngSavedSize && f.lngSavedSize !== f.lngSize) parts.push(`이 배너는 ${sizeNm(f.lngSavedSize)}로 저장되어 있습니다. 저장하면 매장 설정 크기(${sizeNm(f.lngSize)})로 바뀌니 이미지도 그 크기로 다시 올려 주세요.`);
+  return parts.join(" ");
+});
 const emptyLang = () => ({ img: "", popup: "", title: "", body: "" });
 const emptyForm = (storeCode) => {
   const from = new Date();
@@ -497,7 +555,8 @@ const emptyForm = (storeCode) => {
     blnAllStore: 1,
     stores: [],
     strTitle: "",
-    lngSize: 1,
+    lngSize: Number(storeCode) > 0 && storeBanner.value ? Number(storeBanner.value.lngBannerSize) || 1 : 1,
+    lngSavedSize: 0, // 저장된 배너 크기 (매장 설정 크기와 다르면 안내)
     dtmShowFrom: localOf(from),
     dtmShowTo: localOf(to),
     intSortSeq: "0",
@@ -554,6 +613,9 @@ const openBanner = async (row) => {
   f.stores = (d.stores || []).map((s) => Number(s.lngStoreCode));
   f.strTitle = b.strTitle || "";
   f.lngSize = Number(b.lngSize) === 2 ? 2 : 1;
+  f.lngSavedSize = f.lngSize;
+  // 매장 전용 배너는 매장 QR 설정 크기로 보여 주고 저장 (저장된 크기와 다르면 안내)
+  if (f.lngStoreCode > 0 && storeBanner.value) f.lngSize = Number(storeBanner.value.lngBannerSize) === 2 ? 2 : 1;
   f.dtmShowFrom = toLocal(b.dtmShowFrom);
   f.dtmShowTo = toLocal(b.dtmShowTo);
   f.intSortSeq = String(b.intSortSeq ?? 0);
@@ -798,17 +860,23 @@ const deleteBanner = async () => {
 
 <style scoped>
 .qr014-search-panel {
-  --qr014-pad: 7rem;
-  --qr014-label-w: 4rem;
-  --qr014-gap: 3rem;
-  padding: 0.6rem var(--qr014-pad);
-  border: 1px solid #cbd5e1;
+  /* 조회 AREA 통일 (기준 STK32_001INS): 콤보 높이 2rem·테두리 #cbd5e1, 매장 콤보 18rem, 그룹·구분 콤보 8rem */
+  --qr014-pad: 6.5rem;
+  --qr014-gap: 2.5rem;
+  --qr014-ctl-w: 18rem;
+  --qr014-sub-w: 8rem;
+  --qr014-border: #cbd5e1;
+  padding: 0.75rem var(--qr014-pad);
 }
 .qr014-search-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(1, max-content);
+  justify-content: start;
   column-gap: var(--qr014-gap);
+  row-gap: 0.625rem;
   align-items: center;
+  width: 100%;
+  min-width: 0;
 }
 @media (max-width: 1280px) {
   .qr014-search-panel {
@@ -819,54 +887,127 @@ const deleteBanner = async () => {
 .qr014-cell {
   display: flex;
   align-items: center;
+  gap: 1.25rem;
   min-width: 0;
-  height: 2rem;
+  min-height: 2rem;
 }
 .qr014-label {
-  flex: 0 0 var(--qr014-label-w);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex: 0 0 auto;
+  width: max-content;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #334155;
+  color: rgb(17 24 39);
+  white-space: nowrap;
 }
 .qr014-cell-field {
   display: flex;
   align-items: center;
-  flex: 1 1 auto;
-  min-width: 0;
-  width: 100%;
-}
-.qr014-pick-slot > *,
-.qr014-pick-slot :deep(> div) {
-  width: 100%;
+  flex: 0 0 auto;
   min-width: 0;
 }
-.qr014-seg {
-  display: inline-flex;
-  border: 1px solid #cbd5e1;
+/* 매장 PickStore (compact) — 안쪽 제목 숨김, 그룹·구분 콤보는 작게, 매장 콤보는 --ctl-w */
+.qr014-pick-slot :deep(> div.flex.text-base) {
+  width: auto !important;
+  max-width: none !important;
+  min-width: 0;
+  margin: 0 !important;
+  align-items: center;
+  gap: 0.5rem !important;
+}
+.qr014-pick-slot :deep(> div.flex > div:first-child) {
+  display: none;
+}
+.qr014-pick-slot :deep(select) {
+  box-sizing: border-box;
+  width: var(--qr014-sub-w) !important;
+  height: 2rem !important;
+  border: 1px solid var(--qr014-border) !important;
   border-radius: 0.375rem;
-  overflow: hidden;
-  background: #fff;
-  max-width: 100%;
 }
-.qr014-seg button {
-  height: 2rem;
-  padding: 0 0.8rem;
+.qr014-pick-slot :deep(.relative.min-w-0.flex-1) {
+  flex: 0 0 var(--qr014-ctl-w) !important;
+  width: var(--qr014-ctl-w) !important;
+  min-width: 0 !important;
+  max-width: var(--qr014-ctl-w) !important;
+}
+.qr014-pick-slot :deep(.pickstore-vs-shell) {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
+  height: 2rem !important;
+  border: 1px solid var(--qr014-border) !important;
+}
+/* 목록 제목 줄 + 상태 칩 (선택 = 주황) */
+/* 목록 머리줄과 편집 제목 줄 높이를 같게 → 그리드와 편집 영역의 위·아래 끝선이 맞음 */
+.qr014-listbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.5rem;
+  margin-bottom: 0.5rem;
+}
+.qr014-chips {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-wrap: wrap;
+}
+.qr014-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  height: 1.75rem;
+  padding: 0 0.7rem;
   font-size: 0.8125rem;
   font-weight: 600;
   color: #475569;
-  border-right: 1px solid #cbd5e1;
+  background: #fff;
+  border: 1px solid #e2e8f0;
+  border-radius: 999px;
   white-space: nowrap;
 }
-.qr014-seg button:last-child {
-  border-right: 0;
+.qr014-chip:hover {
+  border-color: #cbd5e1;
+  color: #1e293b;
 }
-.qr014-seg button.on {
-  background: #fff7ed;
+.qr014-chip.qr014-chip--on {
   color: #c2410c;
-  box-shadow: inset 0 -2px 0 #f97316;
+  background: #fff7ed;
+  border-color: #fdba74;
+}
+.qr014-chip-n {
+  min-width: 1.1rem;
+  padding: 0 0.3rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.1rem;
+  text-align: center;
+  color: #64748b;
+  background: #f1f5f9;
+  border-radius: 999px;
+}
+.qr014-chip--on .qr014-chip-n {
+  color: #c2410c;
+  background: #ffedd5;
+}
+/* 상태 점: 노출 중 초록 / 예정 하늘 / 끝남 회색 / 미사용 연회색 */
+.qr014-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+}
+.qr014-dot--2 {
+  background: #22c55e;
+}
+.qr014-dot--1 {
+  background: #38bdf8;
+}
+.qr014-dot--3 {
+  background: #94a3b8;
+}
+.qr014-dot--0 {
+  background: #cbd5e1;
 }
 
 .qr014-body {
@@ -887,17 +1028,37 @@ const deleteBanner = async () => {
   height: 62vh;
   min-height: 16rem;
 }
+/* 편집 영역은 그리드와 같은 높이까지 채움 (아래 끝선 맞춤). 내용이 더 길면 이 안에서만 스크롤 */
 .qr014-scroll {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: 70vh;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  flex: 1 1 0;
+  min-height: 16rem;
+  margin-bottom: 1.5rem; /* 왼쪽 그리드 아래 안내 한 줄 높이만큼 → 그리드 아래 끝선과 맞춤 */
   overflow-y: auto;
   padding-right: 0.25rem;
 }
+/* 이미지·내용 표가 남는 높이를 채움 → 마지막 표가 그리드 아래 끝선과 맞음 (기록 영역이 있으면 그 아래에 붙음) */
+.qr014-scroll > .qr014-sec--img {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+}
+.qr014-scroll > .qr014-sec--img > .qr014-form {
+  flex: 1 0 auto;
+  align-content: stretch;
+}
+.qr014-right > .qr014-title {
+  display: flex;
+  align-items: center;
+  min-height: 2.5rem;
+  margin-bottom: 0.5rem;
+}
 .qr014-title {
   position: relative;
-  padding-left: 0.6rem;
-  font-size: 0.9rem;
+  padding-left: 0.7rem;
+  font-size: 1.125rem;
   font-weight: 700;
   color: #1e293b;
   line-height: 2rem;
@@ -916,7 +1077,7 @@ const deleteBanner = async () => {
   margin-left: 0.35rem;
   font-weight: 500;
   color: #64748b;
-  font-size: 0.8rem;
+  font-size: 0.875rem;
 }
 .qr014-badge {
   margin-left: 0.5rem;
@@ -938,47 +1099,167 @@ const deleteBanner = async () => {
   border: 1px solid #fdba74;
   border-radius: 999px;
 }
+/* 영역 카드: 매장 QR 설정(QR01_002INS)과 같은 모양 (회색 테두리, 연회색 제목 줄, 옅은 색 아이콘) */
 .qr014-sec {
-  margin-bottom: 0.75rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 0.5rem;
-  background: #f8fafc;
+  --qr014-c: #475569;
+  --qr014-c-bg: #f1f5f9;
+  flex: 0 0 auto;
 }
+.qr014-sec--base { --qr014-c: #2563eb; --qr014-c-bg: #eff6ff; }
+.qr014-sec--act { --qr014-c: #0d9488; --qr014-c-bg: #f0fdfa; }
+.qr014-sec--img { --qr014-c: #db2777; --qr014-c-bg: #fdf2f8; }
+.qr014-sec--log { --qr014-c: #64748b; --qr014-c-bg: #f1f5f9; }
+/* 영역 제목: 「새 배너」(18px, 파란 바) 아래 등급이라 15px + 아이콘, 바 없음 */
 .qr014-sec-title {
-  padding: 0.45rem 0.75rem;
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #334155;
-  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
 }
-.qr014-sec-title::before {
-  content: "•";
-  margin-right: 0.35rem;
-  color: #2563eb;
+
+.qr014-sec-ic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 1.25rem;
+  height: 1.25rem;
+  color: var(--qr014-c);
 }
+.qr014-sec-ic svg {
+  width: 1rem;
+  height: 1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.qr014-sec-tt {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 1.0625rem;
+  font-weight: 800;
+  line-height: 1.25rem;
+  color: #111827;
+}
+.qr014-sec-tt small {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: #475569;
+}
+/* 켜기/끄기 스위치 (켜짐 = 초록, QR01_002INS 와 같음) */
+.qr014-switch {
+  position: relative;
+  flex: 0 0 auto;
+  width: 2.75rem;
+  height: 1.5rem;
+}
+.qr014-switch input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.qr014-switch i {
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: #cbd5e1;
+  transition: background 0.18s;
+}
+.qr014-switch i::after {
+  content: "";
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 0.18s;
+}
+.qr014-switch input:checked + i {
+  background: #22c55e;
+}
+.qr014-switch input:checked + i::after {
+  transform: translateX(1.25rem);
+}
+.qr014-switch input:focus-visible + i {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+/* 입력 표: 메뉴 등록(MST01_003INS) 상세 표와 같은 모양 (회색 라벨 칸 + 흰 값 칸, 줄 높이 2.5rem) */
 .qr014-form {
   display: grid;
-  grid-template-columns: 7.5rem minmax(0, 1fr);
-  gap: 0.45rem 0.75rem;
+  grid-template-columns: 8.5rem minmax(0, 1fr);
+  border: 1px solid #d1d5db;
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: #fff;
+}
+.qr014-form > * {
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 2.5rem;
+  margin: 0;
+  padding: 0.4375rem 0.625rem;
+  border: 1px solid #e5e7eb;
+}
+.qr014-form > .qr014-flabel,
+.qr014-form > div:empty {
+  display: flex;
   align-items: center;
-  padding: 0.6rem 0.75rem;
+  justify-content: center;
+  background: #edf2f7;
+  color: #1f2937;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  text-align: center;
+  word-break: keep-all;
+}
+.qr014-form > p {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+.qr014-cell {
+  display: flex;
+  align-items: center;
+}
+/* 한 항목의 값·안내를 한 칸 안에 세로로 (라벨 칸 하나) */
+.qr014-stack {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.qr014-stack > p {
+  margin: 0;
 }
 .qr014-span2 {
   grid-column: 1 / -1;
 }
 .qr014-flabel {
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   font-weight: 600;
   color: #334155;
 }
 .qr014-text {
-  font-size: 0.85rem;
+  font-size: 0.9375rem;
   color: #1e293b;
 }
 .qr014-input {
   height: 2rem;
   padding: 0 0.6rem;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
   border: 1px solid #cbd5e1;
   border-radius: 0.375rem;
   background: #fff;
@@ -1002,18 +1283,35 @@ const deleteBanner = async () => {
   gap: 0.5rem;
   font-size: 0.85rem;
 }
+.qr014-reach {
+  margin: 0 0 0 0.75rem;
+  font-size: 0.9375rem;
+  color: #334155;
+}
+.qr014-reach b {
+  color: #c2410c;
+}
+.qr014-size-val {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #1e293b;
+}
+.qr014-size-note {
+  font-size: 0.78rem;
+  color: #b45309;
+}
 .qr014-radio {
   display: flex;
   flex-wrap: wrap;
   gap: 0.3rem 1.25rem;
-  font-size: 0.85rem;
+  font-size: 0.9375rem;
 }
 .qr014-radio label,
 .qr014-check {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
-  font-size: 0.85rem;
+  font-size: 0.9375rem;
   cursor: pointer;
 }
 .qr014-stores {
@@ -1028,8 +1326,8 @@ const deleteBanner = async () => {
   border-radius: 0.375rem;
 }
 .qr014-hint {
-  font-size: 0.78rem;
-  color: #64748b;
+  font-size: 0.875rem;
+  color: #475569;
   font-weight: 400;
 }
 .qr014-menu {
@@ -1040,12 +1338,12 @@ const deleteBanner = async () => {
 .qr014-langtabs {
   display: flex;
   gap: 0.25rem;
-  padding: 0.5rem 0.75rem 0;
-  border-bottom: 1px solid #e2e8f0;
+  padding: 0;
+  margin-bottom: -1px;
 }
 .qr014-langtabs button {
-  padding: 0.3rem 0.8rem;
-  font-size: 0.8125rem;
+  padding: 0.35rem 0.9rem;
+  font-size: 0.875rem;
   font-weight: 600;
   color: #475569;
   border: 1px solid #cbd5e1;
@@ -1066,8 +1364,14 @@ const deleteBanner = async () => {
 .qr014-imgrow {
   display: flex;
   align-items: flex-end;
+  align-content: center; /* 표가 끝선까지 늘어나도 이미지는 칸 가운데 */
   gap: 0.5rem;
   flex-wrap: wrap;
+}
+.qr014-langtip {
+  align-self: center;
+  margin-left: auto;
+  padding-left: 0.75rem;
 }
 .qr014-imgbtns {
   display: flex;

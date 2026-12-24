@@ -67,7 +67,6 @@ export const qrGetStoreConfig = (groupCd, storeCd) => call("QR01_002INS", "getSt
 export const qrGetStoreConfigList = (groupCd) => call("QR01_002INS", "getStoreConfigList", groupCd, 0);
 export const qrSaveStoreConfig = (groupCd, storeCd, config) =>
   call("QR01_002INS", "saveStoreConfig", groupCd, storeCd, { config });
-export const qrIssuePosAuthKey = (groupCd, storeCd) => call("QR01_002INS", "issuePosAuthKey", groupCd, storeCd);
 
 /* QR01_003INS 테이블 QR 발급·인쇄 */
 export const qrGetTableList = (groupCd, storeCd) => call("QR01_003INS", "getTableList", groupCd, storeCd);
@@ -76,6 +75,12 @@ export const qrIssueTableQr = (groupCd, storeCd, tableCodes, mode) =>
   call("QR01_003INS", "issueTableQr", groupCd, storeCd, { tableCodes, mode });
 export const qrSetTableUse = (groupCd, storeCd, tableCodes, use) =>
   call("QR01_003INS", "setTableUse", groupCd, storeCd, { tableCodes, use });
+/** QR 배정 (2026-12-24): QR 없는 테이블 자동 매핑 + SP(여분) spareCount 장. useSpare = 보관 중인 SP 먼저 연결 */
+export const qrAssignQr = (groupCd, storeCd, spareCount, useSpare) =>
+  call("QR01_003INS", "assignQr", groupCd, storeCd, { spareCount, useSpare: useSpare ? 1 : 0 });
+/** SP(여분) 메모 저장 (SP 번호는 스티커 글자라 고치지 않음) */
+export const qrSaveSpareMemo = (groupCd, storeCd, spareNo, memo) =>
+  call("QR01_003INS", "saveSpareMemo", groupCd, storeCd, { spareNo, memo });
 /** 인쇄 양식(로고·문구)용 매장 QR 설정 */
 export const qrGetPrintConfig = (groupCd, storeCd) => call("QR01_003INS", "getPrintConfig", groupCd, storeCd);
 

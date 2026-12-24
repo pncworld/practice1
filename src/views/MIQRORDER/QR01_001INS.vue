@@ -34,34 +34,33 @@
               @storeNm="(v) => (storeNm = v)"></PickStore>
           </div>
         </div>
-        <div class="qr011-cell">
-          <div class="qr011-label">보기</div>
-          <div class="qr011-cell-field min-w-0">
-            <div class="qr011-seg" role="tablist">
-              <button
-                type="button"
-                role="tab"
-                :class="{ on: tab === 'group' }"
-                :aria-selected="tab === 'group'"
-                @click="changeTab('group')">
-                옵션 그룹
-              </button>
-              <button
-                type="button"
-                role="tab"
-                :class="{ on: tab === 'attach' }"
-                :aria-selected="tab === 'attach'"
-                @click="changeTab('attach')">
-                메뉴 연결
-              </button>
-            </div>
-          </div>
-        </div>
       </div>
     </div>
 
+    <!-- 탭: 옵션 그룹 / 메뉴 연결 (선택 = 주황 밑줄, MST05_011INS 탭과 같은 모양) -->
+    <div class="qr011-tabs mt-3" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        class="qr011-tab"
+        :class="{ 'qr011-tab--on': tab === 'group' }"
+        :aria-selected="tab === 'group'"
+        @click="changeTab('group')">
+        옵션 그룹
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="qr011-tab"
+        :class="{ 'qr011-tab--on': tab === 'attach' }"
+        :aria-selected="tab === 'attach'"
+        @click="changeTab('attach')">
+        메뉴 연결
+      </button>
+    </div>
+
     <!-- 옵션 그룹 -->
-    <div v-if="tab === 'group'" class="qr011-body mt-3 min-h-0 flex-1">
+    <div v-if="tab === 'group'" class="qr011-body mt-2 min-h-0 flex-1">
       <div class="qr011-left">
         <div class="qr011-title">옵션 그룹 <span class="qr011-count">{{ groups.length }}개</span></div>
         <div class="qr011-grid">
@@ -154,7 +153,7 @@
     </div>
 
     <!-- 메뉴 연결 -->
-    <div v-else class="qr011-body mt-3 min-h-0 flex-1">
+    <div v-else class="qr011-body mt-2 min-h-0 flex-1">
       <div class="qr011-left">
         <div class="qr011-subbar">
           <div class="qr011-title">메뉴 <span class="qr011-count">{{ attachMenuRows.length }}개</span></div>
@@ -923,19 +922,24 @@ const runCopy = async () => {
 </script>
 
 <style scoped>
-/* 조회 AREA: 항목 2개 → 앞뒤 공백 7rem (search-area-pad-flexible), 반응형 minmax(0,1fr) */
 .qr011-search-panel {
-  --qr011-pad: 7rem;
-  --qr011-label-w: 4rem;
-  --qr011-gap: 3rem;
-  padding: 0.6rem var(--qr011-pad);
-  border: 1px solid #cbd5e1;
+  /* 조회 AREA 통일 (기준 STK32_001INS): 콤보 높이 2rem·테두리 #cbd5e1, 매장 콤보 18rem, 그룹·구분 콤보 8rem */
+  --qr011-pad: 6.5rem;
+  --qr011-gap: 2.5rem;
+  --qr011-ctl-w: 18rem;
+  --qr011-sub-w: 8rem;
+  --qr011-border: #cbd5e1;
+  padding: 0.75rem var(--qr011-pad);
 }
 .qr011-search-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(1, max-content);
+  justify-content: start;
   column-gap: var(--qr011-gap);
+  row-gap: 0.625rem;
   align-items: center;
+  width: 100%;
+  min-width: 0;
 }
 @media (max-width: 1280px) {
   .qr011-search-panel {
@@ -946,32 +950,80 @@ const runCopy = async () => {
 .qr011-cell {
   display: flex;
   align-items: center;
+  gap: 1.25rem;
   min-width: 0;
-  height: 2rem;
+  min-height: 2rem;
 }
 .qr011-label {
-  flex: 0 0 var(--qr011-label-w);
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex: 0 0 auto;
+  width: max-content;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #334155;
+  color: rgb(17 24 39);
+  white-space: nowrap;
 }
 .qr011-cell-field {
   display: flex;
   align-items: center;
-  flex: 1 1 auto;
-  min-width: 0;
-  width: 100%;
-}
-.qr011-cell-field > * {
-  width: 100%;
+  flex: 0 0 auto;
   min-width: 0;
 }
-.qr011-pick-slot :deep(> div) {
-  width: 100%;
+/* 매장 PickStore (compact) — 안쪽 제목 숨김, 그룹·구분 콤보는 작게, 매장 콤보는 --ctl-w */
+.qr011-pick-slot :deep(> div.flex.text-base) {
+  width: auto !important;
+  max-width: none !important;
   min-width: 0;
+  margin: 0 !important;
+  align-items: center;
+  gap: 0.5rem !important;
+}
+.qr011-pick-slot :deep(> div.flex > div:first-child) {
+  display: none;
+}
+.qr011-pick-slot :deep(select) {
+  box-sizing: border-box;
+  width: var(--qr011-sub-w) !important;
+  height: 2rem !important;
+  border: 1px solid var(--qr011-border) !important;
+  border-radius: 0.375rem;
+}
+.qr011-pick-slot :deep(.relative.min-w-0.flex-1) {
+  flex: 0 0 var(--qr011-ctl-w) !important;
+  width: var(--qr011-ctl-w) !important;
+  min-width: 0 !important;
+  max-width: var(--qr011-ctl-w) !important;
+}
+.qr011-pick-slot :deep(.pickstore-vs-shell) {
+  box-sizing: border-box;
+  width: 100% !important;
+  max-width: none !important;
+  height: 2rem !important;
+  border: 1px solid var(--qr011-border) !important;
+}
+
+/* 탭 */
+.qr011-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.25rem;
+  margin-right: 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+.qr011-tab {
+  margin-bottom: -1px;
+  padding: 0.375rem 0.875rem;
+  border-bottom: 3px solid transparent;
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+.qr011-tab:hover {
+  color: #475569;
+}
+.qr011-tab.qr011-tab--on {
+  border-bottom-color: #f97316;
+  color: #0f172a;
 }
 
 .qr011-seg {
