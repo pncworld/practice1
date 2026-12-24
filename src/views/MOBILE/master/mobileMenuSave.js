@@ -84,6 +84,25 @@ const toDateText = (v) => {
   return m ? `${m[1]}-${m[2].padStart(2, "0")}-${m[3].padStart(2, "0")}` : v;
 };
 
+/** 메뉴 여러 건 저장 (웹 저장처럼 컬럼마다 값을 \u200B 로 이어 한 번에 보낸다. 200건씩 나눠 보낸다, 실패하면 예외) (2026-12-24) */
+export const saveMenuRows = async (groupCd, storeCd, rows) => {
+  for (let i = 0; i < rows.length; i += 200) {
+    const part = rows.slice(i, i + 200);
+    const values = SAVE_COLUMNS.map((key) =>
+      part
+        .map((row) => {
+          const v = row[key];
+          if (key === "blnSoldOutYN") return normalizeSoldOutYn(v, "0");
+          if (key === "dtmFromDate" || key === "dtmToDate") return toDateText(v);
+          return v === undefined || v === null ? "" : v;
+        })
+        .join("\u200B")
+    );
+    const res = await saveMenuCode(groupCd, storeCd, ...values, 0, "");
+    assertApiSuccess(res, "메뉴 저장에 실패했습니다.");
+  }
+};
+
 /** 메뉴 1건 저장 (실패하면 예외) */
 export const saveMenuRow = async (groupCd, storeCd, row) => {
   const values = SAVE_COLUMNS.map((key) => {

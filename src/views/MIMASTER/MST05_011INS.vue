@@ -1289,6 +1289,16 @@ const saveButton = async () => {
   }).then(async (result) => {
     if (result.isConfirmed) {
       store.state.loading = true;
+      // 저장 결과(RESULT_CD)를 확인해 실패하면 알린다. 전에는 실패해도 항상 '저장 되었습니다'를 띄우고 재조회해
+      //  화면이 원래대로 돌아간 것처럼 보였다 (2026-12-21, AI 로그 3479)
+      let saveError = "";
+      const checkSaveResult = (res, label) => {
+        const cd = res && res.data ? res.data.RESULT_CD : "";
+        if (cd !== "00") {
+          const nm = res && res.data && res.data.RESULT_NM ? res.data.RESULT_NM : "응답 없음";
+          throw new Error(`${label} 저장에 실패했습니다. (${nm})`);
+        }
+      };
       try {
         const screenKeyNoarr = ScreenKeyOrigin.value.map(
           (item) => item.intScreenNo
@@ -1306,6 +1316,7 @@ const saveButton = async () => {
           screenKeyNoarr.join("\u200B"),
           screenKeyNamearr.join("\u200B")
         );
+        checkSaveResult(res, "화면키");
 
         const saveScreenInt = ScreenKeyOrigin.value.map(
           (item) => item.intScreenNo
@@ -1349,22 +1360,32 @@ const saveButton = async () => {
           intKeyNos.join("\u200b")
         );
 
-        console.log(res);
-        console.log(res2);
+        checkSaveResult(res2, "메뉴키");
       } catch (error) {
+        saveError = (error && error.message) || "저장 중 오류가 발생했습니다.";
       } finally {
         store.state.loading = false;
-        Swal.fire({
-          title: "저장 되었습니다.",
-          confirmButtonText: "확인",
-        });
+        if (saveError) {
+          // 실패하면 재조회하지 않고 고친 배치를 그대로 둔다 (다시 [저장] 가능)
+          Swal.fire({
+            title: "저장 실패",
+            text: `${saveError} 화면의 변경 내용은 그대로 두었습니다. 다시 [저장]을 눌러 주세요. 계속 실패하면 관리자에게 문의해 주세요.`,
+            icon: "error",
+            confirmButtonText: "확인",
+          });
+        } else {
+          Swal.fire({
+            title: "저장 되었습니다.",
+            confirmButtonText: "확인",
+          });
 
-        // 저장 후 재조회해도 보던 화면키(와 그 페이지)를 다시 열어 둠
-        const keepNo = items.value.length ? clickedintScreenNo.value : null;
-        const keepName = (ScreenKeyOrigin.value || []).find(
-          (item) => item && item.intScreenNo == keepNo
-        )?.strScreenName;
-        searchButton().then(() => reopenScreenKey(keepNo, keepName));
+          // 저장 후 재조회해도 보던 화면키(와 그 페이지)를 다시 열어 둠
+          const keepNo = items.value.length ? clickedintScreenNo.value : null;
+          const keepName = (ScreenKeyOrigin.value || []).find(
+            (item) => item && item.intScreenNo == keepNo
+          )?.strScreenName;
+          searchButton().then(() => reopenScreenKey(keepNo, keepName));
+        }
       }
     }
   });

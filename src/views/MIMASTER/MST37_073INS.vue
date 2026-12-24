@@ -284,14 +284,14 @@
               <label class="tp-form__label">상세 설명 ({{ LANG_SHORT[l.id] }})</label>
               <div class="tp-form__field">
                 <textarea v-model="f.text[l.id][6]" rows="4" class="tp-input w-full" :class="{ 'is-error': errFor(l.id, 6) }"></textarea>
-                <div class="tp-count">{{ finalText(l.id, 6).length }}/510</div>
+                <div class="tp-count">{{ finalText(l.id, 6).length }}자</div>
                 <p v-if="errFor(l.id, 6)" class="tp-err">{{ errFor(l.id, 6) }}</p>
               </div>
             </div>
             <p class="tp-note">
               손님이 메뉴를 누르면 주문 화면에 나오는 긴 설명입니다. 손님이 고른 언어 → 영어 → 한국어 순으로 보이고, 하나도 없으면 메뉴 코드 등록의
               '메뉴설명'이 보입니다. 테마2는 줄바꿈과 html 태그(&lt;b&gt;, &lt;br&gt;, &lt;font color="#RRGGBB"&gt; 등 기본 태그)를 그대로 표시하고, 기본
-              테마는 글자 그대로 보입니다. 줄바꿈 · 태그를 포함해 510자까지 넣을 수 있습니다.
+              테마는 글자 그대로 보입니다. 줄바꿈 · 태그를 포함해 10,000자까지 넣을 수 있습니다.
             </p>
           </div>
 
@@ -326,7 +326,7 @@
                   @click="f.text[lang][t] = f.text[0][t].map((x) => ({ k: x.k, v: '' }))">
                   한국어 항목 복사
                 </button>
-                <span class="tp-count ml-2">{{ joinRows(f.text[lang][t]).length }}/510</span>
+                <span class="tp-count ml-2">{{ joinRows(f.text[lang][t]).length }}자</span>
                 <p v-if="errFor(lang, t)" class="tp-err">{{ errFor(lang, t) }}</p>
               </div>
             </div>
@@ -430,7 +430,7 @@
                 <label class="tp-form__label">안내 팝업 ({{ LANG_SHORT[l.id] }})</label>
                 <div class="tp-form__field">
                   <textarea v-model="f.text[l.id][10]" rows="3" class="tp-input w-full" :class="{ 'is-error': errFor(l.id, 10) }"></textarea>
-                  <div class="tp-count">{{ f.text[l.id][10].length }}/510</div>
+                  <div class="tp-count">{{ f.text[l.id][10].length }}자</div>
                   <p v-if="errFor(l.id, 10)" class="tp-err">{{ errFor(l.id, 10) }}</p>
                 </div>
               </div>
@@ -556,6 +556,10 @@ import {
 } from "@/api/master";
 import { TP_LANGS, checkTpText, filterTpMenus, formatPrice, isRealStore, isTpNumber, loadTpMenus, textStoreOf } from "./MST37_tpCommon";
 import IdlePanel from "./MST37_tpIdlePanel.vue";
+
+// 다국어 글(상세 설명·요약·원산지·영양정보·안내 팝업) 하나 최대 길이
+// (mstMultilingual.strManageName NVARCHAR(MAX), 저장 ASMX MST37_077INS.saveText 와 같은 값)
+const TEXT_MAX = 10000;
 
 const TABS = [
   { key: "basic", label: "상품 기본정보" },
@@ -1037,7 +1041,7 @@ const errFor = (l, type) => {
     if (f.text[l][type].some((r) => /[\r\n]/.test(r.k + r.v))) return "한 칸에 줄바꿈을 넣을 수 없습니다. 줄을 추가하세요.";
     if (f.text[l][type].some((r) => String(r.k).trim() !== "" && String(r.v).trim() === "")) return "항목만 있고 값이 비어 있는 줄이 있습니다. 값을 입력하거나 그 줄을 삭제하세요.";
   }
-  return checkTpText(finalText(l, type));
+  return checkTpText(finalText(l, type), { max: TEXT_MAX });
 };
 const popupEmpty = () => f.popupUse && TP_LANGS.every((l) => finalText(l.id, 10) === "");
 const tabError = (key) => {

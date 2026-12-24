@@ -117,6 +117,14 @@
                   @change="chooseAiChatGroup(g)" />
                 <span>{{ g.label || `[${g.code}] ${g.name}` }}</span>
               </label>
+              <button
+                v-if="aiChatNewGroupKind"
+                type="button"
+                class="mst003-chat-choice mst003-chat-choice-new"
+                :disabled="aiChatLoading"
+                @click="startAiNewGroupName">
+                + {{ aiChatNewGroupKind === "SUB" ? "소분류" : "대분류" }} 신규 추가
+              </button>
             </template>
             <!-- 시작 안내: 입력 예시만 보여 준다 (버튼 없음, 문장을 입력하면 AI가 작업 종류를 판단) -->
             <template v-else-if="msg.startMenu">
@@ -1168,6 +1176,14 @@
                   @change="chooseAiChatGroup(g)" />
                 <span>{{ g.label || `[${g.code}] ${g.name}` }}</span>
               </label>
+              <button
+                v-if="aiChatNewGroupKind"
+                type="button"
+                class="mst003-chat-choice mst003-chat-choice-new"
+                :disabled="aiChatLoading"
+                @click="startAiNewGroupName">
+                + {{ aiChatNewGroupKind === "SUB" ? "소분류" : "대분류" }} 신규 추가
+              </button>
             </div>
           </div>
         </div>
@@ -1306,6 +1322,7 @@ import { utils as xlsxUtils, writeFile as xlsxWriteFile } from "xlsx-js-style";
  * 웹 쪽 로직을 고치면 이 파일도 같이 고쳐야 한다.
  */
 import {
+  addAiMenuGroup,
   appendMenuKeys,
   chatAssist,
   chatMenu,
@@ -1342,7 +1359,7 @@ import { useStore as aiSoldUseStore } from "vuex";
 import { getPosList } from "@/api/common";
 import { computed, defineEmits, defineExpose, defineProps, nextTick, onMounted, ref, watch } from "vue";
 import { mobileAlert, mobileConfirm } from "./mobileDialog";
-import { newMenuRow, saveMenuRow } from "./mobileMenuSave";
+import { newMenuRow, saveMenuRow, saveMenuRows } from "./mobileMenuSave";
 import { scrollToLatest, useChatKeyboard } from "./mobileChatKeyboard";
 
 const props = defineProps({
@@ -1386,8 +1403,27 @@ useChatKeyboard(() => scrollAiChatLog());
 const groupCd = computed(() => String(props.groupCd ?? ""));
 const nowStoreCd = computed(() => String(props.storeCd ?? ""));
 const rowData = computed(() => props.menuRows || []);
-const MenuGroup = computed(() => props.mainGroups || []);
-const SubMenuGroup = computed(() => props.subGroups || []);
+// AI 등록 대화에서 새로 만든 대분류·소분류 (부모가 분류를 다시 받기 전까지 화면 목록에 더해 쓴다, 2026-12-18)
+const aiNewMainGroups = ref([]);
+const aiNewSubGroups = ref([]);
+const MenuGroup = computed(() => {
+  const base = props.mainGroups || [];
+  return [...base, ...aiNewMainGroups.value.filter((n) => !base.some((b) => String(b.GroupCd) === String(n.GroupCd)))];
+});
+const SubMenuGroup = computed(() => {
+  const base = props.subGroups || [];
+  return [...base, ...aiNewSubGroups.value.filter((n) => !base.some((b) => String(b.GroupCd) === String(n.GroupCd)))];
+});
+// 새로 만든 분류를 목록에 넣는다 ([모바일] 부모 목록은 props 라 따로 둔다)
+const addAiGroupToList = (kind, code, name, mainCd) => {
+  if (kind === "MAIN") {
+    if (!MenuGroup.value.some((i) => String(i.GroupCd) === code)) {
+      aiNewMainGroups.value = [...aiNewMainGroups.value, { GroupCd: code, majorGroupNm: name }];
+    }
+  } else if (!SubMenuGroup.value.some((i) => String(i.GroupCd) === code)) {
+    aiNewSubGroups.value = [...aiNewSubGroups.value, { GroupCd: code, subGroupNm: name, sublngMajor: mainCd }];
+  }
+};
 const optionGroup = computed(() => props.optionGroups || []);
 const clickedStoreNm = computed(() => props.storeName);
 const isStoreImageFeatureEnabled = computed(() => props.isCommonMenu);
@@ -1772,8 +1808,8 @@ const aiChatDisplayMessages = computed(() => {
   // 마지막 말풍선이 사용자 말이거나 표·버튼이 있는 말풍선이면 따로 선택지 말풍선을 붙인다
   if (
     !aiChatLoading.value &&
-    ["main", "sub", "optionGroup", "settingRef", "editMain", "editSub"].includes(aiChatStep.value) &&
-    aiChatGroupChoices.value.length > 0
+    ["main", "sub", "optionGroup", "settingRef", "editMain", "editSub", "newGroupMain"].includes(aiChatStep.value) &&
+    (aiChatGroupChoices.value.length > 0 || !!aiChatNewGroupKind.value)
   ) {
     const last = list[list.length - 1];
     if (last.role === "assistant" && !AI_CHAT_SPECIAL_BUBBLE_KEYS.some((k) => last[k])) {
@@ -1842,6 +1878,10 @@ const AI_CHAT_STEP_TEXT = {
   main: "대분류",
   sub: "소분류",
   confirm: "확인 (네 / 아니오)",
+  newGroup: "새 분류 만들기 (네 / 아니오)",
+  keyRegAsk: "새 메뉴로 등록 (네 / 아니오)",
+  newGroupMain: "새 소분류를 넣을 대분류",
+  newGroupName: "새로 만들 분류 이름",
   code: "메뉴코드 확정 ('사용' 또는 숫자 4~9자리)",
   image: "메뉴 이미지 (없으면 '없음')",
   imageConfirm: "이미지 등록 확인 (등록 / 다시 선택)",
@@ -2165,7 +2205,50 @@ const resumeAiChatStep = (step) => {
   }
 };
 
+// 등록 요청에 메뉴키도 만들어 달라는 말이 있었는지 ('4찬추가 3000원 키만들어줘', '메뉴키도 추가해 줘', '포스 버튼까지').
+// 있으면 상세 설정 여부를 묻지 않고 메뉴키 설정으로 바로 이어 간다 (2026-12-21, AI 로그 3521: 메뉴만 등록되고 키는 빠짐)
+// '키위주스'처럼 메뉴명에 든 '키'는 뒤에 만들기·추가 등의 말이 없으므로 걸리지 않는다
+const AI_CHAT_WANT_KEY_RE = /메뉴\s*키|포스\s*(버튼|키)|(^|[\s\d원])키\s*(도|를|까지|로)?\s*(만들|추가|넣|등록|설정|생성|잡아)/;
+const aiChatWantKey = ref(false);
+// 메뉴키에 넣으려던 없는 메뉴의 이름 (새 메뉴로 등록할지 묻는 중)
+let aiKeyRegName = "";
+const handleAiKeyRegAnswer = (text) => {
+  pushAiChatLocal("user", text);
+  const t = String(text || "").replace(/\s+/g, "");
+  if (/^(네|예|응|어|좋아|그래|등록|만들어|해줘|해주세요|ㅇㅇ|ok|OK)/.test(t)) {
+    const name = aiKeyRegName;
+    aiKeyRegName = "";
+    aiChatWantKey.value = true;
+    pushAiChatLocal("assistant", `'${name}' 메뉴를 새로 등록합니다. 등록을 마치면 메뉴키 설정으로 이어집니다.`, true);
+    aiEditPending.value = null;
+    aiChatStep.value = "name";
+    aiChatHistoryStart.value = aiChatMessages.value.length;
+    aiChatHideNextUser = true;
+    // 이 입력 처리가 끝나 입력칸이 비워진 뒤에 메뉴명을 등록 대화로 보낸다
+    setTimeout(() => {
+      aiChatText.value = name;
+      sendAiChat();
+    }, 0);
+    return true;
+  }
+  if (/^(아니|아뇨|노|취소|그만|안해|싫어|됐어)/.test(t)) {
+    aiKeyRegName = "";
+    aiChatStep.value = "intent";
+    pushAiChatLocal("assistant", "메뉴키 추가를 그만둡니다.", true);
+    return true;
+  }
+  pushAiChatLocal("assistant", `새 메뉴로 등록하려면 '네', 그만두려면 '아니오'라고 말씀해 주세요.`, true);
+  return true;
+};
 const goAiChatDetailAskStep = () => {
+  const current = aiChatItems.value.find((i) => !i.finished);
+  if (aiChatWantKey.value && current && !current.keyAutoStarted) {
+    current.keyAutoStarted = true;
+    pushAiChatLocal("assistant", "요청하신 메뉴키 설정을 이어서 진행합니다.", true);
+    aiChatStep.value = "options";
+    startAiChatMenuKey();
+    return;
+  }
   aiChatMessages.value.push({
     role: "assistant",
     content: AI_CHAT_DETAIL_ASK_TEXT,
@@ -3024,7 +3107,7 @@ const aiChatGroupChoices = computed(() => {
       .filter((i) => main !== "" && String(i.sublngMajor) === main)
       .map((i) => ({ code: String(i.GroupCd), name: i.subGroupNm }));
   }
-  if (aiChatStep.value === "editMain") {
+  if (aiChatStep.value === "editMain" || aiChatStep.value === "newGroupMain") {
     return (MenuGroup.value || []).map((i) => ({ code: String(i.GroupCd), name: i.majorGroupNm }));
   }
   if (aiChatStep.value === "editSub") {
@@ -3050,8 +3133,262 @@ const aiChatGroupChoices = computed(() => {
   return [];
 });
 
+// AI 대화에서 목록에 없는 대분류·소분류를 새로 만드는 흐름 (2026-12-18)
+//  - 등록 대화(register): 분류를 물을 때 목록에 없는 이름을 말하면(#3404 '소분류 룰렛 쿠폰으로 새로 생성') 만든 뒤 그 분류를 고른 것처럼 이어서 보낸다
+//  - 도우미(assist): '이벤트 대그룹 신규 생성'처럼 바로 요청하면(#3464) 만들고 끝낸다
+//  소분류인데 들어갈 대분류를 모르면 대분류 목록에서 먼저 고르게 한다(newGroupMain 단계). 같은 이름(띄어쓰기 무시)이 이미 있으면 묻지 않는다
+//  확인은 대화 안에서 묻는다(newGroup 단계, 네 / 아니오). 도우미 창 안에서는 확인 시트가 뜨지 않는다
+//  등록 대화는 서버로 보내는 대화가 user/assistant 가 번갈아야 하므로 묻는 말을 local 이 아닌 답으로 남긴다
+const aiNewGroupPending = ref(null);
+const aiNewGroupKey = (v) => String(v ?? "").replace(/\s/g, "").toLowerCase();
+const aiNewGroupPush = (p, content) => {
+  if (p.mode === "register") aiChatMessages.value.push({ role: "assistant", content });
+  else pushAiChatLocal("assistant", content);
+};
+// 새 분류 요청 받기. 돌려주는 값은 도우미 대화 기록용 요약
+const handleAiNewGroup = (kind, name, current, mode = "register", mainCdIn = "") => {
+  const isSub = kind === "SUB";
+  const p = {
+    kind,
+    name,
+    mode,
+    label: isSub ? "소분류" : "대분류",
+    mainCd: isSub ? String(mainCdIn || current?.lngMainGroup || "") : "",
+  };
+  const hasMain = (MenuGroup.value || []).some((i) => String(i.GroupCd) === p.mainCd);
+  if (isSub && !hasMain) {
+    if (mode === "register") {
+      aiNewGroupPush(p, "대분류를 먼저 선택해 주세요.");
+      aiChatStep.value = "main";
+      return "";
+    }
+    aiNewGroupPending.value = p;
+    aiNewGroupPush(p, `'${name}' 소분류를 넣을 대분류를 선택해 주세요.`);
+    aiChatStep.value = "newGroupMain";
+    return `[새 분류 준비] 소분류 '${name}': 넣을 대분류 선택 대기`;
+  }
+  return askAiNewGroup(p);
+};
+// 같은 이름이 있으면 그 분류로, 없으면 새로 만들지 묻는다
+const askAiNewGroup = (p) => {
+  const isSub = p.kind === "SUB";
+  const same = isSub
+    ? (SubMenuGroup.value || []).find((i) => String(i.sublngMajor) === p.mainCd && aiNewGroupKey(i.subGroupNm) === aiNewGroupKey(p.name))
+    : (MenuGroup.value || []).find((i) => aiNewGroupKey(i.majorGroupNm) === aiNewGroupKey(p.name));
+  if (same) {
+    const sameName = isSub ? same.subGroupNm : same.majorGroupNm;
+    aiNewGroupPending.value = null;
+    // 소분류를 넣을 대분류로 말한 이름이 이미 있으면 그 대분류에 소분류를 만든다
+    if (p.next) {
+      pushAiChatLocal("assistant", `'${sameName}' 대분류가 이미 있어 그 대분류에 소분류를 만듭니다.`, true);
+      return askAiNewGroup({ ...p.next, mainCd: String(same.GroupCd) });
+    }
+    if (p.mode === "register") {
+      aiNewGroupPush(p, `'${sameName}' ${p.label}가 이미 있어 그 ${p.label}를 선택합니다.`);
+      aiChatStep.value = isSub ? "sub" : "main";
+      nextTick(() => chooseAiChatGroup({ code: String(same.GroupCd), name: sameName }));
+      return "";
+    }
+    const msg = `'${sameName}' ${p.label}가 이미 있습니다. (코드 ${same.GroupCd})`;
+    pushAiChatLocal("assistant", msg, true);
+    aiChatStep.value = "intent";
+    return msg;
+  }
+  const mainItem = (MenuGroup.value || []).find((i) => String(i.GroupCd) === p.mainCd);
+  const where = isSub && mainItem ? `대분류 '${mainItem.majorGroupNm}'에 ` : "";
+  aiNewGroupPush(p, `${where}'${p.name}' ${p.label}를 새로 만들까요? 만들면 대그룹코드등록 화면에도 바로 추가됩니다. (네 / 아니오)`);
+  aiNewGroupPending.value = p;
+  aiChatStep.value = "newGroup";
+  return `[새 분류 확인] ${where}${p.label} '${p.name}' 만들기 확인 대기`;
+};
+// newGroupMain 단계: 소분류를 넣을 대분류 고르기 (라디오·번호·이름)
+const pickAiNewGroupMain = (g) => {
+  const p = aiNewGroupPending.value;
+  if (!p) return;
+  pushAiChatLocal("user", `대분류: [${g.code}] ${g.name}`);
+  p.mainCd = String(g.code);
+  const summary = askAiNewGroup(p);
+  aiAssistHistory.value = [
+    ...aiAssistHistory.value,
+    { role: "user", content: `대분류 [${g.code}] ${g.name} 선택` },
+    { role: "assistant", content: summary },
+  ].slice(-(AI_ASSIST_MAX_MESSAGES - 1));
+};
+const handleAiNewGroupMainInput = (text) => {
+  const p = aiNewGroupPending.value;
+  if (!p) return false;
+  if (/^(취소|그만|아니)/.test(text)) {
+    pushAiChatLocal("user", text);
+    aiNewGroupPending.value = null;
+    aiChatStep.value = "intent";
+    pushAiChatLocal("assistant", "소분류를 새로 만들지 않았습니다.", true);
+    return true;
+  }
+  const mains = (MenuGroup.value || []).map((i) => ({ code: String(i.GroupCd), name: i.majorGroupNm }));
+  const num = text.match(/^(\d+)\s*번?$/);
+  const g =
+    (num && mains[Number(num[1]) - 1]) ||
+    mains.find((m) => aiNewGroupKey(m.name) === aiNewGroupKey(text) || `[${m.code}]` === text.replace(/\s/g, "")) ||
+    null;
+  if (g) {
+    pickAiNewGroupMain(g);
+    return true;
+  }
+  // 목록에 없는 이름이면 그 대분류부터 새로 만들고, 만든 대분류에 소분류를 이어서 만든다 (예: '시즌 대그룹 신규 생성')
+  const mainName = text
+    .replace(/(대분류|대그룹|메인\s*그룹|메인\s*분류)/g, " ")
+    .replace(/(으로|로)?\s*(신규|새로|새)?\s*(생성|추가|등록|만들어|만들기|만들)\s*(해\s*줘|해\s*주세요|줘|주세요|해)?\s*$/, "")
+    .replace(/(신규|새로|새)\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  pushAiChatLocal("user", text);
+  if (!mainName) {
+    pushAiChatLocal("assistant", "목록에서 대분류를 선택하거나 새로 만들 대분류 이름을 말씀해 주세요. 그만두려면 '취소'라고 말씀해 주세요.", true);
+    return true;
+  }
+  askAiNewGroup({ kind: "MAIN", name: mainName, mode: p.mode, label: "대분류", mainCd: "", next: p });
+  return true;
+};
+// newGroup 단계의 답: 네 → 분류 등록 / 아니오 → 만들지 않음
+const handleAiNewGroupAnswer = async (text) => {
+  const p = aiNewGroupPending.value;
+  if (!p) return false;
+  const no = AI_CHAT_NO_WORDS.includes(text) || /^(아니|아뇨|취소|안\s*만들|만들지\s*마)/.test(text);
+  const yes = !no && (AI_CHAT_CONFIRM_WORDS.includes(text) || /^(네|예|응|만들|생성|등록|좋)/.test(text));
+  if (!yes && !no) {
+    pushAiChatLocal("user", text);
+    pushAiChatLocal("assistant", `새로 만들려면 '네', 만들지 않으려면 '아니오'라고 말씀해 주세요.`, true);
+    return true;
+  }
+  // 등록 대화: 답('네'·'아니오')과 결과도 AI 대화 기록에 남긴다. 빠지면 AI가 방금 만든 분류를 원래 있던 분류로 알고
+  //  '이미 등록된 분류라 새로 만들지 않습니다'처럼 답한다 (2026-12-21)
+  if (p.mode === "register") aiChatMessages.value.push({ role: "user", content: text });
+  else pushAiChatLocal("user", text);
+  aiNewGroupPending.value = null;
+  if (no && p.next) {
+    aiNewGroupPending.value = p.next;
+    aiChatStep.value = "newGroupMain";
+    pushAiChatLocal("assistant", `대분류를 새로 만들지 않았습니다. '${p.next.name}' 소분류를 넣을 대분류를 목록에서 선택해 주세요.`);
+    return true;
+  }
+  const backStep = p.mode === "register" ? (p.kind === "SUB" ? "sub" : "main") : "intent";
+  aiChatStep.value = backStep;
+  let nextSub = null;
+  let resultText = "";
+  let picked = null;
+  if (no) {
+    resultText =
+      p.mode === "register"
+        ? `${p.label}를 새로 만들지 않았습니다. 목록에서 ${p.label}를 선택해 주세요.`
+        : `${p.label}를 새로 만들지 않았습니다.`;
+  } else {
+    aiChatLoading.value = true;
+    try {
+      const res = await addAiMenuGroup(groupCd.value, nowStoreCd.value, p.kind, p.mainCd, p.name);
+      if (res.data.RESULT_CD !== "00") {
+        resultText = `${p.label}를 만들지 못했습니다. ${res.data.RESULT_NM || ""}`.trim();
+      } else {
+        const code = String(res.data.CODE);
+        const newName = res.data.NAME || p.name;
+        addAiGroupToList(p.kind, code, newName, p.mainCd);
+        resultText =
+          res.data.EXISTS === "Y"
+            ? `'${newName}' ${p.label}가 이미 있습니다. (코드 ${code})`
+            : `'${newName}' ${p.label}를 만들었습니다. (코드 ${code})`;
+        // 소분류를 넣을 대분류를 먼저 만든 경우: 이어서 그 대분류에 소분류를 만들지 묻는다
+        if (p.next) nextSub = { ...p.next, mainCd: code };
+        if (p.mode === "register") {
+          if (res.data.EXISTS === "Y") resultText = `'${newName}' ${p.label}가 이미 있어 그 ${p.label}를 선택합니다.`;
+          picked = { code, name: newName };
+        }
+      }
+    } catch (e) {
+      resultText = `${p.label}를 만들지 못했습니다. 잠시 뒤 다시 시도해 주세요.`;
+    } finally {
+      aiChatLoading.value = false;
+    }
+  }
+  if (p.mode === "register") aiChatMessages.value.push({ role: "assistant", content: resultText });
+  else pushAiChatLocal("assistant", resultText, true);
+  scrollAiChatLog();
+  if (p.mode !== "register") {
+    aiAssistHistory.value = [
+      ...aiAssistHistory.value,
+      { role: "user", content: text },
+      { role: "assistant", content: resultText },
+    ].slice(-(AI_ASSIST_MAX_MESSAGES - 1));
+  }
+  if (nextSub) {
+    const nextSummary = askAiNewGroup(nextSub);
+    if (p.mode !== "register") {
+      aiAssistHistory.value = [...aiAssistHistory.value, { role: "assistant", content: nextSummary }].slice(-(AI_ASSIST_MAX_MESSAGES - 1));
+    }
+    return true;
+  }
+  // 등록 대화: 만든 분류를 고른 것처럼 이어서 보낸다 (입력창 정리가 끝난 뒤)
+  if (picked) nextTick(() => chooseAiChatGroup(picked));
+  return true;
+};
+
+// 분류 선택 목록 맨 아래 '+ 대분류/소분류 신규 추가' 버튼 (2026-12-21, 등록 계열이라 연두색)
+//  누르면 새 분류 이름을 묻고(newGroupName 단계), 같은 확인 흐름(네 / 아니오)으로 만든다
+//  등록 대화의 대분류·소분류 단계와, 새 소분류를 넣을 대분류 선택 단계에서만 보인다
+const aiChatNewGroupKind = computed(() => {
+  if (isCommonMenuReadOnly.value) return "";
+  if (aiChatStep.value === "main" || aiChatStep.value === "newGroupMain") return "MAIN";
+  if (aiChatStep.value === "sub") return "SUB";
+  return "";
+});
+let aiNewGroupNameWait = null;
+const startAiNewGroupName = () => {
+  if (aiChatLoading.value || !aiChatNewGroupKind.value) return;
+  const kind = aiChatNewGroupKind.value;
+  const label = kind === "SUB" ? "소분류" : "대분류";
+  const current = aiChatItems.value.find((i) => !i.finished) || null;
+  const mainItem =
+    kind === "SUB" ? (MenuGroup.value || []).find((i) => String(i.GroupCd) === String(current?.lngMainGroup ?? "")) : null;
+  aiNewGroupNameWait = { kind, from: aiChatStep.value };
+  pushAiChatLocal("user", `${label} 신규 추가`);
+  pushAiChatLocal(
+    "assistant",
+    `${mainItem ? `대분류 '${mainItem.majorGroupNm}'에 ` : ""}새로 만들 ${label} 이름을 입력해 주세요. 그만두려면 '취소'라고 말씀해 주세요.`
+  );
+  aiChatStep.value = "newGroupName";
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+const handleAiNewGroupNameInput = (text) => {
+  const w = aiNewGroupNameWait;
+  if (!w) return false;
+  aiNewGroupNameWait = null;
+  const label = w.kind === "SUB" ? "소분류" : "대분류";
+  const name = String(text || "").replace(/\s+/g, " ").trim();
+  if (!name || /^(취소|그만)/.test(name)) {
+    pushAiChatLocal("user", text);
+    aiChatStep.value = w.from;
+    pushAiChatLocal("assistant", `${label}를 새로 만들지 않았습니다. 목록에서 ${label}를 선택해 주세요.`);
+    return true;
+  }
+  if (w.from === "newGroupMain") {
+    // 새 소분류를 넣을 대분류부터 만드는 경우: 만든 뒤 그 대분류에 소분류를 이어서 만든다
+    const p = aiNewGroupPending.value;
+    pushAiChatLocal("user", text);
+    askAiNewGroup({ kind: "MAIN", name, mode: p?.mode || "assist", label: "대분류", mainCd: "", next: p || null });
+    return true;
+  }
+  // 등록 대화: 서버로 보내는 대화가 user/assistant 로 번갈아야 하므로 이름은 local 이 아닌 사용자 말로 남긴다
+  aiChatMessages.value.push({ role: "user", content: `새 ${label} 이름: ${name}` });
+  handleAiNewGroup(w.kind, name, aiChatItems.value.find((i) => !i.finished) || null, "register");
+  return true;
+};
+
 const chooseAiChatGroup = (g) => {
   if (aiChatLoading.value) return;
+  // 새 소분류를 넣을 대분류 선택 (2026-12-18)
+  if (aiChatStep.value === "newGroupMain") {
+    pickAiNewGroupMain(g);
+    return;
+  }
   // 메뉴 수정에서 '대분류'만 말한 뒤의 대분류 선택 (2026-11-27). 지금과 같은 대분류면 그 안의 소분류를 고르게 한다
   if (aiChatStep.value === "editMain") {
     const pending = aiEditPending.value;
@@ -3835,8 +4172,10 @@ const showAiGroups = (cond) => {
   });
   const content =
     mains.length === 0
-      ? "등록된 대분류가 없습니다. 대그룹 코드 등록 화면에서 먼저 등록해 주세요."
-      : `대분류 ${mains.length}개, 소분류 ${subCount}개입니다. 원하는 분류가 없으면 대그룹 코드 등록 화면에서 먼저 등록해 주세요.`;
+      ? isCommonMenuReadOnly.value
+        ? "등록된 대분류가 없습니다. 대그룹 코드 등록 화면에서 먼저 등록해 주세요."
+        : "등록된 대분류가 없습니다. '○○ 대분류 만들어 줘'처럼 말씀하시면 새로 만들 수 있습니다."
+      : `대분류 ${mains.length}개, 소분류 ${subCount}개입니다. ${isCommonMenuReadOnly.value ? "원하는 분류가 없으면 대그룹 코드 등록 화면에서 먼저 등록해 주세요." : "원하는 분류가 없으면 '○○ 대분류 만들어 줘'처럼 말씀하시면 새로 만들 수 있습니다."}`;
   aiChatMessages.value.push({ role: "assistant", content, groupRows: rows, local: true });
   return `[분류] 대분류 ${mains.length}개, 소분류 ${subCount}개`;
 };
@@ -3901,7 +4240,13 @@ const AI_EDIT_FIELDS = [
   { key: "lngSubGroup", label: "소분류" },
   { key: "lngTax", label: "과세구분" },
   { key: "blnInactive", label: "사용여부" },
+  { key: "lngKDS", label: "KDS출력" },
 ];
+// KDS출력 값 (빈 값은 0으로 본다). AI 로 바꿀 수 있는 범위 0~99 (2026-12-24)
+const AI_KDS_MAX = 99;
+const aiKdsText = (v) => (String(v ?? "").trim() === "" || isNaN(Number(v)) ? "0" : String(Number(v)));
+// 숫자 뒤 조사: 0·3·6 으로 끝나면 '으로', 그 밖에는 '로' (예: 1로, 3으로, 10으로)
+const aiKdsTo = (n) => `${n}${/[036]$/.test(String(n)) ? "으로" : "로"}`;
 const aiEditFieldText = (key, row) => {
   if (key === "lngPrice") return `${formatAiPrice(row.lngPrice)}원`;
   if (key === "lngMainGroup") return aiMainName(row.lngMainGroup) || String(row.lngMainGroup ?? "-");
@@ -3910,6 +4255,7 @@ const aiEditFieldText = (key, row) => {
   }
   if (key === "lngTax") return String(row.lngTax) === "2" ? "면세" : "과세";
   if (key === "blnInactive") return isAiInactive(row) ? "미사용" : "사용";
+  if (key === "lngKDS") return aiKdsText(row.lngKDS);
   return String(row[key] ?? "");
 };
 
@@ -3926,6 +4272,8 @@ const readAiEditChanges = (e) => {
   if (e.lngSubGroup) c.lngSubGroup = String(e.lngSubGroup);
   if (e.lngTax === "0" || e.lngTax === "2") c.lngTax = e.lngTax;
   if (e.blnInactive === "0" || e.blnInactive === "1") c.blnInactive = e.blnInactive;
+  const kds = aiNum(e.lngKDS);
+  if (Number.isInteger(kds) && kds >= 0 && kds <= AI_KDS_MAX) c.lngKDS = String(kds);
   return c;
 };
 
@@ -4648,6 +4996,17 @@ const startAiKey = (editIn) => {
   // 한두 글자 다른 이름이 있으면 그 메뉴인지 묻고, 없어도 하던 일을 기억해 고쳐 말한 이름으로 이어간다 (2026-12-10)
   if (rows.length === 0 && String(edit.target ?? "").trim() && aiAskNearMenu(edit, storeCd)) {
     return `[${edit.keyAction ? "메뉴키" : "품절"}] '${edit.target}' 메뉴 없음: 비슷한 이름 고르기 대기`;
+  }
+  // 없는 메뉴를 메뉴키에 넣으려 하면 새 메뉴로 등록할지 묻고, 등록을 마치면 메뉴키 설정으로 이어 간다 (2026-12-21)
+  if (rows.length === 0 && action === "add" && String(edit.target ?? "").trim() && !isCommonMenuReadOnly.value) {
+    aiKeyRegName = String(edit.target).trim();
+    aiChatStep.value = "keyRegAsk";
+    pushAiChatLocal(
+      "assistant",
+      `'${aiKeyRegName}' 메뉴가 없습니다. 새 메뉴로 등록하고 메뉴키까지 만들까요? (네 / 아니오)`,
+      true
+    );
+    return `[메뉴키] '${aiKeyRegName}' 메뉴 없음: 새 메뉴 등록 여부 확인`;
   }
   if (rows.length === 0) {
     pushAiChatLocal(
@@ -5738,12 +6097,194 @@ const saveAiSold = async () => {
   );
 };
 
+// ===== KDS출력 일괄 변경 (2026-12-24) =====
+// 확인 표에 보여 줄 메뉴 수 (나머지는 '외 N개'로 줄여 보여 주고, 저장은 모두 한다)
+const AI_KDS_SHOW_ROWS = 50;
+const isAiKdsBulk = (e) => {
+  const scope = String(e?.kdsScope ?? "").trim();
+  if (["all", "main", "sub", "name"].includes(scope)) return true;
+  // 메뉴를 말하지 않고 지금 KDS 값으로만 고른 경우 ('KDS 0인 메뉴 전부 1로')
+  return aiNum(e?.kdsFrom) >= 0 && !String(e?.target ?? "").trim();
+};
+const endAiKdsBulk = (text, summary) => {
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  pushAiChatLocal("assistant", text, true);
+  return summary;
+};
+const startAiKdsBulk = (edit) => {
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  const scope = ["all", "main", "sub", "name"].includes(String(edit.kdsScope ?? "").trim())
+    ? String(edit.kdsScope).trim()
+    : "all";
+  const to = aiNum(edit.lngKDS);
+  const from = aiNum(edit.kdsFrom);
+  const target = String(edit.target ?? "").trim();
+  if (!Number.isInteger(to) || to < 0 || to > AI_KDS_MAX) {
+    return endAiKdsBulk(
+      to > AI_KDS_MAX
+        ? `KDS출력은 0~${AI_KDS_MAX} 사이의 숫자로 말씀해 주세요.`
+        : "바꿀 KDS출력 값을 숫자로 말씀해 주세요. 예: 전 메뉴 KDS 1로",
+      "[KDS 일괄] 새 값 없음"
+    );
+  }
+  if (hasAiUnsavedChanges()) return endAiKdsBulk(AI_EDIT_BLOCK_TEXT, "[KDS 일괄] 저장하지 않은 변경이 있어 처리 불가");
+  let rows = aiMenuRows();
+  let what = "전체 메뉴";
+  const t = normAiText(target);
+  if (scope === "main" || scope === "sub") {
+    if (!t) return endAiKdsBulk(`KDS출력을 바꿀 ${scope === "main" ? "대분류" : "소분류"} 이름을 말씀해 주세요.`, "[KDS 일괄] 분류 이름 없음");
+    const list =
+      scope === "main"
+        ? (MenuGroup.value || []).map((g) => ({ main: String(g.GroupCd), sub: "", name: String(g.majorGroupNm ?? "") }))
+        : (SubMenuGroup.value || []).map((g) => ({ main: String(g.sublngMajor), sub: String(g.GroupCd), name: String(g.subGroupNm ?? "") }));
+    // 코드나 이름이 똑같은 분류를 먼저, 없으면 이름에 그 말이 들어간 분류
+    let hits = list.filter((g) => (scope === "main" ? g.main : g.sub) === target || normAiText(g.name) === t);
+    if (hits.length === 0) hits = list.filter((g) => normAiText(g.name).includes(t));
+    const label = scope === "main" ? "대분류" : "소분류";
+    if (hits.length === 0) return endAiKdsBulk(`'${target}' ${label}를 찾지 못했습니다. ${label} 이름을 다시 확인해 주세요.`, `[KDS 일괄] ${label} 없음: ${target}`);
+    const keys = new Set(hits.map((g) => (scope === "main" ? g.main : `${g.main}|${g.sub}`)));
+    rows = rows.filter((r) =>
+      keys.has(scope === "main" ? String(r.lngMainGroup) : `${r.lngMainGroup}|${r.lngSubGroup}`)
+    );
+    what = `${[...new Set(hits.map((g) => g.name))].join(", ")} ${label} 메뉴`;
+  } else if (scope === "name") {
+    if (!t) return endAiKdsBulk("KDS출력을 바꿀 메뉴 이름에 들어간 말을 말씀해 주세요. 예: 라떼 들어간 메뉴 KDS 2로", "[KDS 일괄] 이름 조건 없음");
+    const terms = [t, ...(edit.targetAliases || []).map(normAiText).filter((a) => a && a !== t)];
+    rows = rows.filter((r) => aiMenuNameHit(r, terms));
+    what = `이름에 '${target}' 들어간 메뉴`;
+  }
+  if (from >= 0) {
+    rows = rows.filter((r) => Number(aiKdsText(r.lngKDS)) === from);
+    what += ` 가운데 지금 KDS출력 ${from}인 메뉴`;
+  }
+  // 빼 달라고 한 말: 한 글자는 메뉴명이 그 글자로 시작할 때, 두 글자 이상은 메뉴명에 들어 있을 때 뺀다
+  const excepts = (edit.targetExcept || []).map((x) => String(x ?? "").replace(/\s+/g, "").toLowerCase()).filter(Boolean);
+  if (excepts.length > 0) {
+    rows = rows.filter((r) => {
+      const name = String(r.strName ?? "").replace(/\s+/g, "").toLowerCase();
+      return !excepts.some((x) => (x.length === 1 ? name.startsWith(x) : name.includes(x)));
+    });
+    what += ` (제외: ${(edit.targetExcept || []).join(", ")})`;
+  }
+  // 메뉴 목록에 같은 메뉴코드가 두 줄 이상 있는 경우가 있어 메뉴코드마다 한 번만 센다
+  const seenCodes = new Set();
+  rows = rows.filter((r) => {
+    const code = String(r.lngCode);
+    if (seenCodes.has(code)) return false;
+    seenCodes.add(code);
+    return true;
+  });
+  if (rows.length === 0) return endAiKdsBulk(`${what}가 없습니다. 조건을 다시 말씀해 주세요.`, `[KDS 일괄] 대상 없음: ${what}`);
+  const items = rows
+    .filter((r) => Number(aiKdsText(r.lngKDS)) !== to)
+    .map((r) => ({ code: String(r.lngCode), name: String(r.strName ?? ""), before: aiKdsText(r.lngKDS) }));
+  const same = rows.length - items.length;
+  if (items.length === 0) {
+    return endAiKdsBulk(`${what} ${rows.length}개는 모두 이미 KDS출력 ${to}입니다. 바꿀 내용이 없습니다.`, `[KDS 일괄] ${what}: 모두 이미 ${to}`);
+  }
+  const seq = ++aiEditSeq;
+  aiEditPending.value = { seq, row: { lngCode: "", strName: `메뉴 ${items.length}개` }, changes: {}, kdsBulk: { to, what, items } };
+  const shown = items.slice(0, AI_KDS_SHOW_ROWS);
+  const editRows = shown.map((i) => ({ label: `[${i.code}] ${i.name}`, before: i.before, after: String(to) }));
+  if (items.length > shown.length) editRows.push({ label: `외 ${items.length - shown.length}개`, before: "", after: "" });
+  const storeName = !isStoreImageFeatureEnabled.value && clickedStoreNm.value ? String(clickedStoreNm.value) : "";
+  const warns = items.length >= 20 ? [`확인: 메뉴 ${items.length}개의 KDS출력을 한 번에 바꿉니다.`] : [];
+  aiChatMessages.value.push({
+    role: "assistant",
+    content:
+      `${storeName ? `${storeName}의 ` : ""}${what} ${items.length}개의 KDS출력을 ${aiKdsTo(to)} 바꿉니다.` +
+      (same > 0 ? ` 이미 KDS출력 ${to}인 메뉴 ${same}개는 뺐습니다.` : "") +
+      " 수정 저장을 누르면 모두 바로 저장됩니다.",
+    editRows,
+    editWarns: warns,
+    editSeq: seq,
+    local: true,
+  });
+  aiChatStep.value = "editConfirm";
+  return `[KDS 일괄 확인 대기] ${what} ${items.length}개: KDS출력 → ${to}${same > 0 ? ` (이미 ${to}인 ${same}개 뺌)` : ""}`;
+};
+// 일괄 저장: 메뉴 목록의 그 행들에 값을 넣고 기존 저장 로직(확인창 없이)으로 한 번에 저장
+const saveAiKdsBulk = async () => {
+  if (blockCommonMenuEdit()) return; // 매장 계정 + 공통 메뉴는 조회만
+  const pending = aiEditPending.value;
+  if (aiChatStep.value !== "editConfirm" || !pending?.kdsBulk || aiChatLoading.value) return;
+  if (aiStoreGuardFails()) return;
+  pushAiChatLocal("user", "수정 저장");
+  if (hasAiUnsavedChanges()) {
+    pushAiChatLocal("assistant", AI_EDIT_BLOCK_TEXT, true);
+    scrollAiChatLog();
+    return;
+  }
+  const { to, what, items } = pending.kdsBulk;
+  aiChatLoading.value = true;
+  let saved = false;
+  let failText = "";
+  const done = [];
+  try {
+    const rows = [];
+    for (const it of items) {
+      const current = (rowData.value || []).find((r) => String(r.lngCode) === it.code);
+      if (!current) continue;
+      rows.push({ ...current, lngKDS: String(to) });
+      done.push(it);
+    }
+    if (done.length === 0) {
+      failText = "메뉴 목록에서 대상 메뉴를 찾지 못했습니다. 다시 조회한 뒤 말씀해 주세요.";
+    } else {
+      await saveMenuRows(groupCd.value, nowStoreCd.value, rows);
+      saved = true;
+    }
+  } catch (error) {
+    failText = `저장하지 못했습니다. (${error?.message || "오류"}) 잠시 후 다시 시도해 주세요.`;
+  } finally {
+    aiChatLoading.value = false;
+  }
+  if (!saved) {
+    pushAiChatLocal("assistant", failText, true);
+    scrollAiChatLog();
+    focusAiChatInput();
+    return;
+  }
+  // 변경 기록: 메뉴마다 남긴다 (바뀐 값은 비고에. 10개씩 나눠 보낸다)
+  aiChatLoading.value = true;
+  try {
+    for (let i = 0; i < done.length; i += 10) {
+      await Promise.all(
+        done
+          .slice(i, i + 10)
+          .map((it) => writeAiMenuLog("UPDATE", it.code, "", `AI KDS출력 일괄 변경(모바일) ${it.before} → ${to} (${what})`))
+      );
+    }
+  } finally {
+    aiChatLoading.value = false;
+  }
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  aiAssistHistory.value = [];
+  const missed = items.length - done.length;
+  pushAiChatLocal(
+    "assistant",
+    `메뉴 ${done.length}개의 KDS출력을 ${aiKdsTo(to)} 바꿨습니다.` +
+      (missed > 0 ? ` 메뉴 목록에서 찾지 못한 ${missed}개는 바꾸지 않았습니다.` : "") +
+      " 포스·KDS에는 수신받은 뒤 반영됩니다.",
+    true
+  );
+  aiChatSavedAndIdle.value = true;
+  emit("saved", done[0].code);
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+
 // 수정 요청 처리 (반환값은 대화 기록용 요약)
 const startAiEdit = (edit) => {
   // 품절·판매 재개·미노출 요청은 품절 처리로 넘긴다 (2026-12-09)
   // 이미 등록된 메뉴의 메뉴키 추가·삭제·위치 조회 (2026-12-09)
   if (String(edit?.keyAction ?? "").trim()) return startAiKey(edit);
   if (String(edit?.soldStatus ?? "").trim()) return startAiSold(edit);
+  // KDS출력 일괄 변경: 전체·대분류·소분류·이름 포함·지금 KDS 값으로 고른 메뉴 (2026-12-24)
+  if (isAiKdsBulk(edit)) return startAiKdsBulk(edit);
   aiEditWarnIn = readAiEditWarn(edit);
   const changes = readAiEditChanges(edit);
   const ask = readAiEditAsk(edit);
@@ -5879,6 +6420,7 @@ const prepareAiEdit = (row, changes, ask = []) => {
     delete c.lngTax;
   }
   if (c.blnInactive !== undefined && isAiInactive(row) === (c.blnInactive === "1")) delete c.blnInactive;
+  if (c.lngKDS !== undefined && aiKdsText(row.lngKDS) === aiKdsText(c.lngKDS)) delete c.lngKDS;
 
   aiEditPending.value = { seq: ++aiEditSeq, row, changes: c, nameWarn: c.strName !== undefined ? nameWarn : null };
   const title = `[${row.lngCode}] ${row.strName}`;
@@ -5909,15 +6451,30 @@ const prepareAiEdit = (row, changes, ask = []) => {
         .map((f) => (askList.length > 1 ? `${f.label} ` : "") + aiEditFieldText(f.key, row))
         .join(", ");
       pushAiChatLocal("assistant", `${title} 메뉴의 새 ${names}${aiObjParticle(names)} 말씀해 주세요. (지금: ${now})`);
+      // 한 항목의 새 값을 물었으면 다음 답(값만)은 화면이 바로 받는다 (handleAiEditAskValue, 2026-12-23)
+      aiEditPending.value.askWait = askList.map((f) => f.key);
+      aiEditPending.value.askStore = String(nowStoreCd.value ?? "");
       return `[수정 준비] ${title}: ${names} 새 값 대기`;
     }
     aiChatStep.value = "intent";
     // 말한 값이 모두 지금 값과 같으면 그렇다고 알린다 (같은 질문만 되풀이하지 않게)
     const askedSame = Object.keys(changes || {}).length > 0 && notes.length === 0;
+    // 같은 값이면 어느 매장의 지금 값인지 함께 알린다 (2026-12-23 #3586: 다른 매장을 바꾸려던 것을 알아채지 못해 같은 말을 되풀이함)
+    const sameFields = AI_EDIT_FIELDS.filter((f) => changes?.[f.key] !== undefined);
+    const sameStore = !isStoreImageFeatureEnabled.value && clickedStoreNm.value ? String(clickedStoreNm.value) : "";
+    let sameText = "";
+    if (askedSame && sameFields.length > 0) {
+      sameText =
+        (sameStore ? `${sameStore}의 ` : "") +
+        `${title} 메뉴는 지금도 ${sameFields.map((f) => `${f.label} ${aiEditFieldText(f.key, row)}`).join(", ")}입니다.` +
+        (sameStore ? " 다른 매장의 메뉴라면 매장을 바꾼 뒤 다시 말씀해 주세요." : "") +
+        " ";
+    } else if (askedSame) {
+      sameText = "말씀하신 값이 지금 값과 같습니다. ";
+    }
     pushAiChatLocal(
       "assistant",
-      (askedSame ? "말씀하신 값이 지금 값과 같습니다. " : "") +
-        `${title} 메뉴에서 바꿀 내용을 말씀해 주세요. (메뉴명·판매가·대분류·소분류·과세구분·사용여부)`
+      sameText + `${title} 메뉴에서 바꿀 내용을 말씀해 주세요. (메뉴명·판매가·대분류·소분류·과세구분·사용여부·KDS출력)`
     );
     return `[수정 준비] ${title}: 바꿀 내용 대기`;
   }
@@ -6005,6 +6562,7 @@ const cancelAiEdit = () => {
 // 수정 저장: 메뉴 목록에서 그 행을 선택하고(상세정보 표시) 값을 그리드에 넣은 뒤 기존 저장 로직(확인창 없이)으로 저장
 // [모바일] 수정 저장: 조회한 메뉴 행 전체에서 바꾼 항목만 바꿔 저장한다 (웹은 그리드 행을 바꾼 뒤 저장 버튼)
 const saveAiEdit = async () => {
+  if (aiEditPending.value?.kdsBulk) return saveAiKdsBulk();
   if (aiEditPending.value?.key) return saveAiKey();
   if (aiEditPending.value?.sold) return saveAiSold();
   if (blockCommonMenuEdit()) return; // 매장 계정 + 공통 메뉴는 조회만
@@ -6061,6 +6619,7 @@ const AI_EDIT_FIELD_WORDS = [
   { re: /^소분류$/, field: "lngSubGroup" },
   { re: /^(과세구분|과세여부|면세여부)$/, field: "lngTax" },
   { re: /^사용여부$/, field: "blnInactive" },
+  { re: /^kds(출력|값|설정)?$/i, field: "lngKDS" },
 ];
 const aiEditFieldOnly = (text) => {
   const base = String(text || "")
@@ -6097,6 +6656,7 @@ const askAiEditField = (pending, field, text) => {
       lngPrice: "새 판매가를 숫자로 입력해 주세요. (예: 12000)",
       lngTax: "과세 또는 면세로 입력해 주세요.",
       blnInactive: "사용 또는 미사용으로 입력해 주세요.",
+      lngKDS: `새 KDS출력 값을 숫자로 입력해 주세요. (0~${AI_KDS_MAX})`,
     }[field];
     pushAiChatLocal("assistant", `${ask} (지금: ${now})`);
   }
@@ -6132,6 +6692,10 @@ const answerAiEditValue = (pending, text) => {
   if (field === "blnInactive") {
     if (/미사용|사용\s*안/.test(t)) changes = { blnInactive: "1" };
     else if (/^사용/.test(t)) changes = { blnInactive: "0" };
+  }
+  if (field === "lngKDS") {
+    const m = t.replace(/\s+/g, "").match(/^(?:kds(?:출력)?)?(\d{1,2})(?:번|으로|로)?$/i);
+    if (m && Number(m[1]) <= AI_KDS_MAX) changes = { lngKDS: String(Number(m[1])) };
   }
   if (!changes && /^(취소|그만|아니)/.test(t)) {
     pushAiChatLocal("user", t);
@@ -6315,7 +6879,7 @@ const sendAiAssist = async (text, keepStep = "", fromQueue = false) => {
       aiAssistHistory.value = [...history, { role: "assistant", content: noKey }];
       return;
     }
-    if (isCommonMenuReadOnly.value && (intent === "register" || intent === "edit") && !storeKeyEdit && !storeSoldEdit) {
+    if (isCommonMenuReadOnly.value && (intent === "register" || intent === "edit" || intent === "groupAdd") && !storeKeyEdit && !storeSoldEdit) {
       aiEditPending.value = null;
       pushAiChatLocal("assistant", COMMON_MENU_READONLY_TEXT.value, true);
       aiAssistHistory.value = [...history, { role: "assistant", content: COMMON_MENU_READONLY_TEXT.value }];
@@ -6341,6 +6905,23 @@ const sendAiAssist = async (text, keepStep = "", fromQueue = false) => {
       } else {
         startAiRegister();
       }
+      return;
+    }
+    // 대분류·소분류 새로 만들기 (2026-12-18, #3464 '이벤트 대그룹 신규 생성'). 소분류인데 대분류를 말하지 않았으면 대분류부터 고르게 한다
+    if (intent === "groupAdd") {
+      aiEditPending.value = null;
+      if (!fromQueue) aiEditQueue = [];
+      const newMain = String(res.data.NEW_MAIN_NAME || "").trim();
+      const newSub = String(res.data.NEW_SUB_NAME || "").trim();
+      let groupSummary;
+      if (!newMain && !newSub) {
+        groupSummary = "만들 분류 이름을 말씀해 주세요. 예: '이벤트 대분류 만들어 줘', 'HOT BEVERAGE에 시즌 소분류 만들어 줘'";
+        pushAiChatLocal("assistant", groupSummary, true);
+        aiChatStep.value = "intent";
+      } else {
+        groupSummary = handleAiNewGroup(newSub ? "SUB" : "MAIN", newSub || newMain, null, "assist", String(res.data.SEARCH?.mainGroup ?? ""));
+      }
+      aiAssistHistory.value = [...history, { role: "assistant", content: groupSummary || "처리했습니다." }];
       return;
     }
     let summary;
@@ -6932,6 +7513,7 @@ const openAiChat = () => {
 };
 
 const resetAiChat = () => {
+  aiChatWantKey.value = false;
   aiChatMessages.value = [];
   aiChatItems.value = [];
   aiChatText.value = "";
@@ -6979,21 +7561,74 @@ const onAiChatEnter = (e) => {
   sendAiChat();
 };
 
+// 수정할 항목의 새 값을 물은 뒤 값만 답하면 AI 를 거치지 않고 화면이 바로 받는다 (2026-12-23 #3576)
+//  AI 가 앞 대화(다른 매장에서 같은 이름으로 바꾼 기록)를 보고 '지금 메뉴명과 같습니다'라고 잘못 답해 저장하지 못했다
+//  받은 값은 지금처럼 변경 전/후 확인 표로 보여 주고 [수정 저장]을 눌러야 저장된다. 같은 값인지는 지금 매장의 목록 값과 비교한다
+//  다른 요청으로 보이는 말, 자모만 따로 남은 글자(오타 확인 필요), 숫자가 아닌 판매가는 지금처럼 AI 로 보낸다
+const AI_EDIT_ASK_CMD_RE = /변경|바꿔|바꾸|바꿀|수정|등록|삭제|취소|그만|품절|메뉴키|조회|찾아|보여|매출|아니|말고/;
+const handleAiEditAskValue = (text) => {
+  const p = aiEditPending.value;
+  if (aiChatStep.value !== "intent" || !p || !p.row || !Array.isArray(p.askWait) || p.askWait.length !== 1) return false;
+  const t = String(text ?? "").trim();
+  if (!t || AI_EDIT_ASK_CMD_RE.test(t)) return false;
+  const key = p.askWait[0];
+  let value = "";
+  if (key === "strName") {
+    if (t.length > 50 || /^\d+$/.test(t) || /[ㄱ-ㅎㅏ-ㅣ]/.test(t)) return false;
+    value = t;
+  } else if (key === "lngPrice") {
+    const m = t.replace(/[\s,]/g, "").match(/^(\d{1,9})원?$/);
+    if (!m) return false;
+    value = String(Number(m[1]));
+  } else {
+    return false;
+  }
+  // 물은 뒤 매장을 바꿨으면 받지 않는다. 지금 매장의 목록에서 같은 메뉴를 다시 찾는다 (없으면 AI 로 보낸다)
+  if (String(nowStoreCd.value ?? "") !== String(p.askStore ?? "")) return false;
+  const row = aiMenuRows().find((r) => String(r.lngCode) === String(p.row.lngCode));
+  if (!row) return false;
+  pushAiChatLocal("user", t);
+  const summary = prepareAiEdit(row, { ...p.changes, [key]: value }, []);
+  // 대화 기록은 user/assistant 쌍으로 붙인다 (다음 질문을 AI 에 보낼 때 앞 대화로 쓴다)
+  aiAssistHistory.value = [
+    ...aiAssistHistory.value,
+    { role: "user", content: t },
+    { role: "assistant", content: summary },
+  ].slice(-(AI_ASSIST_MAX_MESSAGES - 1));
+  return true;
+};
+
 const sendAiChat = async () => {
   const text = aiChatText.value.trim();
   if (text === "" || aiChatLoading.value) return;
+  if (AI_CHAT_WANT_KEY_RE.test(text)) aiChatWantKey.value = true;
   if (aiStoreGuardFails()) return;
   // 저장 뒤 새 대화를 시작했으면 닫아도 초기화하지 않는다
   aiChatSavedAndIdle.value = false;
   // 시작(작업 판단)·조회·질문·메뉴 수정 단계는 chatAssist 로 처리한다 (등록 단계는 아래 기존 chatMenu 흐름)
   if (["intent", "editPick", "editMain", "editSub", "editValue", "editConfirm", "soldPick"].includes(aiChatStep.value)) {
     aiChatText.value = "";
+    if (handleAiEditAskValue(text)) {
+      scrollAiChatLog();
+      focusAiChatInput();
+      return;
+    }
+    // AI 로 보낸 뒤에는 값만 받는 대기를 끝낸다 (나중에 입력한 숫자를 엉뚱한 메뉴의 값으로 받지 않게)
+    if (aiEditPending.value) delete aiEditPending.value.askWait;
     await sendAiAssist(text);
     scrollAiChatLog();
     focusAiChatInput();
     return;
   }
   // 등록 중(메뉴명~소분류·확인)에 조회·질문을 하면 도우미로 답한 뒤 같은 등록 단계로 돌아온다
+  if (["price", "main", "sub", "confirm"].includes(aiChatStep.value) && AI_CHAT_WANT_KEY_RE.test(text) && !/\d/.test(text)) {
+    aiChatText.value = "";
+    pushAiChatLocal("user", text);
+    pushAiChatLocal("assistant", "등록을 마치면 이 메뉴의 메뉴키 설정을 이어서 진행합니다.\n" + AI_REGISTER_REASK[aiChatStep.value], true);
+    scrollAiChatLog();
+    focusAiChatInput();
+    return;
+  }
   if (AI_REGISTER_REASK[aiChatStep.value] && AI_SIDE_ASK_RE.test(text)) {
     aiChatText.value = "";
     await sendAiAssist(text, aiChatStep.value);
@@ -7020,6 +7655,10 @@ const sendAiChat = async () => {
     (aiChatStep.value === "optionGroup" && handleAiChatOptionGroupInput(text)) ||
     (aiChatStep.value === "multiLang" && handleAiChatMultiLangInput(text)) ||
     (aiChatStep.value === "detailAsk" && handleAiChatDetailAskInput(text)) ||
+    (aiChatStep.value === "newGroup" && (await handleAiNewGroupAnswer(text))) ||
+    (aiChatStep.value === "keyRegAsk" && handleAiKeyRegAnswer(text)) ||
+    (aiChatStep.value === "newGroupMain" && handleAiNewGroupMainInput(text)) ||
+    (aiChatStep.value === "newGroupName" && handleAiNewGroupNameInput(text)) ||
     (aiChatStep.value === "final" && handleAiChatFinalInput(text)) ||
     (aiChatStep.value === "settingRef" && handleAiChatSettingRefInput(text)) ||
     (["menuKeyStore", "menuKeyScreen", "menuKeyCell"].includes(aiChatStep.value) && handleAiChatMenuKeyInput(text)))
@@ -7105,6 +7744,14 @@ const sendAiChat = async () => {
         aiAssistHistory.value = hist;
       }
       await sendAiAssist(text);
+      return;
+    }
+    // 목록에 없는 대분류·소분류 이름: 새로 만들지 묻고, 만들면 그 분류를 고른 것처럼 이어서 보낸다 (2026-12-18)
+    // 작성 중인 메뉴의 값은 그대로 둔다 (수정 요청 중이면 기존 흐름대로 다시 고르게 함)
+    const newMainName = String(res.data.NEW_MAIN_NAME || "").trim();
+    const newSubName = String(res.data.NEW_SUB_NAME || "").trim();
+    if (!editFromStep && (newMainName || newSubName)) {
+      handleAiNewGroup(newSubName ? "SUB" : "MAIN", newSubName || newMainName, prevCurrent);
       return;
     }
     // 서버로 다시 보낼 때는 한 메시지(content), 화면에는 확인·질문 두 말풍선(parts)
@@ -7235,11 +7882,12 @@ const sendAiChat = async () => {
         pushAiChatLocal(
           "assistant",
           aiChatStep.value === "main"
-            ? "등록된 대분류가 없습니다. 대분류코드등록 화면에서 대분류를 먼저 등록해 주세요."
-            : "선택한 대분류에 등록된 소분류가 없습니다. 소분류를 먼저 등록하거나 다른 대분류를 말씀해 주세요.",
+            ? "등록된 대분류가 없습니다. 새로 만들 대분류 이름을 입력해 주세요."
+            : "선택한 대분류에 등록된 소분류가 없습니다. 새로 만들 소분류 이름을 입력하거나 다른 대분류를 말씀해 주세요.",
           true
         );
-      } else if (choices.length === 1) {
+      } else if (choices.length === 1 && !aiChatNewGroupKind.value) {
+        // 선택지가 하나뿐이면 자동 선택. 단 '+ 신규 추가'가 함께 보이는 단계(등록 대화의 대분류·소분류)는 새로 만들 수도 있으므로 고르게 둔다 (2026-12-21)
         pushAiChatLocal(
           "assistant",
           `${label}가 하나뿐이라 '[${choices[0].code}] ${choices[0].name}'(으)로 자동 선택합니다.`,
@@ -7401,7 +8049,7 @@ const lastAssistantReply = () => {
 };
 // 지금 화면에 보이는 선택지 이름 (분류·옵션 선택 단계만)
 const currentChoiceNames = () =>
-  ["main", "sub", "optionGroup", "settingRef", "editMain", "editSub"].includes(aiChatStep.value)
+  ["main", "sub", "optionGroup", "settingRef", "editMain", "editSub", "newGroupMain"].includes(aiChatStep.value)
     ? aiChatGroupChoices.value.map((c) => String(c.name || c.code || "").trim())
     : [];
 // 도우미 창 입력창이 쓸 상태: 답을 기다리는 중인지, 지금 단계의 입력 안내, 말풍선 수(아래로 내리기용)
@@ -8029,6 +8677,27 @@ defineExpose({ sendText, pickChoice });
 
 .mst003-chat-choice:hover {
   color: var(--m-violet-text, #6d28d9);
+}
+
+/* 분류 선택 목록의 '+ 대분류/소분류 신규 추가' (등록 계열이라 연두, 2026-12-21). 밝은·어두운 화면에서 같은 색 */
+.mst003-chat-choice.mst003-chat-choice-new {
+  margin-top: 0.3rem;
+  padding: 0.2rem 0.6rem;
+  width: fit-content;
+  border: 1px dashed #65a30d;
+  border-radius: 0.375rem;
+  background-color: #f7fee7;
+  color: #3f6212;
+  font: inherit;
+  font-weight: 600;
+}
+.mst003-chat-choice.mst003-chat-choice-new:hover:not(:disabled) {
+  background-color: #ecfccb;
+  color: #365314;
+}
+.mst003-chat-choice.mst003-chat-choice-new:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* 등록할 메뉴 표: 대화창보다 넉넉하게 (대화창은 남는 높이를 씀) */
