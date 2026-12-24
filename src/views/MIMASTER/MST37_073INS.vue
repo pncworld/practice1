@@ -148,6 +148,38 @@
           <!-- 상품 기본정보 -->
           <div v-show="tab === 'basic'" class="tp-form">
             <div class="tp-form__row">
+              <label class="tp-form__label">메뉴 이미지</label>
+              <div class="tp-form__field">
+                <img v-if="cur.imageFile && !imgBroken" :src="menuImageUrl" class="tp-menu-img" alt="메뉴 이미지" @error="imgBroken = true" />
+                <span v-else class="text-sm text-gray-500">등록된 이미지가 없습니다.</span>
+                <div v-if="!nameReadOnly" class="mt-1">
+                  <button type="button" class="whitebutton" @click="imgInput && imgInput.click()">
+                    {{ cur.imageFile ? "이미지 바꾸기" : "이미지 등록" }}
+                  </button>
+                  <input ref="imgInput" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" class="hidden" @change="onImagePicked" />
+                </div>
+                <p class="tp-note">
+                  PNG · JPG. 고르면 1792×1344 크기(비율 유지, 빈 곳은 흰색)의 JPG 로 맞춰 바로 올립니다. 위 [저장]과는 따로 저장됩니다.
+                  메뉴 코드 등록의 이미지와 같은 파일입니다. 이미지를 없애는 것은 메뉴 코드 등록에서 합니다.
+                </p>
+              </div>
+            </div>
+            <div class="tp-form__row">
+              <label class="tp-form__label">메뉴명 번역</label>
+              <div class="tp-form__field">
+                <div v-for="l in NAME_LANGS" :key="'nm' + l.id" class="tp-name-row">
+                  <span class="tp-name-row__lang">{{ l.label }}</span>
+                  <input v-model="f.nameTr[l.id]" type="text" maxlength="100" class="tp-input flex-1" :disabled="!nameReady || nameReadOnly" />
+                </div>
+                <p v-if="nameError" class="tp-warn-text">{{ nameError }}</p>
+                <p class="tp-note">
+                  외국어를 고른 손님에게 보이는 메뉴명입니다. 비워 두면 한국어 메뉴명이 나옵니다. 다국어관리 화면의 메뉴명과 같은 값입니다.
+                  <template v-if="isCommonMenu"> 브랜드 공통 메뉴라 모든 매장에 함께 적용됩니다.</template>
+                  <template v-if="nameReadOnly"> 매장 계정에서는 볼 수만 있습니다.</template>
+                </p>
+              </div>
+            </div>
+            <div class="tp-form__row">
               <label class="tp-form__label">상품 정가</label>
               <div class="tp-form__field">
                 <input v-model.trim="f.listPrice" v-bind="numAttr(f.listPrice)" class="!w-28" /> 원
@@ -415,6 +447,110 @@
             </p>
           </div>
 
+          <!-- 옵션 (매장별 옵션메뉴 설정과 같은 값) -->
+          <div v-show="tab === 'option'" class="tp-form">
+            <p v-if="!isCommonMenu" class="tp-note">브랜드 공통 메뉴를 쓰지 않는 매장은 옵션 관리 화면에서 옵션을 고칩니다.</p>
+            <p v-else-if="!optReady" class="tp-note">{{ optMsg || "옵션 정보를 불러오지 못했습니다. 다시 조회하세요." }}</p>
+            <p v-else-if="!optChainCd" class="tp-note">
+              이 메뉴에는 선택연결 번호가 없어 옵션을 넣을 수 없습니다. 메뉴 코드 등록의 [옵션그룹선택]에서 선택연결을 먼저 지정하세요.
+            </p>
+            <template v-else>
+              <div class="tp-line mb-2">
+                <span class="font-semibold">선택연결 {{ optChainCd }}</span>
+                <span class="tp-opt-badge" :class="'is-' + (optChainSrc || 'X')">
+                  {{ optChainSrc === "S" ? "이 매장에서 고침" : optChainSrc === "C" ? "공통 그대로" : "구성 없음" }}
+                </span>
+                <span class="flex-1"></span>
+                <button type="button" class="tp-btn" :disabled="optDraft.length >= OPT_MAX_GROUPS" @click="optAddNew">+ 새 옵션그룹</button>
+                <button type="button" class="tp-btn" :disabled="!optCanReset" @click="optReset">공통으로 되돌리기</button>
+              </div>
+              <p v-if="optSameMenus.length > 1" class="tp-warn-text mb-2">
+                같은 선택연결을 쓰는 메뉴 {{ optSameMenus.length }}개에 함께 적용됩니다:
+                {{ optSameMenus.slice(0, 8).map((m) => m.strName).join(", ") }}{{ optSameMenus.length > 8 ? " 외" : "" }}
+              </p>
+              <div class="tp-line mb-2">
+                <select v-model="optAddGroupCd" class="tp-input w-[24rem]">
+                  <option value="">이미 있는 옵션그룹 선택</option>
+                  <option v-for="g in optGroupCandidates" :key="g.lngCode" :value="g.lngCode">
+                    {{ g.lngCode }} {{ g.strName }} ({{ g.strSrc === "S" ? "매장" : "공통" }}, 메뉴 {{ g.menus.length }}개)
+                  </option>
+                </select>
+                <button type="button" class="tp-btn" @click="optAddExisting">추가</button>
+              </div>
+              <p v-if="optDraft.length === 0" class="tp-empty !py-4">옵션그룹이 없습니다. 이 매장에서는 이 메뉴에 옵션이 나오지 않습니다.</p>
+
+              <div v-for="(n, gi) in optDraft" :key="n.uid" class="tp-opt">
+                <div class="tp-line">
+                  <span class="w-6 text-center text-gray-500">{{ gi + 1 }}</span>
+                  <span class="tp-opt-badge" :class="'is-' + n.src">
+                    {{ n.src === "N" ? "새 그룹" : n.src === "S" ? "매장 전용 " + n.code : n.missing ? "없는 그룹 " + n.code : "공통 " + n.code }}
+                  </span>
+                  <span v-if="optNodeChanged(n) && n.src === 'C'" class="tp-warn-text">저장하면 이 매장 전용으로 복사됩니다 (번역도 함께 복사)</span>
+                  <span class="flex-1"></span>
+                  <button type="button" class="tp-btn tp-btn--sm" :disabled="gi === 0" @click="optMove(optDraft, gi, -1)">▲</button>
+                  <button type="button" class="tp-btn tp-btn--sm" :disabled="gi === optDraft.length - 1" @click="optMove(optDraft, gi, 1)">▼</button>
+                  <button type="button" class="tp-btn tp-btn--sm" @click="optDraft.splice(gi, 1)">그룹 빼기</button>
+                </div>
+                <template v-if="!n.missing">
+                  <div class="tp-line mt-1">
+                    <span class="tp-opt__lbl">옵션그룹명</span>
+                    <input v-model="n.name" type="text" maxlength="50" class="tp-input flex-1" :class="{ 'is-error': !String(n.name || '').trim() }" />
+                    <label class="tp-check ml-2"><input type="radio" v-model="n.mustSel" :value="1" />필수</label>
+                    <label class="tp-check"><input type="radio" v-model="n.mustSel" :value="0" />선택</label>
+                    <span class="ml-2">선택 개수</span>
+                    <input
+                      v-model="n.multiple"
+                      type="text"
+                      inputmode="numeric"
+                      maxlength="2"
+                      class="tp-input w-14 text-right"
+                      :class="{ 'is-error': optMultipleBad(n) }"
+                      @input="n.multiple = String(n.multiple).replace(/[^0-9]/g, '')" />
+                  </div>
+                  <p v-if="optMultipleBad(n)" class="tp-warn-text">
+                    필수 그룹의 선택 개수는 1 이상이어야 합니다. 0 이면 태블릿에서 고를 수 없어 이 메뉴를 주문하지 못합니다.
+                  </p>
+                  <div class="tp-line mt-1">
+                    <span class="tp-opt__lbl">그룹명 번역</span>
+                    <template v-for="l in NAME_LANGS" :key="l.id">
+                      <span class="text-gray-500">{{ LANG_SHORT[l.id] }}</span>
+                      <input v-model="n.tr[l.id]" type="text" maxlength="50" class="tp-input flex-1" :disabled="n.src === 'C' && !optNodeChanged(n)" />
+                    </template>
+                  </div>
+                  <p v-if="n.src === 'C' && !optNodeChanged(n)" class="tp-note">공통 옵션그룹의 번역은 옵션 관리 화면의 [번역]에서 고칩니다.</p>
+                  <p v-if="n.src === 'S' && optOtherUse(n.code)" class="tp-warn-text">
+                    이 매장 전용 그룹은 다른 선택연결 {{ optOtherUse(n.code) }}곳에서도 쓰여, 고치면 함께 바뀝니다.
+                  </p>
+                  <div class="tp-line mt-1">
+                    <span class="tp-opt__lbl">옵션 메뉴</span>
+                    <input v-model="n.find" type="text" class="tp-input w-32" placeholder="코드·이름 검색" />
+                    <select v-model="n.add" class="tp-input flex-1">
+                      <option value="">메뉴 선택 ({{ optMenuCandidates(n).length }}개)</option>
+                      <option v-for="m in optMenuCandidates(n).slice(0, 300)" :key="m.lngCode" :value="m.lngCode" :disabled="n.menus.includes(m.lngCode)">
+                        {{ m.lngCode }} {{ m.strName }} ({{ formatPrice(m.lngPrice) }}원)
+                      </option>
+                    </select>
+                    <button type="button" class="tp-btn" @click="optAddMenu(n)">추가</button>
+                  </div>
+                  <div v-for="(mc, i) in n.menus" :key="mc" class="tp-line tp-memberrow">
+                    <span class="w-6 text-center text-gray-500">{{ i + 1 }}</span>
+                    <span class="flex-1 min-w-0 truncate">{{ mc }} {{ optMenuName(mc) }}</span>
+                    <span v-if="optMenuOff(mc)" class="tp-warn-text">{{ optMenuOff(mc) }}</span>
+                    <span class="text-gray-500">{{ formatPrice(optMenuMap.get(mc)?.lngPrice ?? 0) }}원</span>
+                    <button type="button" class="tp-btn tp-btn--sm" :disabled="i === 0" @click="optMove(n.menus, i, -1)">▲</button>
+                    <button type="button" class="tp-btn tp-btn--sm" :disabled="i === n.menus.length - 1" @click="optMove(n.menus, i, 1)">▼</button>
+                    <button type="button" class="tp-btn tp-btn--sm" @click="n.menus.splice(i, 1)">빼기</button>
+                  </div>
+                  <p v-if="n.menus.length === 0" class="tp-note">옵션 메뉴가 없습니다.</p>
+                </template>
+              </div>
+              <p class="tp-note">
+                옵션그룹 20개, 그룹마다 옵션 메뉴 21개까지 넣을 수 있습니다. 미사용 메뉴는 고를 수 없습니다. 위 [저장]을 눌러야 저장되고, POS 에서 마스터를
+                다시 받으면 태블릿에 반영됩니다. 매장별 옵션메뉴 설정 화면과 같은 값이며, 태블릿 메뉴판에만 배치한 메뉴도 여기서 고칠 수 있습니다.
+              </p>
+            </template>
+          </div>
+
           <!-- 팝업정보 -->
           <div v-show="tab === 'popup'" class="tp-form">
             <div class="tp-form__row">
@@ -553,6 +689,13 @@ import {
   tpSaveLinks,
   tpSaveOrder,
   tpSaveText,
+  getMultiLingual2,
+  saveMultiLang,
+  tpSaveMenuImageName,
+  uploadFile,
+  getStoreOptionData,
+  saveStoreOption,
+  resetStoreOption,
 } from "@/api/master";
 import { TP_LANGS, checkTpText, filterTpMenus, formatPrice, isRealStore, isTpNumber, loadTpMenus, textStoreOf } from "./MST37_tpCommon";
 import IdlePanel from "./MST37_tpIdlePanel.vue";
@@ -565,6 +708,7 @@ const TABS = [
   { key: "basic", label: "상품 기본정보" },
   { key: "detail", label: "상품 상세정보" },
   { key: "notice", label: "상품 고시정보" },
+  { key: "option", label: "옵션" },
   { key: "rcmd", label: "추천상품" },
   { key: "popup", label: "팝업정보" },
 ];
@@ -739,6 +883,7 @@ const searchButton = async () => {
 
     loadedStore.value = storeCd.value;
     searched.value = true;
+    await loadOptions();
     const again = cur.value && menus.value.find((m) => m.menuCd === cur.value.menuCd);
     cur.value = null;
     if (again) openMenu(again);
@@ -789,6 +934,7 @@ const lang = ref(0);
 const addGroupCd = ref("");
 const blankLang = () => ({ 6: "", 9: "", 10: "", 11: [], 13: [] });
 const f = reactive({
+  nameTr: { 1: "", 2: "", 4: "" },
   spicy: 0,
   tags: [],
   adult: false,
@@ -812,7 +958,7 @@ const f = reactive({
   rcmdUse: false,
   links: [],
 });
-const orig = reactive({ disp: "", order: "", text: "", link: "" });
+const orig = reactive({ disp: "", order: "", text: "", link: "", name: "" });
 
 const splitRows = (s) =>
   String(s || "")
@@ -872,10 +1018,18 @@ const keyDisp = () => dispRow().join("|") + rawNums();
 const keyOrder = () => orderRow().join("|") + rawNums();
 const keyText = () => textRows().map((r) => r[2]).join("\u0001");
 const keyLink = () => linkList().join(",");
+const keyName = () => NAME_LANGS.map((l) => String(f.nameTr[l.id] ?? "").trim()).join("\u0001");
 
 const changed = computed(() => {
-  if (!cur.value) return { disp: false, order: false, text: false, link: false };
-  return { disp: keyDisp() !== orig.disp, order: keyOrder() !== orig.order, text: keyText() !== orig.text, link: keyLink() !== orig.link };
+  if (!cur.value) return { disp: false, order: false, text: false, link: false, name: false, option: false };
+  return {
+    disp: keyDisp() !== orig.disp,
+    order: keyOrder() !== orig.order,
+    text: keyText() !== orig.text,
+    link: keyLink() !== orig.link,
+    name: nameReady.value && keyName() !== orig.name,
+    option: optReady.value && !!optChainCd.value && optSnap(optDraft.value) !== optOrigin.value,
+  };
 });
 const dirty = computed(() => Object.values(changed.value).some(Boolean));
 
@@ -923,11 +1077,184 @@ const markSaved = () => {
   orig.order = keyOrder();
   orig.text = keyText();
   orig.link = keyLink();
+  orig.name = keyName();
 };
 const openMenu = (m) => {
   cur.value = m;
   fillForm(m);
+  imgBroken.value = false;
+  nameReady.value = false;
+  f.nameTr = { 1: "", 2: "", 4: "" };
   markSaved();
+  optBuild();
+  loadNameTr(m.menuCd);
+};
+
+/* ---------- 메뉴 이미지 (보기) · 메뉴명 번역 (다국어관리 MST44_066INS 와 같은 값 : mstMultilingual 종류 1) ---------- */
+const imgBroken = ref(false);
+const imgVer = ref(0); // 같은 파일명으로 바꿔 올린 뒤 새로 읽게 함
+const menuImageUrl = computed(() =>
+  cur.value?.imageFile ? `https://www.pncapi.kr/MenuImage/Image/${cur.value.imageFile}?v=${imgVer.value}` : ""
+);
+const imgInput = ref(null);
+const IMG_W = 1792;
+const IMG_H = 1344;
+const IMG_MAX = 2 * 1024 * 1024;
+/** 메뉴 코드 등록(AI 등록)과 같은 방식 : 1792×1344 흰 바탕 JPG, 2MB 이하 */
+const fitMenuImage = (file) =>
+  new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = IMG_W;
+      canvas.height = IMG_H;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, IMG_W, IMG_H);
+      const scale = Math.min(IMG_W / img.width, IMG_H / img.height);
+      const w = Math.round(img.width * scale);
+      const h = Math.round(img.height * scale);
+      // 큰 사진은 절반씩 줄여야 뭉개지지 않음
+      let src = img;
+      let sw = img.width;
+      let sh = img.height;
+      while (sw / 2 >= w && sh / 2 >= h) {
+        const step = document.createElement("canvas");
+        step.width = Math.round(sw / 2);
+        step.height = Math.round(sh / 2);
+        const sctx = step.getContext("2d");
+        sctx.imageSmoothingEnabled = true;
+        sctx.imageSmoothingQuality = "high";
+        sctx.drawImage(src, 0, 0, step.width, step.height);
+        src = step;
+        sw = step.width;
+        sh = step.height;
+      }
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(src, (IMG_W - w) / 2, (IMG_H - h) / 2, w, h);
+      URL.revokeObjectURL(url);
+      const encode = (q) =>
+        canvas.toBlob(
+          (blob) => {
+            if (!blob) return reject(new Error("이미지 변환에 실패했습니다."));
+            if (blob.size > IMG_MAX && q > 0.3) return encode(q - 0.1);
+            resolve(blob);
+          },
+          "image/jpeg",
+          q
+        );
+      encode(0.9);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("이미지를 읽을 수 없습니다."));
+    };
+    img.src = url;
+  });
+/** 서버 파일명 : 메뉴 코드 등록과 같은 규칙 (브랜드 공통 메뉴 · 1989 · 1750 은 그룹코드, 그 외는 매장코드) */
+const imageServerName = (mc) => {
+  const g = String(groupCd.value);
+  const owner = isCommonMenu || g === "1989" || g === "1750" ? g : String(loadedStore.value);
+  return owner.padStart(10, "0") + "_" + String(mc).padStart(10, "0") + ".jpg";
+};
+const onImagePicked = async (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = ""; // 같은 파일을 다시 고를 수 있게
+  if (!file || !cur.value) return;
+  if (!/\.(png|jpe?g)$/i.test(file.name)) return warn("PNG · JPG 파일만 올릴 수 있습니다.");
+  const m = cur.value;
+  if (!(await ask("메뉴 이미지", `${m.menuNm}의 이미지를 ${file.name} (으)로 ${m.imageFile ? "바꿀까요" : "등록할까요"}?`, "올리기"))) return;
+  try {
+    store.state.loading = true;
+    const blob = await fitMenuImage(file);
+    if (blob.size > IMG_MAX) throw new Error("이미지를 2MB 이하로 줄이지 못했습니다. 더 작은 파일을 골라 주세요.");
+    const serverName = imageServerName(m.menuCd);
+    // 파일 이름 저장이 먼저 (서버에 반영이 안 돼 있으면 여기서 멈춰 파일도 올리지 않음)
+    const res = await tpSaveMenuImageName(groupCd.value, nameStore(), m.menuCd, file.name);
+    if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "파일 이름 저장 실패");
+    const fd = new FormData();
+    fd.append("groupCd", groupCd.value);
+    fd.append("file0", new File([blob], serverName, { type: "image/jpeg" }));
+    await uploadFile(fd);
+    m.imageFile = serverName;
+    imgBroken.value = false;
+    imgVer.value = Date.now();
+    Swal.fire({ title: "이미지를 올렸습니다.", text: "POS 환경수신 후 태블릿에 반영됩니다.", icon: "success", confirmButtonText: "확인" });
+  } catch (err) {
+    fail("이미지를 올리지 못했습니다.", err);
+  } finally {
+    store.state.loading = false;
+  }
+};
+const NAME_LANGS = TP_LANGS.filter((l) => l.id !== 0);
+const isCommonMenu = String(userData.intCommonMenu ?? userData.lngCommonMenu) === "1";
+/** 메뉴명 번역이 저장되는 매장코드 : 메뉴와 같은 자리 (브랜드 공통 메뉴는 0) */
+const nameStore = () => (isCommonMenu ? 0 : loadedStore.value);
+/** 매장 계정 + 브랜드 공통 메뉴 : 메뉴 코드 등록과 같이 보기만 */
+const nameReadOnly = isCommonMenu && String(userData.blnBrandAdmin) !== "True" && String(userData.lngPositionType) !== "1";
+const nameReady = ref(false);
+const nameSaved = ref({ 1: "", 2: "", 4: "" });
+const loadNameTr = async (mc) => {
+  try {
+    const res = await getMultiLingual2(groupCd.value, nameStore(), mc);
+    if (!cur.value || cur.value.menuCd !== mc) return; // 그 사이 다른 메뉴를 열었으면 버림
+    const out = { 1: "", 2: "", 4: "" };
+    (res.data.List || []).forEach((r) => {
+      if (String(r.lngType) === "1" && String(r.lngLanguageID) in out) out[r.lngLanguageID] = String(r.strManageName ?? "");
+    });
+    nameSaved.value = { ...out };
+    f.nameTr = out;
+    orig.name = keyName();
+    nameReady.value = true;
+  } catch (e) {
+    // 번역을 못 읽으면 칸을 잠근 채로 둠 (빈 값으로 덮어쓰지 않게)
+  }
+};
+const nameError = computed(() => {
+  for (const l of NAME_LANGS) {
+    const msg = checkTpText(f.nameTr[l.id], { max: 100 });
+    if (msg) return `${l.label}: ${msg}`;
+  }
+  return "";
+});
+const saveNameTr = async (mc) => {
+  const ZW = "\u200b";
+  const up = [];
+  const del = [];
+  NAME_LANGS.forEach((l) => {
+    const v = String(f.nameTr[l.id] ?? "").trim();
+    if (v === nameSaved.value[l.id]) return;
+    if (v !== "") up.push([l.id, v]);
+    else del.push(l.id);
+  });
+  // 넣을 줄이 없으면(지우기만) 서버가 빈 값으로 한 번 저장을 돌리므로, 남아 있는 번역 하나를 같은 값으로 다시 보냄
+  if (up.length === 0) {
+    const keep = NAME_LANGS.find((l) => String(f.nameTr[l.id] ?? "").trim() !== "");
+    if (keep) up.push([keep.id, String(f.nameTr[keep.id]).trim()]);
+  }
+  const g = String(groupCd.value);
+  const s = String(nameStore());
+  const j = (list, fn) => list.map(fn).join(ZW);
+  const res = await saveMultiLang(
+    j(up, () => g),
+    j(up, () => s),
+    j(up, () => "1"),
+    j(up, () => mc),
+    j(up, (r) => r[0]),
+    j(up, (r) => r[1]),
+    j(del, () => g),
+    j(del, () => s),
+    j(del, () => "1"),
+    j(del, () => mc),
+    j(del, (r) => r)
+  );
+  if (res.data.RESULT_CD !== "00") throw new Error("메뉴명 번역: " + (res.data.RESULT_NM || "저장 실패"));
+  const now = {};
+  NAME_LANGS.forEach((l) => (now[l.id] = String(f.nameTr[l.id] ?? "").trim()));
+  nameSaved.value = now;
+  orig.name = keyName();
 };
 const pickMenu = async (m) => {
   if (cur.value && cur.value.menuCd === m.menuCd) return;
@@ -1046,11 +1373,12 @@ const errFor = (l, type) => {
 const popupEmpty = () => f.popupUse && TP_LANGS.every((l) => finalText(l.id, 10) === "");
 const tabError = (key) => {
   if (!cur.value) return false;
-  if (key === "basic") return !!basicError.value;
+  if (key === "basic") return !!basicError.value || !!nameError.value;
   if (key === "detail") return TP_LANGS.some((l) => errFor(l.id, 9) || errFor(l.id, 6));
   if (key === "notice") return TP_LANGS.some((l) => errFor(l.id, 13) || errFor(l.id, 11));
   if (key === "popup") return TP_LANGS.some((l) => errFor(l.id, 10)) || popupEmpty();
   if (key === "rcmd") return f.rcmdUse && f.links.length === 0;
+  if (key === "option") return changed.value.option && !!optError();
   return false;
 };
 
@@ -1075,6 +1403,14 @@ const saveMenu = async () => {
     tab.value = "basic";
     return warn(basicError.value);
   }
+  if (changed.value.name && nameError.value) {
+    tab.value = "basic";
+    return warn("메뉴명 번역 " + nameError.value);
+  }
+  if (changed.value.option && optError()) {
+    tab.value = "option";
+    return warn(optError());
+  }
   for (const l of changed.value.text ? TP_LANGS : []) {
     for (const t of TEXT_TYPES) {
       const msg = errFor(l.id, t.type);
@@ -1087,6 +1423,10 @@ const saveMenu = async () => {
   }
   const notes = [];
   if (changed.value.disp && listPriceHidden.value) notes.push("정가가 판매가 이하라 태블릿에 정가가 보이지 않습니다.");
+  if (changed.value.option) {
+    if (optSameMenus.value.length > 1) notes.push(`옵션 구성은 같은 선택연결을 쓰는 메뉴 ${optSameMenus.value.length}개에 함께 적용됩니다.`);
+    if (optDraft.value.length === 0) notes.push("옵션그룹이 없어 이 매장에서는 이 메뉴에 옵션이 나오지 않습니다.");
+  }
   const noKo = TEXT_TYPES.filter((t) => finalText(0, t.type) === "" && TP_LANGS.some((l) => l.id !== 0 && finalText(l.id, t.type) !== ""));
   if (changed.value.text && noKo.length)
     notes.push(`${noKo.map((t) => t.label).join(", ")}에 한국어가 없습니다. 한국어 손님에게는 영어가 보이고, 영어도 없으면 아무것도 보이지 않습니다.`);
@@ -1136,6 +1476,10 @@ const saveMenu = async () => {
       orig.text = keyText();
       done.push("상세·고시·팝업정보");
     }
+    if (changed.value.name) {
+      await saveNameTr(mc);
+      done.push("메뉴명 번역");
+    }
     if (changed.value.link) {
       const list = linkList();
       const res = await tpSaveLinks(groupCd.value, loadedStore.value, [[mc, list.join(",")]]);
@@ -1146,9 +1490,254 @@ const saveMenu = async () => {
       orig.link = keyLink();
       done.push("추천상품");
     }
+    if (changed.value.option) {
+      const note = await optSave();
+      done.push("옵션" + (note ? ` (${note})` : ""));
+    }
     Swal.fire({ title: "저장 되었습니다.", text: done.join(", "), icon: "success", confirmButtonText: "확인" });
   } catch (e) {
     fail(done.length ? `일부만 저장되었습니다 (${done.join(", ")})` : "저장이 실패되었습니다.", e);
+  } finally {
+    store.state.loading = false;
+  }
+};
+
+/* ---------- 옵션 (매장별 옵션메뉴 설정 MST01_011INS_03 과 같은 조회·저장. 그 화면은 고치지 않음) ----------
+   - 메뉴를 태블릿 메뉴판(이 화면의 메뉴 목록) 기준으로 고름 → 1번 포스에 없는 메뉴도 고칠 수 있음
+   - 필수 그룹의 선택 개수 0 막음, 미사용 메뉴는 추가 후보에서 뺌
+   - 공통 그룹이 매장 전용(새 번호)으로 복사되면 그룹명 번역(mstMultilingual 종류 5)도 새 번호로 복사 */
+const OPT_MAX_GROUPS = 20;
+const OPT_MAX_MENUS = 21;
+const optReady = ref(false);
+const optMsg = ref("");
+const optChains = ref([]);
+const optGroups = ref([]);
+const optMenus = ref([]);
+const optTrCommon = ref(new Map()); // 공통 그룹 번역 : `${code}_${lang}` → 글 (매장코드 0)
+const optDraft = ref([]);
+const optOrigin = ref("[]");
+const optAddGroupCd = ref("");
+let optUid = 0;
+const oNum = (v) => Number(v || 0);
+
+const optMenuMap = computed(() => new Map(optMenus.value.map((m) => [oNum(m.lngCode), m])));
+const optEffChain = computed(() => new Map(optChains.value.filter((c) => c.blnEffective == 1).map((c) => [oNum(c.lngCode), c])));
+const optHasChain = (src, code) => optChains.value.some((c) => c.strSrc === src && oNum(c.lngCode) === code);
+const optEffGroup = computed(() => new Map(optGroups.value.filter((g) => g.blnEffective == 1).map((g) => [oNum(g.lngCode), g])));
+const optChainCd = computed(() => (cur.value ? oNum(optMenuMap.value.get(oNum(cur.value.menuCd))?.lngChain) : 0));
+const optChainSrc = computed(() => optEffChain.value.get(optChainCd.value)?.strSrc ?? "");
+const optSameMenus = computed(() => (optChainCd.value ? optMenus.value.filter((m) => oNum(m.lngChain) === optChainCd.value) : []));
+const optCanReset = computed(() => !!optChainCd.value && optHasChain("S", optChainCd.value) && optHasChain("C", optChainCd.value));
+const optMenuName = (code) => optMenuMap.value.get(code)?.strName ?? "(삭제된 메뉴)";
+const optMenuOff = (code) => {
+  const m = optMenuMap.value.get(code);
+  return !m ? "삭제된 메뉴" : m.blnInactive == 1 ? "미사용" : "";
+};
+const optStoreTr = (code, l) => textMap.value.get(tkey(5, code, l)) || "";
+const optTrOf = (code, src) => {
+  const tr = {};
+  NAME_LANGS.forEach((l) => (tr[l.id] = src === "S" ? optStoreTr(code, l.id) : optTrCommon.value.get(`${code}_${l.id}`) || ""));
+  return tr;
+};
+const optNode = (code) => {
+  const g = optEffGroup.value.get(oNum(code));
+  optUid += 1;
+  const base = { uid: "o" + optUid, code: oNum(code), find: "", add: "" };
+  if (!g) return { ...base, src: "X", missing: true, name: `그룹 ${code}`, mustSel: 0, multiple: "0", menus: [], tr: { 1: "", 2: "", 4: "" } };
+  return {
+    ...base,
+    src: g.strSrc,
+    missing: false,
+    name: g.strName,
+    mustSel: g.blnMustSel == 1 ? 1 : 0,
+    multiple: String(oNum(g.intMultiple)),
+    menus: (g.menus || []).map(oNum),
+    tr: optTrOf(oNum(code), g.strSrc),
+  };
+};
+const optCore = (n) => [n.code, n.src, String(n.name || "").trim(), n.mustSel ? 1 : 0, oNum(n.multiple), n.menus];
+const optTrKey = (n) => NAME_LANGS.map((l) => String(n.tr[l.id] ?? "").trim());
+const optSnap = (nodes) => JSON.stringify(nodes.map((n) => [...optCore(n), optTrKey(n)]));
+const optBuild = () => {
+  const eff = optReady.value ? optEffChain.value.get(optChainCd.value) : null;
+  optDraft.value = eff ? (eff.groups || []).map(optNode) : [];
+  optOrigin.value = optSnap(optDraft.value);
+  optAddGroupCd.value = "";
+};
+/** 이미 있는 그룹의 내용(이름·필수·개수·메뉴)을 고쳤는지. 번역만 고친 것은 넣지 않음 */
+const optNodeChanged = (n) => {
+  if (n.missing || n.src === "N") return false;
+  const g = optEffGroup.value.get(n.code);
+  if (!g) return false;
+  return (
+    String(n.name || "").trim() !== g.strName ||
+    (n.mustSel ? 1 : 0) !== (g.blnMustSel == 1 ? 1 : 0) ||
+    oNum(n.multiple) !== oNum(g.intMultiple) ||
+    n.menus.join(",") !== (g.menus || []).map(oNum).join(",")
+  );
+};
+const optMultipleBad = (n) => !n.missing && !!n.mustSel && oNum(n.multiple) < 1;
+const optOtherUse = (code) => {
+  let count = 0;
+  optEffChain.value.forEach((c) => {
+    if (oNum(c.lngCode) !== optChainCd.value && (c.groups || []).map(oNum).includes(code)) count += 1;
+  });
+  return count;
+};
+/** 추가할 수 있는 기존 그룹 : 이미 넣은 것, 선택연결에 걸리지 않은 추천 그룹(80001~89999)은 뺌 */
+const optGroupCandidates = computed(() => {
+  const used = new Set(optDraft.value.filter((n) => n.code).map((n) => n.code));
+  const chained = new Set(optChains.value.flatMap((c) => c.groups || []).map(oNum));
+  return [...optEffGroup.value.values()].filter((g) => {
+    const code = oNum(g.lngCode);
+    if (used.has(code)) return false;
+    return !(code >= 80001 && code <= 89999 && !chained.has(code));
+  });
+});
+/** 옵션 메뉴 후보 : 미사용 메뉴는 뺌 */
+const optMenuCandidates = (n) => {
+  const kw = String(n.find || "").trim().toLowerCase();
+  return optMenus.value.filter((m) => m.blnInactive != 1 && (!kw || String(m.lngCode).includes(kw) || String(m.strName || "").toLowerCase().includes(kw)));
+};
+const optMove = (list, i, d) => {
+  const j = i + d;
+  [list[i], list[j]] = [list[j], list[i]];
+};
+const optAddNew = () => {
+  if (optDraft.value.length >= OPT_MAX_GROUPS) return;
+  optUid += 1;
+  optDraft.value.push({ uid: "o" + optUid, code: 0, src: "N", missing: false, name: "", mustSel: 0, multiple: "1", menus: [], tr: { 1: "", 2: "", 4: "" }, find: "", add: "" });
+};
+const optAddExisting = () => {
+  if (!optAddGroupCd.value) return warn("옵션그룹을 선택하세요.");
+  if (optDraft.value.length >= OPT_MAX_GROUPS) return warn(`옵션그룹은 ${OPT_MAX_GROUPS}개까지 넣을 수 있습니다.`);
+  optDraft.value.push(optNode(optAddGroupCd.value));
+  optAddGroupCd.value = "";
+};
+const optAddMenu = (n) => {
+  const code = oNum(n.add);
+  if (!code) return warn("메뉴를 선택하세요.");
+  if (n.menus.includes(code)) return warn("이미 넣은 메뉴입니다. 같은 메뉴는 한 번만 넣을 수 있습니다.");
+  if (n.menus.length >= OPT_MAX_MENUS) return warn(`옵션 메뉴는 ${OPT_MAX_MENUS}개까지 넣을 수 있습니다.`);
+  n.menus.push(code);
+  n.add = "";
+};
+const optError = () => {
+  if (optDraft.value.length > OPT_MAX_GROUPS) return `옵션그룹은 ${OPT_MAX_GROUPS}개까지 넣을 수 있습니다.`;
+  const seen = new Set();
+  for (const n of optDraft.value) {
+    if (n.missing) return "삭제된 옵션그룹이 있습니다. [그룹 빼기]로 뺀 뒤 저장하세요.";
+    if (n.code) {
+      if (seen.has(n.code)) return `옵션그룹 [${n.name}] 이(가) 두 번 들어 있습니다.`;
+      seen.add(n.code);
+    }
+    const name = String(n.name || "").trim();
+    const trChanged = n.src !== "C" || optNodeChanged(n);
+    if (trChanged) {
+      for (const l of NAME_LANGS) {
+        const msg = checkTpText(String(n.tr[l.id] ?? "").trim(), { max: 50 });
+        if (msg) return `옵션그룹 [${name}] 번역 (${LANG_SHORT[l.id]}): ${msg}`;
+      }
+    }
+    if (n.src !== "N" && !optNodeChanged(n)) continue;
+    if (!name) return "옵션그룹명을 입력하세요.";
+    if (name.length > 50) return `옵션그룹 [${name}] 의 이름은 50자까지 입력할 수 있습니다.`;
+    if (n.menus.length === 0) return `옵션그룹 [${name}] 에 옵션 메뉴를 1개 이상 넣으세요.`;
+    if (n.menus.length > OPT_MAX_MENUS) return `옵션그룹 [${name}] 의 옵션 메뉴는 ${OPT_MAX_MENUS}개까지 넣을 수 있습니다.`;
+    if (n.menus.some((c) => !optMenuMap.value.has(c))) return `옵션그룹 [${name}] 에 삭제된 메뉴가 있습니다. [빼기]로 뺀 뒤 저장하세요.`;
+    if (optMultipleBad(n)) return `옵션그룹 [${name}] : 필수 그룹의 선택 개수는 1 이상으로 입력하세요.`;
+  }
+  return "";
+};
+/** 옵션 데이터 (조회 때, 저장·되돌리기 뒤). 실패해도 다른 탭은 그대로 씀 */
+const loadOptions = async () => {
+  optReady.value = false;
+  optMsg.value = "";
+  if (!isCommonMenu) return;
+  try {
+    const [res, tr] = await Promise.all([getStoreOptionData(groupCd.value, storeCd.value), tpGetText(groupCd.value, 0)]);
+    if (res.data.RESULT_CD != "00") throw new Error(res.data.RESULT_NM || "조회 실패");
+    optChains.value = res.data.ChainList || [];
+    optGroups.value = res.data.GroupList || [];
+    optMenus.value = res.data.MenuList || [];
+    const m = new Map();
+    if (tr.data.RESULT_CD === "00")
+      (tr.data.text || []).forEach((t) => {
+        if (oNum(t.lngType) === 5) m.set(`${oNum(t.lngMenuCode)}_${oNum(t.lngLanguageID)}`, String(t.strText ?? ""));
+      });
+    optTrCommon.value = m;
+    optReady.value = true;
+  } catch (e) {
+    optMsg.value = "옵션 정보를 불러오지 못했습니다: " + (e?.message || e);
+  }
+};
+/** 매장 그룹 하나의 번역을 원하는 값으로 맞춤 (다르면 저장, 빈 글은 삭제) */
+const optSyncTr = async (code, want) => {
+  const rows = NAME_LANGS.filter((l) => optStoreTr(code, l.id) !== want[l.id]).map((l) => [5, l.id, want[l.id]]);
+  if (!rows.length) return;
+  const res = await tpSaveText(groupCd.value, loadedStore.value, code, rows);
+  if (res.data.RESULT_CD !== "00") throw new Error("옵션그룹 번역: " + (res.data.RESULT_NM || "저장 실패"));
+  const tm = new Map(textMap.value);
+  rows.forEach(([, l, text]) => tm.set(tkey(5, code, l), text));
+  textMap.value = tm;
+};
+/** 없어진 매장 전용 그룹의 번역 지움 (같은 번호가 다시 쓰일 때 옛 번역이 붙지 않게) */
+const optCleanTr = async (before) => {
+  for (const code of before) {
+    if (optEffGroup.value.get(code)?.strSrc === "S") continue;
+    await optSyncTr(code, { 1: "", 2: "", 4: "" });
+  }
+};
+const optStoreCodes = () => [...optEffGroup.value.values()].filter((g) => g.strSrc === "S").map((g) => oNum(g.lngCode));
+const optSave = async () => {
+  const chain = optChainCd.value;
+  const nodes = optDraft.value;
+  const before = optStoreCodes();
+  const structChanged = JSON.stringify(nodes.map(optCore)) !== JSON.stringify(JSON.parse(optOrigin.value).map((r) => r.slice(0, 6)));
+  // 저장 뒤 줄 수 있게 원하는 번역을 먼저 정함 (공통 그룹이 복사되면 공통 번역을 그대로)
+  const want = nodes.map((n) => {
+    const w = {};
+    NAME_LANGS.forEach((l) => (w[l.id] = String(n.tr[l.id] ?? "").trim()));
+    return w;
+  });
+  if (structChanged) {
+    const payload = nodes.map((n) =>
+      n.src === "N" || optNodeChanged(n)
+        ? { mode: n.src === "N" ? "N" : "U", code: n.src === "N" ? 0 : n.code, name: String(n.name || "").trim(), mustSel: n.mustSel ? 1 : 0, multiple: oNum(n.multiple), menus: [...n.menus] }
+        : { mode: "K", code: n.code }
+    );
+    const res = await saveStoreOption(groupCd.value, loadedStore.value, chain, payload);
+    if (res.data.RESULT_CD != "00") throw new Error("옵션: " + (res.data.RESULT_NM || "저장 실패"));
+    await loadOptions();
+    if (!optReady.value) throw new Error("옵션은 저장했지만 다시 읽지 못했습니다. 조회한 뒤 그룹명 번역을 확인하세요.");
+  }
+  // 저장된 그룹 번호 (새 그룹·복사된 그룹은 번호가 새로 붙으므로 순서로 맞춤)
+  const saved = structChanged ? (optEffChain.value.get(chain)?.groups || []).map(oNum) : nodes.map((n) => n.code);
+  let note = "";
+  if (saved.length !== nodes.length) note = "그룹명 번역은 저장하지 못했습니다. 다시 조회해 확인하세요";
+  else
+    for (let i = 0; i < nodes.length; i += 1) {
+      if (optEffGroup.value.get(saved[i])?.strSrc === "S") await optSyncTr(saved[i], want[i]);
+    }
+  await optCleanTr(before);
+  optBuild();
+  return note;
+};
+const optReset = async () => {
+  if (!optCanReset.value) return;
+  if (!(await ask("공통으로 되돌리기", `이 매장에서 고친 옵션 구성을 지우고 본사 공통 구성으로 되돌립니다. 메뉴 ${optSameMenus.value.length}개에 함께 적용됩니다. 되돌릴까요?`, "되돌리기")))
+    return;
+  try {
+    store.state.loading = true;
+    const before = optStoreCodes();
+    const res = await resetStoreOption(groupCd.value, loadedStore.value, optChainCd.value);
+    if (res.data.RESULT_CD != "00") throw new Error(res.data.RESULT_NM || "되돌리기 실패");
+    await loadOptions();
+    if (optReady.value) await optCleanTr(before);
+    optBuild();
+    Swal.fire({ title: "본사 공통 구성으로 되돌렸습니다.", icon: "success", confirmButtonText: "확인" });
+  } catch (e) {
+    fail("되돌리지 못했습니다.", e);
   } finally {
     store.state.loading = false;
   }
@@ -1467,6 +2056,25 @@ const deployIdle = () => {
 span.tp-count {
   text-align: left;
 }
+.tp-menu-img {
+  max-width: 220px;
+  max-height: 160px;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.375rem;
+  object-fit: contain;
+}
+.tp-name-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.25rem;
+  max-width: 28rem;
+}
+.tp-name-row__lang {
+  width: 4.5rem;
+  font-size: 0.8125rem;
+  color: #4b5563;
+}
 .tp-dot {
   color: #2563eb;
   font-size: 0.65rem;
@@ -1603,6 +2211,37 @@ span.tp-count {
 .tp-modal__edit {
   max-height: 72vh;
   overflow: auto;
+}
+.tp-opt {
+  border: 1px solid #e5e7eb;
+  border-radius: 6px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+.tp-opt__lbl {
+  width: 5.5rem;
+  flex: none;
+  font-weight: 600;
+  color: #374151;
+}
+.tp-opt-badge {
+  font-size: 12px;
+  padding: 1px 8px;
+  border-radius: 9999px;
+  background: #e5e7eb;
+  color: #374151;
+}
+.tp-opt-badge.is-S {
+  background: #fef3c7;
+  color: #92400e;
+}
+.tp-opt-badge.is-N {
+  background: #dbeafe;
+  color: #1e40af;
+}
+.tp-opt-badge.is-X {
+  background: #fee2e2;
+  color: #991b1b;
 }
 .tp-memberrow {
   padding: 0.2rem 0;

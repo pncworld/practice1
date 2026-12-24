@@ -4941,6 +4941,15 @@ export const tpSaveText = (groupCd, textStore, menuCd, rows) =>
     ROWS: tpRows(rows),
   });
 
+// 테이블POS 메뉴관리 : 메뉴 이미지 파일 이름 한 칸 저장 (slsMenu.strUserFileName). 파일은 uploadFile 로 올림
+export const tpSaveMenuImageName = (groupCd, menuStore, menuCd, fileName) =>
+  api2.post("/MIMASTER/MST37_080INS.asmx/saveMenuImageName", {
+    GROUP_CD: String(groupCd ?? ""),
+    MENU_STORE: String(menuStore ?? 0),
+    MENU_CD: String(menuCd ?? ""),
+    FILE_NAME: String(fileName ?? ""),
+  });
+
 // 추천 그룹 (slsConTable 9001~ + lngType 3)
 export const tpGetGroups = (groupCd, groupStore, storeCd) =>
   api2.post("/MIMASTER/MST37_078INS.asmx/getGroups", {

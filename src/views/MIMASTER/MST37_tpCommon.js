@@ -34,7 +34,7 @@ export const isRealStore = (storeCd) => {
 
 /**
  * 메뉴 목록 (메뉴코드관리와 같은 getMenuCodeEnroll) + 대·중분류 이름
- * 반환 : { menus: [{menuCd, menuNm, lngPrice, inactive, majorGroupCd, majorGroupNm, subGroupCd, subGroupNm}], mainGroups, subGroups }
+ * 반환 : { menus: [{menuCd, menuNm, lngPrice, inactive, imageFile, majorGroupCd, majorGroupNm, subGroupCd, subGroupNm}], mainGroups, subGroups }
  */
 export const loadTpMenus = async (groupCd, storeCd) => {
   /* 공통 메뉴 매장그룹(lngCommonMenu 1)은 메뉴가 매장코드 0 에만 있다 (다른 메뉴 화면과 같은 규칙).
@@ -62,6 +62,8 @@ export const loadTpMenus = async (groupCd, storeCd) => {
         menuNm: m.strName ?? "",
         lngPrice: Number(m.lngPrice) || 0,
         inactive: ["1", "true"].includes(String(m.blnInactive).toLowerCase()),
+        // 메뉴 이미지 : 올린 파일 이름이 있으면 서버 파일명(매장·메뉴코드 규칙)으로 보여 줌
+        imageFile: String(m.strUserFileName ?? "").trim() !== "" ? String(m.strUserFileName2 ?? "").trim() : "",
         majorGroupCd: main,
         majorGroupNm: mainNm.get(main) ?? main,
         subGroupCd: sub,
