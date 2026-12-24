@@ -10542,14 +10542,6 @@ const quickStep = ref("input");
 const quickSeq = ref(0);
 // 방금 등록한 메뉴 (메뉴키 배치용): { code, name, main, sub }
 const quickLast = ref(null);
-// 등록은 했지만 아직 남기지 않은 신규 등록 로그: { code, remark }
-let quickPendingLog = null;
-const flushQuickLog = async (keyText) => {
-  const pending = quickPendingLog;
-  if (!pending) return;
-  quickPendingLog = null;
-  await writeAiMenuLog("INSERT", pending.code, "", [pending.remark, keyText].filter((t) => t).join(" · "));
-};
 const quickKeyStores = ref([]);
 const quickKeyChecked = ref([]);
 const quickLogRef = ref(null);
@@ -10589,7 +10581,6 @@ const openQuickMenu = () => {
   // 다른 매장으로 바꿔 조회했으면 이전 대화는 지우고 새로 시작한다
   const storeKey = `${groupCd.value}|${nowStoreCd.value}`;
   if (quickStoreKey && quickStoreKey !== storeKey) {
-    flushQuickLog("메뉴키 배치 답변 전 매장 변경");
     quickMessages.value = [];
     quickStep.value = "input";
     quickLast.value = null;
@@ -10600,10 +10591,6 @@ const openQuickMenu = () => {
   focusQuickInput();
 };
 let quickStoreKey = "";
-// 메뉴키 답변 없이 화면을 떠나면 등록 로그만 남긴다
-onBeforeUnmount(() => {
-  flushQuickLog("메뉴키 배치 답변 전 화면 이동");
-});
 const closeQuickMenu = () => {
   quickOpen.value = false;
 };
@@ -10636,7 +10623,6 @@ const sendQuickMenu = async () => {
     }
     // 그 밖의 말은 다음 메뉴 등록으로 본다 (메뉴키는 배치하지 않음)
   }
-  await flushQuickLog("메뉴키 배치 안 함(다음 메뉴 입력)");
   // 선택된 매장으로만 등록한다 (매장 미선택·매장 변경·조회 전이면 막음)
   if (aiNeedsStorePick.value || !afterSearch.value || `${groupCd.value}|${nowStoreCd.value}` !== quickStoreKey) {
     Swal.fire({
@@ -10722,8 +10708,9 @@ const sendQuickMenu = async () => {
       );
       return;
     }
-    // 신규 등록 로그는 메뉴키 배치 답변 뒤에 배치 결과를 비고에 붙여 한 번에 남긴다 (flushQuickLog)
-    quickPendingLog = { code: item.lngCode, remark: "초간단 메뉴등록" };
+    // 신규 등록 로그는 저장 직후 바로 남긴다 (2026-12-24 #3655)
+    //  메뉴키 답변까지 미루면, 답하지 않고 창을 닫은 등록은 기록이 남지 않았다. 메뉴키 배치는 배치한 경우에만 따로 남긴다
+    await writeAiMenuLog("INSERT", item.lngCode, "", "초간단 메뉴등록");
     quickLast.value = { code: item.lngCode, name, main: item.lngMainGroup, sub: item.lngSubGroup };
     pushQuick(
       "assistant",
@@ -10751,7 +10738,6 @@ const sendQuickMenu = async () => {
 const answerQuickMenuKey = (yes) => {
   if (!["keyAsk", "keyStores"].includes(quickStep.value) || quickLoading.value || !quickLast.value) return;
   if (!yes) {
-    flushQuickLog("메뉴키 배치 안 함");
     pushQuick("user", quickStep.value === "keyStores" ? "취소" : "아니오");
     pushQuick("assistant", "메뉴키는 배치하지 않았습니다. 다음 메뉴를 입력해 주세요.");
     quickStep.value = "input";
@@ -10762,7 +10748,6 @@ const answerQuickMenuKey = (yes) => {
   pushQuick("user", "예");
   const stores = getAiChatKeyStoreList();
   if (stores.length === 0) {
-    flushQuickLog("메뉴키 배치 실패(배치할 매장 없음)");
     pushQuick("assistant", "메뉴키를 배치할 매장을 찾지 못했습니다. 메뉴키 설정 화면에서 배치해 주세요.");
     quickStep.value = "input";
     scrollQuickLog();
@@ -10794,13 +10779,13 @@ const placeQuickMenuKey = async (stores) => {
   if (!last) return;
   quickLoading.value = true;
   scrollQuickLog();
-  let logText = "메뉴키 배치 실패";
+  // 메뉴키를 실제로 배치한 경우에만 남긴다 (등록 로그는 저장 직후 이미 남김)
+  let logText = "";
   try {
     const res = await getMenuKeyTarget(groupCd.value, stores.map((s) => s.code).join(","), nowStoreCd.value, last.sub);
     if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM);
     const targets = res.data.List || [];
     if (targets.length === 0) {
-      logText = "메뉴키 배치 실패(메뉴 화면 없음)";
       pushQuick("assistant", "선택하신 매장에 메뉴 화면이 없어 메뉴키를 배치하지 못했습니다. 메뉴키 설정 화면에서 확인해 주세요.");
       return;
     }
@@ -10832,18 +10817,19 @@ const placeQuickMenuKey = async (stores) => {
           : "같은 소분류 메뉴가 있는 화면이 없어 첫 화면에 배치했습니다";
       return `· ${s.name}: ${screenText}의 마지막 메뉴 다음 자리 — ${why}. (포스: ${posText || "결과 없음"})`;
     });
-    logText = `메뉴키 배치(${stores
-      .map((s) => {
-        const t = targets.find((x) => String(x.lngStoreCode) === String(s.code));
-        return t ? `${s.name} ${t.intScreenNo}번 화면` : `${s.name} 화면 없음`;
-      })
-      .join(", ")})`;
+    if (rows.some((r) => r.RESULT === "OK")) {
+      logText = `초간단 메뉴등록 메뉴키 배치(${stores
+        .map((s) => {
+          const t = targets.find((x) => String(x.lngStoreCode) === String(s.code));
+          return t ? `${s.name} ${t.intScreenNo}번 화면` : `${s.name} 화면 없음`;
+        })
+        .join(", ")})`;
+    }
     pushQuick("assistant", `메뉴키를 배치했습니다.\n${lines.join("\n")}\n포스에서 환경수신 후 확인해 주세요. 다음 메뉴를 입력해 주세요.`);
   } catch (error) {
-    logText = `메뉴키 배치 실패(${error.message || "오류"})`;
     pushQuick("assistant", `메뉴키를 배치하지 못했습니다. (${error.message || "오류"}) 메뉴키 설정 화면에서 확인해 주세요.`);
   } finally {
-    flushQuickLog(logText);
+    if (logText) writeAiMenuLog("UPDATE", last.code, JSON.stringify({ menuKey: "append" }), logText);
     quickStep.value = "input";
     quickLoading.value = false;
     scrollQuickLog();

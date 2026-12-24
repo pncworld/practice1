@@ -294,8 +294,6 @@ const keyStores = ref([]);
 const keyChecked = ref([]);
 const logRef = ref(null);
 const inputRef = ref(null);
-// 등록은 했지만 아직 남기지 않은 신규 등록 로그 { code, remark } — 메뉴키 배치 결과를 비고에 붙여 한 번에 남긴다
-let pendingLog = null;
 
 const push = (role, content, extra = {}) => {
   messages.value.push({ role, content, ...extra });
@@ -329,16 +327,9 @@ const writeLog = async (action, menuCode, remark) => {
     // 로그 기록 실패는 등록 결과에 영향 없음
   }
 };
-const flushLog = async (keyText) => {
-  const pending = pendingLog;
-  if (!pending) return;
-  pendingLog = null;
-  await writeLog("INSERT", pending.code, [pending.remark, keyText].filter((t) => t).join(" · "));
-};
 
 const close = () => {
   if (loading.value) return;
-  flushLog("메뉴키 배치 답변 전 닫음");
   emit("close");
 };
 // 초간단 범위 밖 요청 → AI 메뉴관리로 안내
@@ -377,13 +368,11 @@ const onGoAiButton = (msg, yes) => {
 const goAi = () => {
   if (loading.value) return;
   stopListening();
-  flushLog("메뉴키 배치 답변 전 AI 메뉴관리로 이동");
   emit("go-ai");
 };
 onBeforeUnmount(() => {
   stopListening();
   if (ttsSupported) window.speechSynthesis.cancel();
-  flushLog("메뉴키 배치 답변 전 화면 이동");
 });
 
 /* ---------- 소리 안내 (브라우저 speechSynthesis) ---------- */
@@ -674,7 +663,6 @@ const send = async () => {
     }
     // 그 밖의 말은 다음 메뉴 등록으로 본다 (메뉴키는 배치하지 않음)
   }
-  await flushLog("메뉴키 배치 안 함(다음 메뉴 입력)");
   text.value = "";
   step.value = "input";
   push("user", input);
@@ -721,7 +709,8 @@ const send = async () => {
       return;
     }
     await saveNewMenu(item);
-    pendingLog = { code: item.code, remark: "초간단 메뉴등록(모바일)" };
+    // 신규 등록 로그는 저장 직후 바로 남긴다 (2026-12-24 #3655, 메뉴키 배치는 배치한 경우에만 따로 남김)
+    await writeLog("INSERT", item.code, "초간단 메뉴등록(모바일)");
     last.value = { code: item.code, name, main: item.main, sub: item.sub };
     emit("registered", item.code);
     push(
@@ -751,7 +740,6 @@ const send = async () => {
 const answerKey = (yes) => {
   if (!["keyAsk", "keyStores"].includes(step.value) || loading.value || !last.value) return;
   if (!yes) {
-    flushLog("메뉴키 배치 안 함");
     push("user", step.value === "keyStores" ? "취소" : "아니오");
     push(
       "assistant",
@@ -764,7 +752,6 @@ const answerKey = (yes) => {
   push("user", "예");
   const stores = props.keyStoreList || [];
   if (stores.length === 0) {
-    flushLog("메뉴키 배치 실패(배치할 매장 없음)");
     push("assistant", "메뉴키를 배치할 매장을 찾지 못했습니다. 메뉴키 설정 화면에서 배치해 주세요.");
     step.value = "input";
     focusInput();
@@ -793,13 +780,13 @@ const placeMenuKey = async (stores) => {
   const menu = last.value;
   if (!menu) return;
   loading.value = true;
-  let logText = "메뉴키 배치 실패";
+  // 메뉴키를 실제로 배치한 경우에만 남긴다 (등록 로그는 저장 직후 이미 남김)
+  let logText = "";
   try {
     const res = await getMenuKeyTarget(props.groupCd, stores.map((s) => s.code).join(","), props.storeCd, menu.sub);
     if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM);
     const targets = res.data.List || [];
     if (targets.length === 0) {
-      logText = "메뉴키 배치 실패(메뉴 화면 없음)";
       push("assistant", "선택하신 매장에 메뉴 화면이 없어 메뉴키를 배치하지 못했습니다. 메뉴키 설정 화면에서 확인해 주세요.");
       return;
     }
@@ -828,12 +815,14 @@ const placeMenuKey = async (stores) => {
         posText || "결과 없음"
       })`;
     });
-    logText = `메뉴키 배치(${stores
-      .map((s) => {
-        const t = targets.find((x) => String(x.lngStoreCode) === String(s.code));
-        return t ? `${s.name} ${t.intScreenNo}번 화면` : `${s.name} 화면 없음`;
-      })
-      .join(", ")})`;
+    if (rows.some((r) => r.RESULT === "OK")) {
+      logText = `초간단 메뉴등록(모바일) 메뉴키 배치(${stores
+        .map((s) => {
+          const t = targets.find((x) => String(x.lngStoreCode) === String(s.code));
+          return t ? `${s.name} ${t.intScreenNo}번 화면` : `${s.name} 화면 없음`;
+        })
+        .join(", ")})`;
+    }
     push(
       "assistant",
       `'${menu.name}' 메뉴 등록과 메뉴키 배치가 완료되었습니다.\n${lines.join(
@@ -842,10 +831,9 @@ const placeMenuKey = async (stores) => {
       { done: true }
     );
   } catch (error) {
-    logText = `메뉴키 배치 실패(${error.message || "오류"})`;
     push("assistant", `메뉴키를 배치하지 못했습니다. (${error.message || "오류"}) 메뉴키 설정 화면에서 확인해 주세요.`);
   } finally {
-    flushLog(logText);
+    if (logText) writeLog("UPDATE", menu.code, logText);
     step.value = "input";
     loading.value = false;
     scrollLog();
