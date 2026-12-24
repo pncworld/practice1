@@ -7272,7 +7272,13 @@ const AI_EDIT_FIELDS = [
   { key: "lngSubGroup", label: "소분류" },
   { key: "lngTax", label: "과세구분" },
   { key: "blnInactive", label: "사용여부" },
+  { key: "lngKDS", label: "KDS출력" },
 ];
+// KDS출력 값 (빈 값은 0으로 본다). AI 로 바꿀 수 있는 범위 0~99 (2026-12-24)
+const AI_KDS_MAX = 99;
+const aiKdsText = (v) => (String(v ?? "").trim() === "" || isNaN(Number(v)) ? "0" : String(Number(v)));
+// 숫자 뒤 조사: 0·3·6 으로 끝나면 '으로', 그 밖에는 '로' (예: 1로, 3으로, 10으로)
+const aiKdsTo = (n) => `${n}${/[036]$/.test(String(n)) ? "으로" : "로"}`;
 const aiEditFieldText = (key, row) => {
   if (key === "lngPrice") return `${formatAiPrice(row.lngPrice)}원`;
   if (key === "lngMainGroup") return aiMainName(row.lngMainGroup) || String(row.lngMainGroup ?? "-");
@@ -7281,6 +7287,7 @@ const aiEditFieldText = (key, row) => {
   }
   if (key === "lngTax") return String(row.lngTax) === "2" ? "면세" : "과세";
   if (key === "blnInactive") return isAiInactive(row) ? "미사용" : "사용";
+  if (key === "lngKDS") return aiKdsText(row.lngKDS);
   return String(row[key] ?? "");
 };
 
@@ -7297,6 +7304,8 @@ const readAiEditChanges = (e) => {
   if (e.lngSubGroup) c.lngSubGroup = String(e.lngSubGroup);
   if (e.lngTax === "0" || e.lngTax === "2") c.lngTax = e.lngTax;
   if (e.blnInactive === "0" || e.blnInactive === "1") c.blnInactive = e.blnInactive;
+  const kds = aiNum(e.lngKDS);
+  if (Number.isInteger(kds) && kds >= 0 && kds <= AI_KDS_MAX) c.lngKDS = String(kds);
   return c;
 };
 
@@ -9115,12 +9124,196 @@ const saveAiSold = async () => {
   );
 };
 
+// ===== KDS출력 일괄 변경 (2026-12-24) =====
+// 확인 표에 보여 줄 메뉴 수 (나머지는 '외 N개'로 줄여 보여 주고, 저장은 모두 한다)
+const AI_KDS_SHOW_ROWS = 50;
+const isAiKdsBulk = (e) => {
+  const scope = String(e?.kdsScope ?? "").trim();
+  if (["all", "main", "sub", "name"].includes(scope)) return true;
+  // 메뉴를 말하지 않고 지금 KDS 값으로만 고른 경우 ('KDS 0인 메뉴 전부 1로')
+  return aiNum(e?.kdsFrom) >= 0 && !String(e?.target ?? "").trim();
+};
+const endAiKdsBulk = (text, summary) => {
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  pushAiChatLocal("assistant", text, true);
+  return summary;
+};
+const startAiKdsBulk = (edit) => {
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  const scope = ["all", "main", "sub", "name"].includes(String(edit.kdsScope ?? "").trim())
+    ? String(edit.kdsScope).trim()
+    : "all";
+  const to = aiNum(edit.lngKDS);
+  const from = aiNum(edit.kdsFrom);
+  const target = String(edit.target ?? "").trim();
+  if (!Number.isInteger(to) || to < 0 || to > AI_KDS_MAX) {
+    return endAiKdsBulk(
+      to > AI_KDS_MAX
+        ? `KDS출력은 0~${AI_KDS_MAX} 사이의 숫자로 말씀해 주세요.`
+        : "바꿀 KDS출력 값을 숫자로 말씀해 주세요. 예: 전 메뉴 KDS 1로",
+      "[KDS 일괄] 새 값 없음"
+    );
+  }
+  if (hasAiUnsavedChanges()) return endAiKdsBulk(AI_EDIT_BLOCK_TEXT, "[KDS 일괄] 저장하지 않은 변경이 있어 처리 불가");
+  let rows = aiMenuRows();
+  let what = "전체 메뉴";
+  const t = normAiText(target);
+  if (scope === "main" || scope === "sub") {
+    if (!t) return endAiKdsBulk(`KDS출력을 바꿀 ${scope === "main" ? "대분류" : "소분류"} 이름을 말씀해 주세요.`, "[KDS 일괄] 분류 이름 없음");
+    const list =
+      scope === "main"
+        ? (MenuGroup.value || []).map((g) => ({ main: String(g.GroupCd), sub: "", name: String(g.majorGroupNm ?? "") }))
+        : (SubMenuGroup.value || []).map((g) => ({ main: String(g.sublngMajor), sub: String(g.GroupCd), name: String(g.subGroupNm ?? "") }));
+    // 코드나 이름이 똑같은 분류를 먼저, 없으면 이름에 그 말이 들어간 분류
+    let hits = list.filter((g) => (scope === "main" ? g.main : g.sub) === target || normAiText(g.name) === t);
+    if (hits.length === 0) hits = list.filter((g) => normAiText(g.name).includes(t));
+    const label = scope === "main" ? "대분류" : "소분류";
+    if (hits.length === 0) return endAiKdsBulk(`'${target}' ${label}를 찾지 못했습니다. ${label} 이름을 다시 확인해 주세요.`, `[KDS 일괄] ${label} 없음: ${target}`);
+    const keys = new Set(hits.map((g) => (scope === "main" ? g.main : `${g.main}|${g.sub}`)));
+    rows = rows.filter((r) =>
+      keys.has(scope === "main" ? String(r.lngMainGroup) : `${r.lngMainGroup}|${r.lngSubGroup}`)
+    );
+    what = `${[...new Set(hits.map((g) => g.name))].join(", ")} ${label} 메뉴`;
+  } else if (scope === "name") {
+    if (!t) return endAiKdsBulk("KDS출력을 바꿀 메뉴 이름에 들어간 말을 말씀해 주세요. 예: 라떼 들어간 메뉴 KDS 2로", "[KDS 일괄] 이름 조건 없음");
+    const terms = [t, ...(edit.targetAliases || []).map(normAiText).filter((a) => a && a !== t)];
+    rows = rows.filter((r) => aiMenuNameHit(r, terms));
+    what = `이름에 '${target}' 들어간 메뉴`;
+  }
+  if (from >= 0) {
+    rows = rows.filter((r) => Number(aiKdsText(r.lngKDS)) === from);
+    what += ` 가운데 지금 KDS출력 ${from}인 메뉴`;
+  }
+  // 빼 달라고 한 말: 한 글자는 메뉴명이 그 글자로 시작할 때, 두 글자 이상은 메뉴명에 들어 있을 때 뺀다
+  const excepts = (edit.targetExcept || []).map((x) => String(x ?? "").replace(/\s+/g, "").toLowerCase()).filter(Boolean);
+  if (excepts.length > 0) {
+    rows = rows.filter((r) => {
+      const name = String(r.strName ?? "").replace(/\s+/g, "").toLowerCase();
+      return !excepts.some((x) => (x.length === 1 ? name.startsWith(x) : name.includes(x)));
+    });
+    what += ` (제외: ${(edit.targetExcept || []).join(", ")})`;
+  }
+  // 메뉴 목록에 같은 메뉴코드가 두 줄 이상 있는 경우가 있어 메뉴코드마다 한 번만 센다
+  const seenCodes = new Set();
+  rows = rows.filter((r) => {
+    const code = String(r.lngCode);
+    if (seenCodes.has(code)) return false;
+    seenCodes.add(code);
+    return true;
+  });
+  if (rows.length === 0) return endAiKdsBulk(`${what}가 없습니다. 조건을 다시 말씀해 주세요.`, `[KDS 일괄] 대상 없음: ${what}`);
+  const items = rows
+    .filter((r) => Number(aiKdsText(r.lngKDS)) !== to)
+    .map((r) => ({ code: String(r.lngCode), name: String(r.strName ?? ""), before: aiKdsText(r.lngKDS) }));
+  const same = rows.length - items.length;
+  if (items.length === 0) {
+    return endAiKdsBulk(`${what} ${rows.length}개는 모두 이미 KDS출력 ${to}입니다. 바꿀 내용이 없습니다.`, `[KDS 일괄] ${what}: 모두 이미 ${to}`);
+  }
+  const seq = ++aiEditSeq;
+  aiEditPending.value = { seq, row: { lngCode: "", strName: `메뉴 ${items.length}개` }, changes: {}, kdsBulk: { to, what, items } };
+  const shown = items.slice(0, AI_KDS_SHOW_ROWS);
+  const editRows = shown.map((i) => ({ label: `[${i.code}] ${i.name}`, before: i.before, after: String(to) }));
+  if (items.length > shown.length) editRows.push({ label: `외 ${items.length - shown.length}개`, before: "", after: "" });
+  const storeName = !isStoreImageFeatureEnabled.value && clickedStoreNm.value ? String(clickedStoreNm.value) : "";
+  const warns = items.length >= 20 ? [`확인: 메뉴 ${items.length}개의 KDS출력을 한 번에 바꿉니다.`] : [];
+  aiChatMessages.value.push({
+    role: "assistant",
+    content:
+      `${storeName ? `${storeName}의 ` : ""}${what} ${items.length}개의 KDS출력을 ${aiKdsTo(to)} 바꿉니다.` +
+      (same > 0 ? ` 이미 KDS출력 ${to}인 메뉴 ${same}개는 뺐습니다.` : "") +
+      " 수정 저장을 누르면 모두 바로 저장됩니다.",
+    editRows,
+    editWarns: warns,
+    editSeq: seq,
+    local: true,
+  });
+  aiChatStep.value = "editConfirm";
+  return `[KDS 일괄 확인 대기] ${what} ${items.length}개: KDS출력 → ${to}${same > 0 ? ` (이미 ${to}인 ${same}개 뺌)` : ""}`;
+};
+// 일괄 저장: 메뉴 목록의 그 행들에 값을 넣고 기존 저장 로직(확인창 없이)으로 한 번에 저장
+const saveAiKdsBulk = async () => {
+  if (blockCommonMenuEdit()) return; // 매장 계정 + 공통 메뉴는 조회만
+  const pending = aiEditPending.value;
+  if (aiChatStep.value !== "editConfirm" || !pending?.kdsBulk || aiChatLoading.value) return;
+  if (aiStoreGuardFails()) return;
+  pushAiChatLocal("user", "수정 저장");
+  if (hasAiUnsavedChanges()) {
+    pushAiChatLocal("assistant", AI_EDIT_BLOCK_TEXT, true);
+    scrollAiChatLog();
+    return;
+  }
+  const { to, what, items } = pending.kdsBulk;
+  aiChatLoading.value = true;
+  let saved = false;
+  let failText = "";
+  const done = [];
+  try {
+    for (const it of items) {
+      // 같은 메뉴코드의 줄이 여러 개면 모두 같은 값으로 맞춘다
+      const idxs = (rowData.value || []).map((r, i) => (String(r.lngCode) === it.code ? i : -1)).filter((i) => i >= 0);
+      if (idxs.length === 0) continue;
+      for (const idx of idxs) {
+        changeRow.value = idx;
+        await setAiField("lngKDS", String(to));
+      }
+      done.push(it);
+    }
+    if (done.length === 0) {
+      failText = "메뉴 목록에서 대상 메뉴를 찾지 못했습니다. 다시 조회한 뒤 말씀해 주세요.";
+    } else {
+      saved = (await saveButton({ skipConfirm: true })) === true;
+      if (!saved) {
+        failText = "저장하지 못했습니다. 화면에 나온 안내를 확인해 주세요. 메뉴 목록에 바뀐 값이 남아 있으면 다시 조회해 주세요.";
+      }
+    }
+  } finally {
+    aiChatLoading.value = false;
+  }
+  if (!saved) {
+    pushAiChatLocal("assistant", failText, true);
+    scrollAiChatLog();
+    focusAiChatInput();
+    return;
+  }
+  // 변경 기록: 메뉴마다 남긴다 (바뀐 값은 비고에. 10개씩 나눠 보낸다)
+  aiChatLoading.value = true;
+  try {
+    for (let i = 0; i < done.length; i += 10) {
+      await Promise.all(
+        done
+          .slice(i, i + 10)
+          .map((it) => writeAiMenuLog("UPDATE", it.code, "", `AI KDS출력 일괄 변경 ${it.before} → ${to} (${what})`))
+      );
+    }
+  } finally {
+    aiChatLoading.value = false;
+  }
+  aiEditPending.value = null;
+  aiChatStep.value = "intent";
+  aiAssistHistory.value = [];
+  const missed = items.length - done.length;
+  pushAiChatLocal(
+    "assistant",
+    `메뉴 ${done.length}개의 KDS출력을 ${aiKdsTo(to)} 바꿨습니다.` +
+      (missed > 0 ? ` 메뉴 목록에서 찾지 못한 ${missed}개는 바꾸지 않았습니다.` : "") +
+      " 포스·KDS에는 수신받은 뒤 반영됩니다.",
+    true
+  );
+  aiChatSavedAndIdle.value = true;
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+
 // 수정 요청 처리 (반환값은 대화 기록용 요약)
 const startAiEdit = (edit) => {
   // 품절·판매 재개·미노출 요청은 품절 처리로 넘긴다 (2026-12-09)
   // 이미 등록된 메뉴의 메뉴키 추가·삭제·위치 조회 (2026-12-09)
   if (String(edit?.keyAction ?? "").trim()) return startAiKey(edit);
   if (String(edit?.soldStatus ?? "").trim()) return startAiSold(edit);
+  // KDS출력 일괄 변경: 전체·대분류·소분류·이름 포함·지금 KDS 값으로 고른 메뉴 (2026-12-24)
+  if (isAiKdsBulk(edit)) return startAiKdsBulk(edit);
   aiEditWarnIn = readAiEditWarn(edit);
   const changes = readAiEditChanges(edit);
   const ask = readAiEditAsk(edit);
@@ -9256,6 +9449,7 @@ const prepareAiEdit = (row, changes, ask = []) => {
     delete c.lngTax;
   }
   if (c.blnInactive !== undefined && isAiInactive(row) === (c.blnInactive === "1")) delete c.blnInactive;
+  if (c.lngKDS !== undefined && aiKdsText(row.lngKDS) === aiKdsText(c.lngKDS)) delete c.lngKDS;
 
   aiEditPending.value = { seq: ++aiEditSeq, row, changes: c, nameWarn: c.strName !== undefined ? nameWarn : null };
   const title = `[${row.lngCode}] ${row.strName}`;
@@ -9309,7 +9503,7 @@ const prepareAiEdit = (row, changes, ask = []) => {
     }
     pushAiChatLocal(
       "assistant",
-      sameText + `${title} 메뉴에서 바꿀 내용을 말씀해 주세요. (메뉴명·판매가·대분류·소분류·과세구분·사용여부)`
+      sameText + `${title} 메뉴에서 바꿀 내용을 말씀해 주세요. (메뉴명·판매가·대분류·소분류·과세구분·사용여부·KDS출력)`
     );
     return `[수정 준비] ${title}: 바꿀 내용 대기`;
   }
@@ -9396,6 +9590,7 @@ const cancelAiEdit = () => {
 
 // 수정 저장: 메뉴 목록에서 그 행을 선택하고(상세정보 표시) 값을 그리드에 넣은 뒤 기존 저장 로직(확인창 없이)으로 저장
 const saveAiEdit = async () => {
+  if (aiEditPending.value?.kdsBulk) return saveAiKdsBulk();
   if (aiEditPending.value?.key) return saveAiKey();
   if (aiEditPending.value?.sold) return saveAiSold();
   if (blockCommonMenuEdit()) return; // 매장 계정 + 공통 메뉴는 조회만
@@ -9448,6 +9643,10 @@ const saveAiEdit = async () => {
         gridvalue13.value = changes.blnInactive;
         await setAiField("blnInactive", changes.blnInactive);
       }
+      if (changes.lngKDS !== undefined) {
+        gridvalue38.value = changes.lngKDS;
+        await setAiField("lngKDS", changes.lngKDS);
+      }
       saved = (await saveButton({ skipConfirm: true })) === true;
       if (!saved) {
         failText = "수정하지 못했습니다. 화면에 나온 안내를 확인해 주세요. 메뉴 목록에 바뀐 값이 남아 있으면 다시 조회해 주세요.";
@@ -9486,6 +9685,7 @@ const AI_EDIT_FIELD_WORDS = [
   { re: /^소분류$/, field: "lngSubGroup" },
   { re: /^(과세구분|과세여부|면세여부)$/, field: "lngTax" },
   { re: /^사용여부$/, field: "blnInactive" },
+  { re: /^kds(출력|값|설정)?$/i, field: "lngKDS" },
 ];
 const aiEditFieldOnly = (text) => {
   const base = String(text || "")
@@ -9522,6 +9722,7 @@ const askAiEditField = (pending, field, text) => {
       lngPrice: "새 판매가를 숫자로 입력해 주세요. (예: 12000)",
       lngTax: "과세 또는 면세로 입력해 주세요.",
       blnInactive: "사용 또는 미사용으로 입력해 주세요.",
+      lngKDS: `새 KDS출력 값을 숫자로 입력해 주세요. (0~${AI_KDS_MAX})`,
     }[field];
     pushAiChatLocal("assistant", `${ask} (지금: ${now})`);
   }
@@ -9557,6 +9758,10 @@ const answerAiEditValue = (pending, text) => {
   if (field === "blnInactive") {
     if (/미사용|사용\s*안/.test(t)) changes = { blnInactive: "1" };
     else if (/^사용/.test(t)) changes = { blnInactive: "0" };
+  }
+  if (field === "lngKDS") {
+    const m = t.replace(/\s+/g, "").match(/^(?:kds(?:출력)?)?(\d{1,2})(?:번|으로|로)?$/i);
+    if (m && Number(m[1]) <= AI_KDS_MAX) changes = { lngKDS: String(Number(m[1])) };
   }
   if (!changes && /^(취소|그만|아니)/.test(t)) {
     pushAiChatLocal("user", t);
@@ -10829,7 +11034,8 @@ const placeQuickMenuKey = async (stores) => {
   } catch (error) {
     pushQuick("assistant", `메뉴키를 배치하지 못했습니다. (${error.message || "오류"}) 메뉴키 설정 화면에서 확인해 주세요.`);
   } finally {
-    if (logText) writeAiMenuLog("UPDATE", last.code, JSON.stringify({ menuKey: "append" }), logText);
+    // 메뉴 값은 바뀌지 않으므로 수정 전 값은 보내지 않는다 (보내면 서버가 메뉴 전체와 비교해 모든 칸이 바뀐 것으로 기록된다)
+    if (logText) writeAiMenuLog("UPDATE", last.code, "", logText);
     quickStep.value = "input";
     quickLoading.value = false;
     scrollQuickLog();
