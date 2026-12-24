@@ -523,16 +523,6 @@ const sizeNm = (n) => (Number(n) === 2 ? "띠 배너" : "큰 배너");
 const storeFits = (st, size) => Number(st.blnUseBanner ?? 1) === 1 && (Number(st.lngBannerSize) === 2 ? 2 : 1) === size;
 const sizeStores = computed(() => storeChoices.value.filter((st) => storeFits(st, form.value.lngSize)));
 const otherSizeCnt = computed(() => storeChoices.value.length - sizeStores.value.length);
-// 크기를 바꾸면 그 크기가 아닌 매장은 고른 목록에서 뺌
-// (배너를 새로 열어 form 이 통째로 바뀐 경우는 저장된 매장을 그대로 둠)
-watch(
-  () => [form.value, form.value.lngSize],
-  ([fNew], [fOld]) => {
-    if (fNew !== fOld || form.value.lngStoreCode !== 0) return;
-    const ok = new Set(sizeStores.value.map((st) => Number(st.lngStoreCode)));
-    form.value.stores = form.value.stores.filter((cd) => ok.has(Number(cd)));
-  }
-);
 /** 배너 크기는 이 화면에서 고르지 않음 (매장 QR오더 설정 크기). 꼭 알아야 할 때만 안내 */
 const sizeNote = computed(() => {
   const f = form.value;
@@ -569,6 +559,17 @@ const emptyForm = (storeCode) => {
   };
 };
 const form = ref(emptyForm(0));
+// 크기를 바꾸면 그 크기가 아닌 매장은 고른 목록에서 뺌
+// (배너를 새로 열어 form 이 통째로 바뀐 경우는 저장된 매장을 그대로 둠)
+// ※ watch 는 만들 때 바로 값을 읽으므로 반드시 form 선언 뒤에 둠 (앞에 두면 화면이 열리지 않음)
+watch(
+  () => [form.value, form.value.lngSize],
+  ([fNew], [fOld]) => {
+    if (fNew !== fOld || form.value.lngStoreCode !== 0) return;
+    const ok = new Set(sizeStores.value.map((st) => Number(st.lngStoreCode)));
+    form.value.stores = form.value.stores.filter((cd) => ok.has(Number(cd)));
+  }
+);
 const meta = ref({});
 const snap = ref(JSON.stringify(form.value));
 const dirty = computed(() => JSON.stringify(form.value) !== snap.value);
