@@ -9128,6 +9128,8 @@ const saveAiSold = async () => {
 // 확인 표에 보여 줄 메뉴 수 (나머지는 '외 N개'로 줄여 보여 주고, 저장은 모두 한다)
 const AI_KDS_SHOW_ROWS = 50;
 const isAiKdsBulk = (e) => {
+  // KDS출력 조회만 ('KDS 1인 메뉴', '아메리카노 KDS 몇이야') (2026-12-24)
+  if (String(e?.kdsList ?? "") === "1") return true;
   const scope = String(e?.kdsScope ?? "").trim();
   if (["all", "main", "sub", "name"].includes(scope)) return true;
   // 메뉴를 말하지 않고 지금 KDS 값으로만 고른 경우 ('KDS 0인 메뉴 전부 1로')
@@ -9142,13 +9144,19 @@ const endAiKdsBulk = (text, summary) => {
 const startAiKdsBulk = (edit) => {
   aiEditPending.value = null;
   aiChatStep.value = "intent";
-  const scope = ["all", "main", "sub", "name"].includes(String(edit.kdsScope ?? "").trim())
-    ? String(edit.kdsScope).trim()
-    : "all";
+  // 조회만: 값을 바꾸지 않고 고른 메뉴의 지금 KDS출력을 보여 준다. 메뉴 하나(menu)는 그 이름이 들어간 메뉴로 찾는다
+  const listOnly = String(edit.kdsList ?? "") === "1";
+  const verb = listOnly ? "볼" : "바꿀";
+  const rawScope = String(edit.kdsScope ?? "").trim();
+  const scope = ["all", "main", "sub", "name"].includes(rawScope)
+    ? rawScope
+    : listOnly && rawScope === "menu" && String(edit.target ?? "").trim()
+      ? "name"
+      : "all";
   const to = aiNum(edit.lngKDS);
   const from = aiNum(edit.kdsFrom);
   const target = String(edit.target ?? "").trim();
-  if (!Number.isInteger(to) || to < 0 || to > AI_KDS_MAX) {
+  if (!listOnly && (!Number.isInteger(to) || to < 0 || to > AI_KDS_MAX)) {
     return endAiKdsBulk(
       to > AI_KDS_MAX
         ? `KDS출력은 0~${AI_KDS_MAX} 사이의 숫자로 말씀해 주세요.`
@@ -9156,12 +9164,12 @@ const startAiKdsBulk = (edit) => {
       "[KDS 일괄] 새 값 없음"
     );
   }
-  if (hasAiUnsavedChanges()) return endAiKdsBulk(AI_EDIT_BLOCK_TEXT, "[KDS 일괄] 저장하지 않은 변경이 있어 처리 불가");
+  if (!listOnly && hasAiUnsavedChanges()) return endAiKdsBulk(AI_EDIT_BLOCK_TEXT, "[KDS 일괄] 저장하지 않은 변경이 있어 처리 불가");
   let rows = aiMenuRows();
   let what = "전체 메뉴";
   const t = normAiText(target);
   if (scope === "main" || scope === "sub") {
-    if (!t) return endAiKdsBulk(`KDS출력을 바꿀 ${scope === "main" ? "대분류" : "소분류"} 이름을 말씀해 주세요.`, "[KDS 일괄] 분류 이름 없음");
+    if (!t) return endAiKdsBulk(`KDS출력을 ${verb} ${scope === "main" ? "대분류" : "소분류"} 이름을 말씀해 주세요.`, "[KDS 일괄] 분류 이름 없음");
     const list =
       scope === "main"
         ? (MenuGroup.value || []).map((g) => ({ main: String(g.GroupCd), sub: "", name: String(g.majorGroupNm ?? "") }))
@@ -9177,7 +9185,7 @@ const startAiKdsBulk = (edit) => {
     );
     what = `${[...new Set(hits.map((g) => g.name))].join(", ")} ${label} 메뉴`;
   } else if (scope === "name") {
-    if (!t) return endAiKdsBulk("KDS출력을 바꿀 메뉴 이름에 들어간 말을 말씀해 주세요. 예: 라떼 들어간 메뉴 KDS 2로", "[KDS 일괄] 이름 조건 없음");
+    if (!t) return endAiKdsBulk(`KDS출력을 ${verb} 메뉴 이름에 들어간 말을 말씀해 주세요. 예: 라떼 들어간 메뉴 KDS ${listOnly ? "값" : "2로"}`, "[KDS 일괄] 이름 조건 없음");
     const terms = [t, ...(edit.targetAliases || []).map(normAiText).filter((a) => a && a !== t)];
     rows = rows.filter((r) => aiMenuNameHit(r, terms));
     what = `이름에 '${target}' 들어간 메뉴`;
@@ -9203,7 +9211,8 @@ const startAiKdsBulk = (edit) => {
     seenCodes.add(code);
     return true;
   });
-  if (rows.length === 0) return endAiKdsBulk(`${what}가 없습니다. 조건을 다시 말씀해 주세요.`, `[KDS 일괄] 대상 없음: ${what}`);
+  if (rows.length === 0) return endAiKdsBulk(`${what}가 없습니다. 조건을 다시 말씀해 주세요.`, `[KDS ${listOnly ? "조회" : "일괄"}] 대상 없음: ${what}`);
+  if (listOnly) return showAiKdsList(rows, what, from, rawScope === "menu" ? String(edit.target ?? "").trim() : "");
   const items = rows
     .filter((r) => Number(aiKdsText(r.lngKDS)) !== to)
     .map((r) => ({ code: String(r.lngCode), name: String(r.strName ?? ""), before: aiKdsText(r.lngKDS) }));
@@ -9231,6 +9240,50 @@ const startAiKdsBulk = (edit) => {
   });
   aiChatStep.value = "editConfirm";
   return `[KDS 일괄 확인 대기] ${what} ${items.length}개: KDS출력 → ${to}${same > 0 ? ` (이미 ${to}인 ${same}개 뺌)` : ""}`;
+};
+// KDS출력 조회 결과 보여 주기 (2026-12-24)
+//  메뉴 하나를 물었고 이름이 똑같은 메뉴가 있으면 그 값을 먼저 한 문장으로 답한다.
+//  지금 값을 말하지 않았으면 값별 메뉴 수를 먼저 보여 주고, 메뉴가 많으면(50개 넘음) KDS출력이 0이 아닌 메뉴만 나열한다
+const AI_KDS_LIST_ROWS = 50;
+const showAiKdsList = (rows, what, from, menuName) => {
+  const storeName = !isStoreImageFeatureEnabled.value && clickedStoreNm.value ? String(clickedStoreNm.value) : "";
+  const where = storeName ? `${storeName}의 ` : "";
+  const line = (r) => `- [${r.lngCode}] ${r.strName}: KDS출력 ${aiKdsText(r.lngKDS)}`;
+  const listPart = (list) =>
+    list.slice(0, AI_KDS_LIST_ROWS).map(line).join("\n") + (list.length > AI_KDS_LIST_ROWS ? `\n… 외 ${list.length - AI_KDS_LIST_ROWS}개` : "");
+  let text = "";
+  let pick = null;
+  if (menuName) {
+    const key = normAiText(menuName);
+    pick = rows.find((r) => normAiText(r.strName) === key || String(r.lngCode) === menuName) || (rows.length === 1 ? rows[0] : null);
+    if (pick) text += `${where}'${pick.strName}'의 KDS출력은 ${aiKdsText(pick.lngKDS)}입니다.\n`;
+    const others = rows.filter((r) => r !== pick);
+    if (others.length > 0) text += `\n${pick ? "이름이 비슷한 다른 메뉴" : `${where}이름에 '${menuName}' 들어간 메뉴`} ${others.length}개\n` + listPart(others) + "\n";
+  } else if (from >= 0) {
+    text += `${where}${what} ${rows.length}개입니다.\n` + listPart(rows) + "\n";
+  } else {
+    const counts = new Map();
+    rows.forEach((r) => {
+      const v = Number(aiKdsText(r.lngKDS));
+      counts.set(v, (counts.get(v) || 0) + 1);
+    });
+    text +=
+      `${where}${what} ${rows.length}개의 KDS출력\n` +
+      [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([v, n]) => `- KDS출력 ${v} : ${n}개`).join("\n") +
+      "\n";
+    const nonZero = rows.filter((r) => Number(aiKdsText(r.lngKDS)) !== 0);
+    if (rows.length > AI_KDS_LIST_ROWS) {
+      text += nonZero.length > 0 ? `\nKDS출력이 0이 아닌 메뉴 ${nonZero.length}개\n` + listPart(nonZero) + "\n" : "\nKDS출력이 0이 아닌 메뉴는 없습니다.\n";
+    } else {
+      text += "\n" + listPart([...nonZero, ...rows.filter((r) => !nonZero.includes(r))]) + "\n";
+    }
+  }
+  const sample = pick || rows[0];
+  text += pick
+    ? `\n바꾸려면 '${pick.strName} KDS 1로'처럼 말씀해 주세요.`
+    : `\n바꾸려면 '${from >= 0 ? `KDS ${from}인 메뉴 전부 ${aiKdsTo(from === 0 ? 1 : 0)}` : `${sample.strName} KDS 1로`}'처럼 말씀해 주세요.`;
+  if (pick) aiLastMenu = { code: String(pick.lngCode), name: String(pick.strName ?? "") };
+  return endAiKdsBulk(text, `[KDS 조회] ${what}${menuName ? ` (${menuName})` : ""}: ${rows.length}개`);
 };
 // 일괄 저장: 메뉴 목록의 그 행들에 값을 넣고 기존 저장 로직(확인창 없이)으로 한 번에 저장
 const saveAiKdsBulk = async () => {
