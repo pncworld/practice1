@@ -1221,16 +1221,16 @@
               <tr v-for="item in aiChatItems" :key="item.key">
                 <td class="font-semibold" :title="item.strName">{{ item.strName || "-" }}</td>
                 <td class="text-right">
-                  {{ item.lngPrice !== "0" ? `${formatAiPrice(item.lngPrice)}원` : "-" }}
+                  {{ aiPriceKnown(item) ? `${formatAiPrice(item.lngPrice)}원` : "-" }}
                 </td>
                 <td :title="item.mainName">{{ item.mainName || "-" }}</td>
                 <td :title="item.subName">{{ item.subName || "-" }}</td>
                 <td class="text-center">{{ item.lngCode || "-" }}</td>
                 <td
                   class="text-center"
-                  :class="item.complete ? 'text-blue-700' : 'text-red-600'"
+                  :class="item.complete && aiPriceKnown(item) ? 'text-blue-700' : 'text-red-600'"
                   :title="item.note">
-                  {{ item.complete ? "등록 준비" : "작성 중" }}
+                  {{ item.complete && aiPriceKnown(item) ? "등록 준비" : "작성 중" }}
                 </td>
               </tr>
             </tbody>
@@ -1643,7 +1643,7 @@ const normalizeAiRow = (row, idx) => {
     lngTax: tax,
     taxText: tax === "2" ? "면세" : "과세",
     // 필수: 메뉴명·판매가·대분류·소분류 (과세구분은 기본 과세). 메뉴코드는 화면이 따로 정한다 (refreshAiChatComplete)
-    baseComplete: !!row.strName && price !== "" && price !== "0" && main !== "" && sub !== "",
+    baseComplete: !!row.strName && price !== "" && main !== "" && sub !== "",
     complete: false,
     lngCode: "",
     mainName: mainItem && main ? mainItem.majorGroupNm : "",
@@ -1864,6 +1864,8 @@ const startAiChatDrag = (e) => {
 // 다음에 물을 항목 (서버 STEP): name 메뉴명 / price 판매가 / main 대분류 / sub 소분류 / code 메뉴코드(화면 처리)
 // intent: 시작(작업 종류 판단·조회·질문, chatAssist) / editPick·editSub·editConfirm: 메뉴 수정 (화면 처리)
 const aiChatStep = ref("intent");
+// 등록할 메뉴 표의 판매가: 판매가를 아직 묻는 중(name·price 단계)이면 0 은 '아직 없음', 그 밖의 단계에서 0 은 0원 메뉴다 (2026-12-28 옵션·무료 메뉴)
+const aiPriceKnown = (item) => String(item?.lngPrice ?? "0") !== "0" || !["name", "price"].includes(aiChatStep.value);
 const AI_CHAT_STEP_TEXT = {
   intent: "원하시는 작업",
   editPick: "수정할 메뉴 선택",

@@ -678,8 +678,9 @@ const send = async () => {
       return;
     }
     const name = String(res.data.STR_NAME || "").trim();
-    const price = String(res.data.PRICE || "").replace(/[^0-9]/g, "");
-    if (!name || !price || price === "0") {
+    // 판매가 0원도 일반 메뉴로 등록한다 (옵션·선택 메뉴, 무료 대여 등. 2026-12-28 #3802)
+    const price = String(res.data.PRICE ?? "").replace(/[^0-9]/g, "");
+    if (!name || price === "") {
       push("assistant", "메뉴명과 판매가를 함께 입력해 주세요. 예: 레몬에이드 4500");
       return;
     }
