@@ -67,6 +67,9 @@ export const qrGetStoreConfig = (groupCd, storeCd) => call("QR01_002INS", "getSt
 export const qrGetStoreConfigList = (groupCd) => call("QR01_002INS", "getStoreConfigList", groupCd, 0);
 export const qrSaveStoreConfig = (groupCd, storeCd, config) =>
   call("QR01_002INS", "saveStoreConfig", groupCd, storeCd, { config });
+/** 매장 문자 알림 시험 문자 — alert = { strAlertTel1, strAlertTel2, strAlertTel3 } (저장 안 해도 됨) */
+export const qrSendAlertTest = (groupCd, storeCd, alert) =>
+  call("QR01_002INS", "sendAlertTest", groupCd, storeCd, { alert });
 
 /* QR01_003INS 테이블 QR 발급·인쇄 */
 export const qrGetTableList = (groupCd, storeCd) => call("QR01_003INS", "getTableList", groupCd, storeCd);

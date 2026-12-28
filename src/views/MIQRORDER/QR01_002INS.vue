@@ -150,8 +150,29 @@
                 <span class="qr012-unit"><input id="qr012-scan" v-model="cfg.intScanValidMin" class="qr012-input qr012-num" inputmode="numeric" maxlength="4" v-on="scanDigits" />분</span>
               </div>
               <div class="qr012-item" v-on="hlOn('wait')">
-                <label class="qr012-item-txt" for="qr012-wait"><b>POS 미수신 안내</b><small>POS 가 이 시간 넘게 주문을 안 가져가면 손님 화면에 접수 대기 안내 (10~600초, 기본 60)</small></label>
+                <label class="qr012-item-txt" for="qr012-wait"><b>POS 미수신 안내</b><small>POS 가 이 시간 넘게 주문을 안 가져가면 손님 화면에 접수 대기 안내 (10~600초, 기본 420)</small></label>
                 <span class="qr012-unit"><input id="qr012-wait" v-model="cfg.intPosWaitSec" class="qr012-input qr012-num" inputmode="numeric" maxlength="3" v-on="waitDigits" />초</span>
+              </div>
+            </div>
+            </section>
+
+            <!-- 매장 문자 알림 -->
+            <section class="qr012-card qr012-card--alert">
+              <h3 class="qr012-card-t"><span class="qr012-card-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="5.5" y="1.5" width="9" height="17" rx="1.5"/><path d="M8.5 15.5h3"/></svg></span><span class="qr012-card-tt">매장 문자 알림<small>POS 가 주문을 못 가져갈 때 휴대폰으로 알림</small></span></h3>
+            <div class="qr012-tbl">
+              <label class="qr012-item">
+                <span class="qr012-item-txt"><b>문자 알림 사용</b><small>POS 미수신 안내 시간({{ cfg.intPosWaitSec || 420 }}초)이 지나도 POS 가 주문을 안 가져가면 아래 번호로 문자를 보냅니다</small></span>
+                <span class="qr012-switch"><input v-model="cfg.blnUseAlert" type="checkbox" role="switch" /><i aria-hidden="true"></i></span>
+              </label>
+              <div class="qr012-item qr012-item--col">
+                <span class="qr012-item-txt"><b>알림 받을 번호</b><small>휴대폰 번호를 숫자만 넣어 주세요 (최대 3개)</small></span>
+                <div class="qr012-row">
+                  <input v-for="i in 3" :key="i" v-model="cfg['strAlertTel' + i]" class="qr012-input qr012-tel" inputmode="numeric" maxlength="11" :placeholder="'번호 ' + i" :aria-label="'알림 받을 번호 ' + i" v-on="telDigits[i - 1]" />
+                  <button type="button" class="pnc-sub-btn" @click="sendAlertTest">
+                    <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M14 2 7 9M14 2l-4.5 12L7 9 2 6.5 14 2Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    시험 문자
+                  </button>
+                </div>
               </div>
             </div>
             </section>
@@ -243,7 +264,7 @@
                 </template>
                 <template v-else>
                   <b>주문을 접수하고 있습니다</b>
-                  <small>{{ cfg.intPosWaitSec || 60 }}초 넘게 매장 확인이 늦어지면 이 안내가 나옵니다</small>
+                  <small>{{ cfg.intPosWaitSec || 420 }}초 넘게 매장 확인이 늦어지면 이 안내가 나옵니다</small>
                 </template>
               </div>
 
@@ -291,6 +312,7 @@ import {
   qrGetStoreConfig,
   qrImageUrl,
   qrSaveStoreConfig,
+  qrSendAlertTest,
   qrUploadImage,
 } from "@/api/qrorder";
 
@@ -400,7 +422,7 @@ const emptyCfg = () => ({
   strOrderFromTime: "",
   strOrderToTime: "",
   strClosedMsg: "",
-  intPosWaitSec: "60",
+  intPosWaitSec: "420",
   intScanValidMin: "30",
   intBannerSlideSec: "4",
   blnUseBanner: true,
@@ -408,6 +430,10 @@ const emptyCfg = () => ({
   strPrintLogoFile: "",
   strPrintMsg: "",
   strPrintSubMsg: "",
+  blnUseAlert: false,
+  strAlertTel1: "",
+  strAlertTel2: "",
+  strAlertTel3: "",
 });
 const cfg = ref(emptyCfg());
 const langs = ref([]);
@@ -418,6 +444,7 @@ const editPart = () => {
     c.blnUse, c.blnAskCustCnt, c.blnUseCall, c.strOrderFromTime, c.strOrderToTime, c.strClosedMsg,
     String(c.intPosWaitSec), String(c.intScanValidMin), String(c.intBannerSlideSec), c.blnUseBanner, c.lngBannerSize,
     c.strPrintLogoFile, c.strPrintMsg, c.strPrintSubMsg, langs.value.slice().sort(),
+    c.blnUseAlert, c.strAlertTel1, c.strAlertTel2, c.strAlertTel3,
   ]);
 };
 const dirty = computed(() => cur.value.storeCd > 0 && editPart() !== snap.value);
@@ -433,7 +460,7 @@ const setCfg = (d) => {
     c.strOrderFromTime = toTime(d.strOrderFromTime);
     c.strOrderToTime = toTime(d.strOrderToTime);
     c.strClosedMsg = d.strClosedMsg || "";
-    c.intPosWaitSec = String(d.intPosWaitSec ?? 60);
+    c.intPosWaitSec = String(d.intPosWaitSec ?? 420);
     c.intScanValidMin = String(d.intScanValidMin ?? 30);
     c.intBannerSlideSec = String(d.intBannerSlideSec ?? 4);
     c.blnUseBanner = d.blnUseBanner === undefined ? true : Number(d.blnUseBanner) === 1;
@@ -441,6 +468,10 @@ const setCfg = (d) => {
     c.strPrintLogoFile = d.strPrintLogoFile || "";
     c.strPrintMsg = d.strPrintMsg || "";
     c.strPrintSubMsg = d.strPrintSubMsg || "";
+    c.blnUseAlert = Number(d.blnUseAlert) === 1;
+    c.strAlertTel1 = d.strAlertTel1 || "";
+    c.strAlertTel2 = d.strAlertTel2 || "";
+    c.strAlertTel3 = d.strAlertTel3 || "";
     c.strSalesDate = d.strSalesDate;
     c.dtmMenuChanged = d.dtmMenuChanged;
     c.dtmInsert = d.dtmInsert;
@@ -486,6 +517,8 @@ const clearTime = () => {
 const scanDigits = digitsOn((v) => (cfg.value.intScanValidMin = v));
 const slideDigits = digitsOn((v) => (cfg.value.intBannerSlideSec = v));
 const waitDigits = digitsOn((v) => (cfg.value.intPosWaitSec = v));
+const telDigits = [1, 2, 3].map((i) => digitsOn((v) => (cfg.value["strAlertTel" + i] = v)));
+const isMobile = (v) => /^01\d{8,9}$/.test(v);
 
 const inRange = (v, min, max) => {
   const n = Number(v);
@@ -501,6 +534,10 @@ const saveConfig = async () => {
   if (!inRange(c.intScanValidMin, 5, 1440)) return warn("QR 다시 스캔 시간은 5~1440 분으로 입력해 주세요.");
   if (!inRange(c.intBannerSlideSec, 2, 30)) return warn("배너 넘김 시간은 2~30 초로 입력해 주세요.");
   if (!inRange(c.intPosWaitSec, 10, 600)) return warn("POS 미수신 안내 시간은 10~600 초로 입력해 주세요.");
+  const tels = [c.strAlertTel1, c.strAlertTel2, c.strAlertTel3];
+  const badTel = tels.findIndex((t) => t && !isMobile(t));
+  if (badTel >= 0) return warn(`알림 받을 번호 ${badTel + 1}을 휴대폰 번호(01로 시작, 10~11자리)로 입력해 주세요.`);
+  if (c.blnUseAlert && !tels.some(Boolean)) return warn("문자 알림을 쓰려면 알림 받을 번호를 하나 이상 넣어 주세요.");
   if (c.blnExists && !dirty.value) return warn("바뀐 내용이 없습니다.");
   if (!(await ask("저장할까요? 손님 화면은 다음 입장·새로고침부터 반영됩니다.", "저장", "취소"))) return;
 
@@ -521,6 +558,10 @@ const saveConfig = async () => {
     strPrintLogoFile: c.strPrintLogoFile,
     strPrintMsg: c.strPrintMsg,
     strPrintSubMsg: c.strPrintSubMsg,
+    blnUseAlert: c.blnUseAlert ? 1 : 0,
+    strAlertTel1: c.strAlertTel1,
+    strAlertTel2: c.strAlertTel2,
+    strAlertTel3: c.strAlertTel3,
   };
   const res = await run(() => qrSaveStoreConfig(groupCd.value, cur.value.storeCd, body));
   if (!res) return;
@@ -528,6 +569,31 @@ const saveConfig = async () => {
   const code = cur.value.storeCd;
   await loadConfig(code, cur.value.storeNm);
   done("저장했습니다.");
+};
+
+/** 시험 문자: 지금 입력된 번호로 보냄 (저장 안 해도 됨). 매장별 1시간 10통 제한에 들어감 */
+const sendAlertTest = async () => {
+  const c = cfg.value;
+  if (!cur.value.storeCd) return warn("매장을 골라 조회해 주세요.");
+  const tels = [c.strAlertTel1, c.strAlertTel2, c.strAlertTel3];
+  const badTel = tels.findIndex((t) => t && !isMobile(t));
+  if (badTel >= 0) return warn(`알림 받을 번호 ${badTel + 1}을 휴대폰 번호(01로 시작, 10~11자리)로 입력해 주세요.`);
+  const list = [...new Set(tels.filter(Boolean))];
+  if (!list.length) return warn("시험 문자를 받을 번호를 하나 이상 넣어 주세요.");
+  if (!(await ask(`${list.join(", ")} 번호로 시험 문자를 보낼까요?`, "보내기", "취소"))) return;
+  const res = await run(() =>
+    qrSendAlertTest(groupCd.value, cur.value.storeCd, {
+      strAlertTel1: c.strAlertTel1,
+      strAlertTel2: c.strAlertTel2,
+      strAlertTel3: c.strAlertTel3,
+    })
+  );
+  if (!res) return;
+  if (!isOk(res)) return warn(msgOf(res));
+  const d = dataOf(res);
+  const failed = Array.isArray(d.failed) ? d.failed : [];
+  if (failed.length) return warn(`${failed.map((x) => `${x.tel}: ${x.message}`).join(" / ")} 번호는 보내지 못했습니다.`);
+  done("시험 문자를 보냈습니다. 휴대폰에서 확인해 주세요.");
 };
 
 const uploadLogo = async (e) => {
@@ -755,6 +821,7 @@ const uploadLogo = async (e) => {
 .qr012-card--banner { --qr012-c: #db2777; }
 .qr012-card--time { --qr012-c: #0d9488; }
 .qr012-card--print { --qr012-c: #7c3aed; }
+.qr012-card--alert { --qr012-c: #ea580c; }
 .qr012-card--info { --qr012-c: #64748b; }
 .qr012-card-t {
   display: flex;
@@ -1061,6 +1128,12 @@ label.qr012-item {
 }
 .qr012-time {
   width: 8.5rem;
+}
+.qr012-tel {
+  width: 9.5rem;
+  min-width: 0;
+  flex: 1 1 8rem;
+  max-width: 11rem;
 }
 .qr012-row {
   display: flex;
