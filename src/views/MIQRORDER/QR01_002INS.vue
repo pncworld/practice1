@@ -571,7 +571,7 @@ const saveConfig = async () => {
   done("저장했습니다.");
 };
 
-/** 시험 문자: 지금 입력된 번호로 보냄 (저장 안 해도 됨). 매장별 1시간 10통 제한에 들어감 */
+/** 시험 문자: 지금 입력된 번호로 보냄 (저장 안 해도 됨). */
 const sendAlertTest = async () => {
   const c = cfg.value;
   if (!cur.value.storeCd) return warn("매장을 골라 조회해 주세요.");
