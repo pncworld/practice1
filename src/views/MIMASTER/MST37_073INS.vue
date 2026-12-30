@@ -549,12 +549,14 @@
                   <p v-if="optMultipleBad(n)" class="tp-warn-text">
                     필수 그룹의 선택 개수는 1 이상이어야 합니다. 0 이면 태블릿에서 고를 수 없어 이 메뉴를 주문하지 못합니다.
                   </p>
-                  <div class="tp-line mt-1">
+                  <div class="tp-line mt-1" style="align-items: flex-start">
                     <span class="tp-opt__lbl">그룹명 번역</span>
-                    <template v-for="l in NAME_LANGS" :key="l.id">
-                      <span class="text-gray-500">{{ LANG_SHORT[l.id] }}</span>
-                      <input v-model="n.tr[l.id]" type="text" maxlength="50" class="tp-input flex-1" :disabled="n.src === 'C' && !optNodeChanged(n)" />
-                    </template>
+                    <div class="flex-1 min-w-0">
+                      <div v-for="l in NAME_LANGS" :key="l.id" class="tp-name-row">
+                        <span class="tp-name-row__lang">{{ l.label }}</span>
+                        <input v-model="n.tr[l.id]" type="text" maxlength="50" class="tp-input flex-1" :disabled="n.src === 'C' && !optNodeChanged(n)" />
+                      </div>
+                    </div>
                   </div>
                   <p v-if="n.src === 'C' && !optNodeChanged(n)" class="tp-note">공통 옵션그룹의 번역은 옵션 관리 화면의 [번역]에서 고칩니다.</p>
                   <p v-if="n.src === 'S' && optOtherUse(n.code)" class="tp-warn-text">
