@@ -4950,6 +4950,14 @@ export const tpSaveMenuImageName = (groupCd, menuStore, menuCd, fileName) =>
     FILE_NAME: String(fileName ?? ""),
   });
 
+// 테이블POS 메뉴관리 : 메뉴의 선택연결 번호 한 칸 저장 (slsMenu.lngChain, 브랜드 공통 메뉴). chainCd 1 이상 = 지정, 0 = 없음, -1 = 새 번호
+export const tpSaveMenuChain = (groupCd, menuCd, chainCd) =>
+  api2.post("/MIMASTER/MST37_080INS.asmx/saveMenuChain", {
+    GROUP_CD: String(groupCd ?? ""),
+    MENU_CD: String(menuCd ?? ""),
+    CHAIN_CD: String(chainCd ?? 0),
+  });
+
 // 추천 그룹 (slsConTable 9001~ + lngType 3)
 export const tpGetGroups = (groupCd, groupStore, storeCd) =>
   api2.post("/MIMASTER/MST37_078INS.asmx/getGroups", {

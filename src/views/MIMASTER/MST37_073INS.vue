@@ -451,18 +451,57 @@
           <div v-show="tab === 'option'" class="tp-form">
             <p v-if="!isCommonMenu" class="tp-note">브랜드 공통 메뉴를 쓰지 않는 매장은 옵션 관리 화면에서 옵션을 고칩니다.</p>
             <p v-else-if="!optReady" class="tp-note">{{ optMsg || "옵션 정보를 불러오지 못했습니다. 다시 조회하세요." }}</p>
-            <p v-else-if="!optChainCd" class="tp-note">
-              이 메뉴에는 선택연결 번호가 없어 옵션을 넣을 수 없습니다. 메뉴 코드 등록의 [옵션그룹선택]에서 선택연결을 먼저 지정하세요.
-            </p>
+            <div v-else-if="!optChainCd">
+              <p class="tp-note mb-2">이 메뉴에는 선택연결이 없습니다. 선택연결을 지정하면 옵션그룹을 넣을 수 있습니다.</p>
+              <div class="tp-line mb-1">
+                <select v-model="optChainPick" class="tp-input" style="max-width: 22rem" :disabled="nameReadOnly">
+                  <option value="-1">새 선택연결 만들기 (이 메뉴만 쓰는 새 번호)</option>
+                  <option v-if="optChainCd" value="0">선택연결 없음 (옵션 없는 메뉴로)</option>
+                  <option v-for="c in optChainOptions" :key="c.code" :value="String(c.code)" :disabled="c.code === optChainCd">
+                    {{ c.code }} {{ c.name }} ({{ c.src }}, 메뉴 {{ c.count }}개)
+                  </option>
+                </select>
+                <button type="button" class="tp-btn" :disabled="nameReadOnly" @click="optSetChain">{{ optChainCd ? "바꾸기" : "지정" }}</button>
+                <button v-if="optChainCd" type="button" class="tp-btn" @click="optChainEdit = false">닫기</button>
+              </div>
+              <p class="tp-note">
+                <template v-if="nameReadOnly">선택연결은 본사 계정에서 지정할 수 있습니다.</template>
+                <template v-else>
+                  위 [저장]과 따로 바로 저장됩니다. 메뉴 코드 등록의 [옵션그룹선택]과 같은 값이고, 브랜드 공통 메뉴라 모든 매장에 함께 적용됩니다. 이미 있는
+                  선택연결을 고르면 그 선택연결을 쓰는 다른 메뉴와 옵션 구성을 함께 씁니다.
+                </template>
+              </p>
+            </div>
             <template v-else>
               <div class="tp-line mb-2">
                 <span class="font-semibold">선택연결 {{ optChainCd }}</span>
                 <span class="tp-opt-badge" :class="'is-' + (optChainSrc || 'X')">
                   {{ optChainSrc === "S" ? "이 매장에서 고침" : optChainSrc === "C" ? "공통 그대로" : "구성 없음" }}
                 </span>
+                <button type="button" class="tp-btn tp-btn--sm" @click="optOpenChainEdit">선택연결 바꾸기</button>
                 <span class="flex-1"></span>
                 <button type="button" class="tp-btn" :disabled="optDraft.length >= OPT_MAX_GROUPS" @click="optAddNew">+ 새 옵션그룹</button>
                 <button type="button" class="tp-btn" :disabled="!optCanReset" @click="optReset">공통으로 되돌리기</button>
+              </div>
+              <div v-if="optChainEdit" class="tp-opt mb-2">
+                <div class="tp-line mb-1">
+                  <select v-model="optChainPick" class="tp-input" style="max-width: 22rem" :disabled="nameReadOnly">
+                    <option value="-1">새 선택연결 만들기 (이 메뉴만 쓰는 새 번호)</option>
+                    <option v-if="optChainCd" value="0">선택연결 없음 (옵션 없는 메뉴로)</option>
+                    <option v-for="c in optChainOptions" :key="c.code" :value="String(c.code)" :disabled="c.code === optChainCd">
+                      {{ c.code }} {{ c.name }} ({{ c.src }}, 메뉴 {{ c.count }}개)
+                    </option>
+                  </select>
+                  <button type="button" class="tp-btn" :disabled="nameReadOnly" @click="optSetChain">{{ optChainCd ? "바꾸기" : "지정" }}</button>
+                  <button v-if="optChainCd" type="button" class="tp-btn" @click="optChainEdit = false">닫기</button>
+                </div>
+                <p class="tp-note">
+                  <template v-if="nameReadOnly">선택연결은 본사 계정에서 지정할 수 있습니다.</template>
+                  <template v-else>
+                    위 [저장]과 따로 바로 저장됩니다. 메뉴 코드 등록의 [옵션그룹선택]과 같은 값이고, 브랜드 공통 메뉴라 모든 매장에 함께 적용됩니다. 이미 있는
+                    선택연결을 고르면 그 선택연결을 쓰는 다른 메뉴와 옵션 구성을 함께 씁니다.
+                  </template>
+                </p>
               </div>
               <p v-if="optSameMenus.length > 1" class="tp-warn-text mb-2">
                 같은 선택연결을 쓰는 메뉴 {{ optSameMenus.length }}개에 함께 적용됩니다:
@@ -692,6 +731,7 @@ import {
   getMultiLingual2,
   saveMultiLang,
   tpSaveMenuImageName,
+  tpSaveMenuChain,
   uploadFile,
   getStoreOptionData,
   saveStoreOption,
@@ -1086,6 +1126,8 @@ const openMenu = (m) => {
   nameReady.value = false;
   f.nameTr = { 1: "", 2: "", 4: "" };
   markSaved();
+  optChainEdit.value = false;
+  optChainPick.value = "-1";
   optBuild();
   loadNameTr(m.menuCd);
 };
@@ -1738,6 +1780,79 @@ const optReset = async () => {
     Swal.fire({ title: "본사 공통 구성으로 되돌렸습니다.", icon: "success", confirmButtonText: "확인" });
   } catch (e) {
     fail("되돌리지 못했습니다.", e);
+  } finally {
+    store.state.loading = false;
+  }
+};
+
+/* ---------- 선택연결 지정 (slsMenu.lngChain 한 칸. 메뉴 코드 등록의 [옵션그룹선택]과 같은 값) ----------
+   - 선택연결이 없는 메뉴도 이 화면에서 옵션을 넣을 수 있게 함. 위 [저장]과 따로 바로 저장
+   - 브랜드 공통 메뉴라 모든 매장에 적용됨 → 본사 계정만 (메뉴명 번역과 같은 기준) */
+const optChainPick = ref("-1");
+const optChainEdit = ref(false);
+const optChainOptions = computed(() => {
+  const m = new Map();
+  optChains.value.forEach((c) => {
+    const code = oNum(c.lngCode);
+    if (code <= 0) return;
+    const o = m.get(code) || { code, name: "", srcC: false, srcS: false, count: 0 };
+    if (c.strSrc === "C") o.srcC = true;
+    else o.srcS = true;
+    if (!o.name || c.blnEffective == 1) o.name = String(c.strName ?? "").trim() || o.name;
+    m.set(code, o);
+  });
+  optMenus.value.forEach((x) => {
+    const code = oNum(x.lngChain);
+    if (code <= 0) return;
+    const o = m.get(code) || { code, name: "", srcC: false, srcS: false, count: 0 };
+    o.count += 1;
+    m.set(code, o);
+  });
+  return [...m.values()]
+    .sort((a, b) => a.code - b.code)
+    .map((o) => ({ ...o, src: o.srcC ? "공통" : o.srcS ? "이 매장 전용" : "구성 없음" }));
+});
+const optOpenChainEdit = () => {
+  if (changed.value.option) return warn("고치던 옵션 구성이 있습니다. 먼저 저장한 뒤 선택연결을 바꾸세요.");
+  optChainPick.value = "-1";
+  optChainEdit.value = !optChainEdit.value;
+};
+const optSetChain = async () => {
+  if (!cur.value || !optReady.value || nameReadOnly) return;
+  if (changed.value.option) return warn("고치던 옵션 구성이 있습니다. 먼저 저장한 뒤 선택연결을 바꾸세요.");
+  const m = cur.value;
+  const pick = Number(optChainPick.value);
+  const from = optChainCd.value;
+  if (pick === from) return warn("지금 쓰는 선택연결입니다.");
+  const target = optChainOptions.value.find((c) => c.code === pick);
+  if (pick > 0 && !target) return warn("선택연결을 고르세요.");
+  const what =
+    pick === -1
+      ? "새 선택연결 번호를 만들어 지정합니다."
+      : pick === 0
+        ? "선택연결을 없앱니다. 이 메뉴는 옵션 없는 메뉴가 됩니다."
+        : `선택연결 ${pick}${target.name ? " " + target.name : ""}(으)로 지정합니다. 이 선택연결을 쓰는 메뉴 ${target.count}개와 옵션 구성을 함께 씁니다.`;
+  const lose = from ? ` 지금 선택연결 ${from}의 옵션 구성은 이 메뉴에 더 이상 적용되지 않습니다.` : "";
+  if (!(await ask("선택연결", `${m.menuNm} : ${what}${lose} 브랜드 공통 메뉴라 모든 매장에 함께 적용됩니다. 계속할까요?`, from ? "바꾸기" : "지정")))
+    return;
+  try {
+    store.state.loading = true;
+    const res = await tpSaveMenuChain(groupCd.value, m.menuCd, pick);
+    if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM || "저장 실패");
+    const saved = oNum(res.data.CHAIN_CD);
+    const code = oNum(m.menuCd);
+    optMenus.value = optMenus.value.map((x) => (oNum(x.lngCode) === code ? { ...x, lngChain: saved } : x));
+    optChainEdit.value = false;
+    optChainPick.value = "-1";
+    optBuild();
+    Swal.fire({
+      title: saved ? `선택연결 ${saved}(으)로 지정했습니다.` : "선택연결을 없앴습니다.",
+      text: saved ? "이제 옵션그룹을 넣고 [저장]하세요. POS 환경수신 후 반영됩니다." : "POS 환경수신 후 반영됩니다.",
+      icon: "success",
+      confirmButtonText: "확인",
+    });
+  } catch (e) {
+    fail("선택연결을 저장하지 못했습니다.", e);
   } finally {
     store.state.loading = false;
   }
