@@ -2888,6 +2888,36 @@ export const putMenuKeys = (groupCd, storeCd, screenNo, items) => {
     aiApiBase ? { baseURL: aiApiBase } : undefined
   );
 };
+// 메뉴코드등록 AI 도우미: 메뉴키 화면 배치 (기기 종류 지정 DEVICE = "POS" | "KIOSK", 그 종류의 기기만, 조회만, 2026-12-30)
+export const getMenuKeyScreen2 = (groupCd, storeCd, screenNo, device) => {
+  const aiApiBase = process.env.VUE_APP_AI_API_BASE;
+  return api2.post(
+    "/MIMASTER/MST01_003INS_AI.asmx/getMenuKeyScreen2",
+    {
+      GROUP_CD: groupCd,
+      STORE_CD: storeCd,
+      SCREEN_NO: screenNo,
+      DEVICE: device,
+    },
+    aiApiBase ? { baseURL: aiApiBase } : undefined
+  );
+};
+// 메뉴코드등록 AI 도우미: 메뉴키 자리 지정 추가 (기기 종류 지정 DEVICE = "POS" | "KIOSK", 2026-12-30)
+// items: [{ MENU_CD, KEY_NAME, KEY_SEQ }]
+export const putMenuKeys2 = (groupCd, storeCd, screenNo, items, device) => {
+  const aiApiBase = process.env.VUE_APP_AI_API_BASE;
+  return api2.post(
+    "/MIMASTER/MST01_003INS_AI.asmx/putMenuKeys2",
+    {
+      GROUP_CD: groupCd,
+      STORE_CD: storeCd,
+      SCREEN_NO: screenNo,
+      ITEMS: JSON.stringify(items),
+      DEVICE: device,
+    },
+    aiApiBase ? { baseURL: aiApiBase } : undefined
+  );
+};
 // 메뉴코드등록 AI 도우미: 메뉴키 삭제 (한 매장의 포스 전체에서 그 메뉴 버튼만, 자리는 빈칸, 2026-12-09)
 export const removeMenuKeys = (groupCd, storeCd, menuCodes) => {
   const aiApiBase = process.env.VUE_APP_AI_API_BASE;

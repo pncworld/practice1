@@ -239,6 +239,7 @@ import {
   quickMenu,
   writeMenuChangeLog,
 } from "@/api/master";
+import { getPosList } from "@/api/common";
 import { newMenuRow, saveMenuRow } from "./mobileMenuSave";
 import { scrollToLatest, useChatKeyboard } from "./mobileChatKeyboard";
 import { computed, defineEmits, defineProps, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
@@ -274,7 +275,7 @@ const KEY_RESULT_TEXT = {
   EXISTS: "이미 있음",
   NOSCREEN: "화면 없음",
   FULL: "화면이 가득 참",
-  NOPOS: "포스 없음",
+  NOPOS: "기기 없음",
   ERROR: "오류",
 };
 const YES_RE = /^(예|네|응|좋아|확인|배치|그래|ㅇㅇ|ok|yes)/i;
@@ -791,11 +792,22 @@ const placeMenuKey = async (stores) => {
       push("assistant", "선택하신 매장에 메뉴 화면이 없어 메뉴키를 배치하지 못했습니다. 메뉴키 설정 화면에서 확인해 주세요.");
       return;
     }
+    // (2026-12-30) 포스가 없고 키오스크만 있는 매장은 키오스크에 넣는다. 포스가 있으면 전처럼 포스
+    const deviceOf = {};
+    for (const t of targets) {
+      const sc = String(t.lngStoreCode);
+      try {
+        const posRes = await getPosList(props.groupCd, sc);
+        deviceOf[sc] = (posRes?.data?.pos || []).some((p) => Number(p.lngCode) > 0 && Number(p.lngCode) < 90) ? "POS" : "KIOSK";
+      } catch (e) {
+        deviceOf[sc] = "POS";
+      }
+    }
     const res2 = await appendMenuKeys(
       props.groupCd,
       menu.code,
       menu.name,
-      targets.map((t) => ({ STORE_CD: String(t.lngStoreCode), SCREEN_NO: String(t.intScreenNo) }))
+      targets.map((t) => ({ STORE_CD: String(t.lngStoreCode), SCREEN_NO: String(t.intScreenNo), DEVICE: deviceOf[String(t.lngStoreCode)] }))
     );
     if (res2.data.RESULT_CD !== "00") throw new Error(res2.data.RESULT_NM);
     const rows = res2.data.List || [];
@@ -812,7 +824,7 @@ const placeMenuKey = async (stores) => {
       const posText = Object.entries(counts)
         .map(([k, v]) => `${k} ${v}대`)
         .join(", ");
-      return `· ${s.name}: '${t.strScreenName || "이름 없음"}' 화면(${t.intScreenNo}번) 마지막 메뉴 다음 자리 (포스: ${
+      return `· ${s.name}: '${t.strScreenName || "이름 없음"}' 화면(${t.intScreenNo}번) 마지막 메뉴 다음 자리 (${deviceOf[String(s.code)] === "KIOSK" ? "키오스크" : "포스"}: ${
         posText || "결과 없음"
       })`;
     });

@@ -478,7 +478,7 @@
               <template v-if="msg.keyCells">
                 <div v-for="pg in msg.keyCells" :key="pg.page" style="margin-top: 6px">
                   <div v-if="msg.keyCells.length > 1" style="font-size: 12px; color: #64748b">{{ pg.page }}쪽</div>
-                  <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; max-width: 28rem">
+                  <div :style="{ display: 'grid', gridTemplateColumns: `repeat(${msg.keyCols || 5}, minmax(0, 1fr))`, gap: '4px', maxWidth: msg.keyCols === 4 ? '23rem' : '28rem' }">
                     <template v-for="c in pg.cells" :key="c.seq">
                       <button
                         v-if="c.free"
@@ -850,7 +850,7 @@
               >
               <div class="mst003-chat-confirm-btns">
                 <button
-                  v-for="chip in AI_CHAT_OPTION_CHIPS"
+                  v-for="chip in msg.chips || AI_CHAT_OPTION_CHIPS"
                   :key="chip"
                   type="button"
                   class="pnc-sub-btn"
@@ -919,7 +919,7 @@
               <div>{{ aiBreakLines(msg.content) }}</div>
               <div v-for="pg in msg.regKeyCells" :key="pg.page" style="margin-top: 6px">
                 <div v-if="msg.regKeyCells.length > 1" style="font-size: 12px; color: #64748b">{{ pg.page }}쪽</div>
-                <div style="display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; max-width: 28rem">
+                <div :style="{ display: 'grid', gridTemplateColumns: `repeat(${msg.regKeyCols || 5}, minmax(0, 1fr))`, gap: '4px', maxWidth: msg.regKeyCols === 4 ? '23rem' : '28rem' }">
                   <template v-for="c in pg.cells" :key="c.seq">
                     <button
                       v-if="c.free"
@@ -994,6 +994,28 @@
                 </button>
               </div>
             </template>
+            <!-- 메뉴키: 포스·키오스크가 둘 다 있으면 어느 기기에 넣을지 고른다 (2026-12-30) -->
+            <template v-else-if="msg.menuKeyDevice">
+              <div>{{ aiBreakLines(msg.content) }}</div>
+              <div class="mst003-chat-confirm-btns">
+                <button
+                  v-for="chip in AI_KEY_DEVICE_CHIPS"
+                  :key="chip"
+                  type="button"
+                  class="pnc-sub-btn"
+                  :disabled="aiChatStep !== 'menuKeyDevice' || aiChatLoading"
+                  @click="chooseAiChatKeyDevice(chip)">
+                  {{ chip }}
+                </button>
+                <button
+                  type="button"
+                  class="pnc-sub-btn pnc-sub-btn--gray"
+                  :disabled="aiChatStep !== 'menuKeyDevice' || aiChatLoading"
+                  @click="cancelAiChatMenuKey">
+                  취소
+                </button>
+              </div>
+            </template>
             <template v-else-if="msg.menuKeyScreens">
               <div>
                 <span
@@ -1005,9 +1027,9 @@
               </div>
               <div
                 v-for="r in aiChatKeyScreens"
-                :key="r.code"
+                :key="`${r.code}_${r.device}`"
                 class="mst003-chat-key-store">
-                <div class="mst003-chat-key-store-name">{{ r.name }}</div>
+                <div class="mst003-chat-key-store-name">{{ r.name }}{{ r.deviceName ? ` (${r.deviceName})` : "" }}</div>
                 <div v-if="r.message" class="mst003-ai-test">{{ r.message }}</div>
                 <label
                   v-for="sc in r.screens"
@@ -1015,7 +1037,7 @@
                   class="mst003-chat-choice">
                   <input
                     type="radio"
-                    :name="`aiChatKeyScreen_${r.code}`"
+                    :name="`aiChatKeyScreen_${r.code}_${r.device}`"
                     :value="sc.no"
                     v-model="r.selected"
                     :disabled="aiChatStep !== 'menuKeyScreen'" />
@@ -1342,9 +1364,9 @@ import {
 // AI 메뉴키 조회·삭제·추천 화면 (2026-12-09)
 import {
   getMenuKeyPos as aiKeyGetPos,
-  getMenuKeyScreen as aiKeyGetScreen,
   getMenuKeyTarget as aiKeyGetTarget,
-  putMenuKeys as aiKeyPut,
+  getMenuKeyScreen2 as aiKeyGetScreen2,
+  putMenuKeys2 as aiKeyPut2,
   removeMenuKeys as aiKeyRemove,
 } from "@/api/master";
 // AI 품절 처리 (2026-12-09)
@@ -1356,7 +1378,7 @@ import {
 } from "@/api/master";
 import { GetMenuStkInfo as aiSoldTpList, SetMenuStkRgst as aiSoldTpSave } from "@/api/etc";
 import { useStore as aiSoldUseStore } from "vuex";
-import { getPosList } from "@/api/common";
+import { getKioskList, getPosList } from "@/api/common";
 import { computed, defineEmits, defineExpose, defineProps, nextTick, onMounted, ref, watch } from "vue";
 import { mobileAlert, mobileConfirm } from "./mobileDialog";
 import { newMenuRow, saveMenuRow, saveMenuRows } from "./mobileMenuSave";
@@ -1779,6 +1801,7 @@ const AI_CHAT_SPECIAL_BUBBLE_KEYS = [
   "optionsMenu",
   "menuKeyStores",
   "menuKeyScreens",
+  "menuKeyDevice",
   "regKeyCells",
   "detailAsk",
   "summary",
@@ -1982,6 +2005,7 @@ const AI_CHAT_EDIT_EXTRA_STEPS = [
   "optionGroup",
   "multiLang",
   "menuKeyStore",
+  "menuKeyDevice",
   "menuKeyScreen",
   "menuKeyCell",
 ];
@@ -2296,10 +2320,13 @@ const goAiChatOptionsStep = () => {
     finishAiChatMenu();
     return;
   }
+  // (2026-12-30) 메뉴키를 넣을 수 없는 매장으로 확인된 등록이면 [메뉴키 설정] 버튼을 뺀다 (같은 안내 반복 방지)
+  const keyBlocked = !!aiChatItems.value.find((i) => !i.finished)?.menuKeyBlocked;
   aiChatMessages.value.push({
     role: "assistant",
     content: AI_CHAT_OPTIONS_TEXT,
     optionsMenu: true,
+    chips: keyBlocked ? AI_CHAT_OPTION_CHIPS.filter((c) => c !== "메뉴키 설정") : AI_CHAT_OPTION_CHIPS,
     local: true,
   });
   aiChatStep.value = "options";
@@ -2554,7 +2581,13 @@ const handleAiChatOptionsInput = (text) => {
   if (text.includes("완료") || AI_CHAT_SKIP_WORDS.includes(text)) {
     finishAiChatMenu();
   } else if (text.includes("메뉴키")) {
-    startAiChatMenuKey();
+    const blocked = aiChatItems.value.find((i) => !i.finished)?.menuKeyBlocked;
+    if (blocked) {
+      pushAiChatLocal("assistant", blocked, true);
+      goAiChatOptionsStep();
+    } else {
+      startAiChatMenuKey();
+    }
   } else if (text.includes("옵션")) {
     if ((optionGroup.value || []).length === 0) {
       pushAiChatLocal("assistant", "이 매장에는 등록된 메뉴옵션(옵션그룹)이 없습니다.", true);
@@ -2644,50 +2677,126 @@ const confirmAiChatKeyStores = () => {
   loadAiChatKeyScreens();
 };
 
-// 매장마다 첫 포스 기준 화면 목록을 가져와 라디오로 보여 준다 (화면이 하나면 자동 선택)
+// 매장마다 화면 목록을 가져와 라디오로 보여 준다 (화면이 하나면 자동 선택)
+// (2026-12-30) 포스 목록 순서가 정해져 있지 않아, 첫 포스만 보면 다른 포스에 화면이 있어도 '없음'이 될 수 있다.
+// 기기를 차례로 보고 화면이 있는 첫 기기의 목록을 쓴다
+// (2026-12-30) 포스(MST05_011INS)와 키오스크(MST44_052INS) 메뉴키를 따로 본다. 둘 다 있으면 어느 기기에 넣을지 묻는다
+const AI_KEY_DEVICE_NAME = { POS: "포스", KIOSK: "키오스크" };
+const AI_KEY_DEVICE_CHIPS = ["포스", "키오스크", "포스·키오스크 둘 다"];
+// 메뉴키 한 쪽의 칸 수: 포스 30칸(5열), 키오스크 16칸(4열). 최대 33쪽
+const AI_KEY_PAGE_CELLS = { POS: 30, KIOSK: 16 };
+const AI_KEY_PAGE_COLS = { POS: 5, KIOSK: 4 };
+let aiChatKeyAllRows = []; // 매장×기기 종류별 줄 [{ code, name, device, deviceName, screens, selected, message }]
+const aiKeyDeviceList = (res) =>
+  (res?.data?.pos || [])
+    .filter((p) => Number(p.lngCode) > 0 && Number(p.lngCode) < AI_KEY_POS_LIMIT)
+    .sort((a, b) => Number(a.lngCode) - Number(b.lngCode));
+const aiKeyFirstScreens = async (storeCd, devices) => {
+  for (const d of devices) {
+    const scrRes = await getScreenList(groupCd.value, storeCd, d.lngAreaCode, d.lngCode);
+    const screens = (scrRes.data.ScreenList || [])
+      .map((x) => ({ no: String(x.intScreenNo), name: x.strScreenName }))
+      .sort((a, b) => Number(a.no) - Number(b.no));
+    if (screens.length > 0) return screens;
+  }
+  return [];
+};
+const aiKeyRowLabel = (r) => `${r.name}${r.deviceName ? ` ${r.deviceName}` : ""}`;
 const loadAiChatKeyScreens = async () => {
   aiChatLoading.value = true;
   const list = [];
   try {
     for (const s of aiChatKeyStores.value.filter((x) => aiChatKeyChecked.value.includes(x.code))) {
-      const row = { code: s.code, name: s.name, screens: [], selected: "", message: "" };
+      let poses = [];
+      let kiosks = [];
       try {
-        const posRes = await getPosList(groupCd.value, s.code);
-        const pos = (posRes.data.pos || [])[0];
-        if (!pos) {
-          row.message = "포스가 없어 메뉴키를 추가할 수 없습니다.";
-        } else {
-          const scrRes = await getScreenList(groupCd.value, s.code, pos.lngAreaCode, pos.lngCode);
-          row.screens = (scrRes.data.ScreenList || [])
-            .map((x) => ({ no: String(x.intScreenNo), name: x.strScreenName }))
-            .sort((a, b) => Number(a.no) - Number(b.no));
+        const [posRes, kioskRes] = await Promise.all([getPosList(groupCd.value, s.code), getKioskList(groupCd.value, s.code)]);
+        poses = aiKeyDeviceList(posRes);
+        kiosks = aiKeyDeviceList(kioskRes);
+      } catch (error) {
+        list.push({ code: s.code, name: s.name, device: "", deviceName: "", screens: [], selected: "", message: "포스·키오스크 목록을 가져오지 못했습니다." });
+        continue;
+      }
+      if (poses.length === 0 && kiosks.length === 0) {
+        list.push({ code: s.code, name: s.name, device: "", deviceName: "", screens: [], selected: "", message: "메뉴키를 넣을 포스·키오스크가 없습니다." });
+        continue;
+      }
+      for (const [device, devices] of [["POS", poses], ["KIOSK", kiosks]]) {
+        if (devices.length === 0) continue;
+        const row = { code: s.code, name: s.name, device, deviceName: AI_KEY_DEVICE_NAME[device], screens: [], selected: "", message: "" };
+        try {
+          row.screens = await aiKeyFirstScreens(s.code, devices);
           if (row.screens.length === 0) {
-            row.message = "등록된 메뉴키 화면이 없습니다. 메뉴키 설정 화면에서 화면을 먼저 만들어 주세요.";
+            row.message = `등록된 ${row.deviceName} 메뉴키 화면이 없습니다. ${device === "KIOSK" ? "메뉴키설정(kiosk)" : "메뉴키 설정"} 화면에서 화면을 먼저 만들어 주세요.`;
           } else if (row.screens.length === 1) {
             row.selected = row.screens[0].no;
           }
+        } catch (error) {
+          row.message = "화면 목록을 가져오지 못했습니다.";
         }
-      } catch (error) {
-        row.message = "화면 목록을 가져오지 못했습니다.";
+        list.push(row);
       }
-      list.push(row);
     }
   } finally {
     aiChatLoading.value = false;
   }
-  aiChatKeyScreens.value = list;
+  aiChatKeyAllRows = list;
   const usable = list.filter((r) => r.screens.length > 0);
   if (usable.length === 0) {
-    pushAiChatLocal("assistant", "선택한 매장에 메뉴키를 추가할 화면이 없습니다.", true);
+    const reasons = list.map((r) => (list.length === 1 ? r.message : `- ${aiKeyRowLabel(r)}: ${r.message}`)).join("\n");
+    const msg = `${list.length === 1 ? "" : "선택한 매장 모두 메뉴키를 추가할 수 없습니다.\n"}${reasons}\n메뉴키 없이 진행합니다. [완료]를 눌러 메뉴를 먼저 저장해 주세요.`;
+    const current = aiChatItems.value.find((i) => !i.finished);
+    if (current) current.menuKeyBlocked = msg;
+    aiChatKeyScreens.value = list;
+    pushAiChatLocal("assistant", msg, true);
     goAiChatOptionsStep();
-  } else {
+  } else if (usable.some((r) => r.device === "POS") && usable.some((r) => r.device === "KIOSK")) {
+    // 포스·키오스크 둘 다 넣을 수 있으면 어느 기기에 넣을지 묻는다
     aiChatMessages.value.push({
       role: "assistant",
-      content: "매장별로 메뉴키를 배치할 화면을 선택해 주세요. 확인을 누르면 그 화면의 버튼 배치에서 넣을 칸을 고릅니다.",
-      menuKeyScreens: true,
+      content: "포스와 키오스크가 모두 있습니다. 어느 기기에 메뉴키를 넣을까요?",
+      menuKeyDevice: true,
       local: true,
     });
-    aiChatStep.value = "menuKeyScreen";
+    aiChatStep.value = "menuKeyDevice";
+  } else {
+    const only = usable[0].device;
+    if (only === "KIOSK") {
+      pushAiChatLocal("assistant", "포스 메뉴키 화면이 없어 키오스크 메뉴키로 설정합니다.", true);
+    }
+    showAiChatKeyScreenPick([only]);
+  }
+  scrollAiChatLog();
+  focusAiChatInput();
+};
+
+// 고른 기기 종류의 줄만 화면 선택으로 보여 준다
+const showAiChatKeyScreenPick = (devices) => {
+  aiChatKeyScreens.value = aiChatKeyAllRows.filter((r) => devices.includes(r.device));
+  aiChatMessages.value.push({
+    role: "assistant",
+    content: "매장별로 메뉴키를 배치할 화면을 선택해 주세요. 확인을 누르면 그 화면의 버튼 배치에서 넣을 칸을 고릅니다.",
+    menuKeyScreens: true,
+    local: true,
+  });
+  aiChatStep.value = "menuKeyScreen";
+};
+
+// 기기 선택 (버튼 또는 입력)
+const chooseAiChatKeyDevice = (chip) => {
+  if (aiChatStep.value !== "menuKeyDevice" || aiChatLoading.value) return;
+  const devices = /둘|모두|전부|다\s*넣|같이|함께/.test(chip)
+    ? ["POS", "KIOSK"]
+    : /키오스크|kiosk/i.test(chip)
+      ? ["KIOSK"]
+      : /포스|pos/i.test(chip)
+        ? ["POS"]
+        : null;
+  pushAiChatLocal("user", chip);
+  if (!devices) {
+    pushAiChatLocal("assistant", "'포스', '키오스크', '포스·키오스크 둘 다' 중에서 골라 주세요.");
+  } else {
+    showAiChatKeyScreenPick(devices);
   }
   scrollAiChatLog();
   focusAiChatInput();
@@ -2699,17 +2808,17 @@ const confirmAiChatKeyScreens = () => {
   const usable = aiChatKeyScreens.value.filter((r) => r.screens.length > 0);
   const missing = usable.filter((r) => !r.selected);
   if (missing.length > 0) {
-    pushAiChatLocal("assistant", `${missing.map((r) => r.name).join(", ")}의 화면을 선택해 주세요.`);
+    pushAiChatLocal("assistant", `${missing.map((r) => aiKeyRowLabel(r)).join(", ")}의 화면을 선택해 주세요.`);
     scrollAiChatLog();
     return;
   }
   // (2026-12-09) 화면을 고른 뒤 매장마다 배치도에서 넣을 칸을 고른다 (전에는 화면의 마지막 위치에만 추가)
   aiChatKeyCellQueue = usable.map((r) => {
     const screen = r.screens.find((x) => x.no === r.selected);
-    return { storeCd: r.code, storeName: r.name, screenNo: r.selected, screenName: screen ? screen.name : "", cellSeq: 0 };
+    return { storeCd: r.code, storeName: r.name, device: r.device || "POS", deviceName: r.deviceName || "", screenNo: r.selected, screenName: screen ? screen.name : "", cellSeq: 0 };
   });
   aiChatKeyCellDone = [];
-  pushAiChatLocal("user", aiChatKeyCellQueue.map((t) => `${t.storeName}: ${t.screenName}`).join(" / "));
+  pushAiChatLocal("user", aiChatKeyCellQueue.map((t) => `${t.storeName}${t.deviceName ? ` ${t.deviceName}` : ""}: ${t.screenName}`).join(" / "));
   askAiChatKeyCell();
 };
 
@@ -2717,7 +2826,8 @@ const confirmAiChatKeyScreens = () => {
 let aiChatKeyCellQueue = []; // 아직 칸을 고르지 않은 매장 [{ storeCd, storeName, screenNo, screenName, cellSeq }]
 let aiChatKeyCellDone = []; // 칸까지 정한 매장
 const aiChatKeyCellSeq = ref(0);
-const aiChatKeyTargetText = (t) => `${t.storeName}: 「${t.screenName}」${t.cellSeq ? ` ${t.cellSeq}번 칸` : " 마지막 위치"}`;
+const aiChatKeyTargetText = (t) =>
+  `${t.storeName}${t.deviceName ? ` ${t.deviceName}` : ""}: 「${t.screenName}」${t.cellSeq ? ` ${t.cellSeq}번 칸` : " 마지막 위치"}`;
 const askAiChatKeyCell = async () => {
   const current = aiChatItems.value.find((i) => !i.finished);
   const t = aiChatKeyCellQueue[0];
@@ -2738,7 +2848,7 @@ const askAiChatKeyCell = async () => {
   let pagesOut = null;
   let rec = 0;
   try {
-    const res = await aiKeyGetScreen(groupCd.value, String(t.storeCd), String(t.screenNo));
+    const res = await aiKeyGetScreen2(groupCd.value, String(t.storeCd), String(t.screenNo), t.device || "POS");
     if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "조회 실패");
     // 포스번호 90 이상(테이블포스·QR ORDER)은 뺀다. 한 포스라도 버튼이 있으면 쓰는 칸
     const used = new Map();
@@ -2749,11 +2859,12 @@ const askAiChatKeyCell = async () => {
         if (!used.has(seq)) used.set(seq, String(k.KEY_NM || k.MENU_CD || ""));
       });
     const maxUsed = Math.max(0, ...used.keys());
-    let pages = Math.max(1, Math.ceil(maxUsed / 30));
+    const per = AI_KEY_PAGE_CELLS[t.device] || 30;
+    let pages = Math.max(1, Math.ceil(maxUsed / per));
     const hasFree = (to) => Array.from({ length: to }, (_, n) => n + 1).some((q) => !used.has(q));
-    if (!hasFree(pages * 30)) pages += 1;
+    if (!hasFree(pages * per)) pages += 1;
     pages = Math.min(pages, 33);
-    for (let q = 1; q <= pages * 30; q += 1) {
+    for (let q = 1; q <= pages * per; q += 1) {
       if (!used.has(q)) {
         rec = q;
         break;
@@ -2762,7 +2873,7 @@ const askAiChatKeyCell = async () => {
     pagesOut = [];
     for (let p = 1; p <= pages; p += 1) {
       const row = [];
-      for (let q = (p - 1) * 30 + 1; q <= p * 30; q += 1) row.push({ seq: q, free: !used.has(q), rec: q === rec, name: used.get(q) || "" });
+      for (let q = (p - 1) * per + 1; q <= p * per; q += 1) row.push({ seq: q, free: !used.has(q), rec: q === rec, name: used.get(q) || "" });
       pagesOut.push({ page: p, cells: row });
     }
   } catch (error) {
@@ -2780,8 +2891,9 @@ const askAiChatKeyCell = async () => {
   aiChatKeyCellSeq.value += 1;
   aiChatMessages.value.push({
     role: "assistant",
-    content: `${t.storeName} 「${t.screenName}」 화면의 버튼 배치입니다. 넣을 자리의 번호를 골라 주세요. 번호가 있는 칸만 고를 수 있습니다. (주황 = 추천 ${rec}번: 비어 있는 가장 위쪽 칸)`,
+    content: `${t.storeName}${t.deviceName ? ` ${t.deviceName}` : ""} 「${t.screenName}」 화면의 버튼 배치입니다. 넣을 자리의 번호를 골라 주세요. 번호가 있는 칸만 고를 수 있습니다. (주황 = 추천 ${rec}번: 비어 있는 가장 위쪽 칸)`,
     regKeyCells: pagesOut,
+    regKeyCols: AI_KEY_PAGE_COLS[t.device] || 5,
     regKeySel: 0,
     regKeySeq: aiChatKeyCellSeq.value,
     local: true,
@@ -2826,7 +2938,7 @@ const backAiChatKeyCell = () => {
 };
 
 const cancelAiChatMenuKey = () => {
-  if (!["menuKeyStore", "menuKeyScreen", "menuKeyCell"].includes(aiChatStep.value)) return;
+  if (!["menuKeyStore", "menuKeyDevice", "menuKeyScreen", "menuKeyCell"].includes(aiChatStep.value)) return;
   aiChatKeyCellQueue = [];
   aiChatKeyCellDone = [];
   pushAiChatLocal("user", "취소");
@@ -2840,6 +2952,8 @@ const cancelAiChatMenuKey = () => {
 const handleAiChatMenuKeyInput = (text) => {
   if (/취소|그만|안\s*할/.test(text)) {
     cancelAiChatMenuKey();
+  } else if (aiChatStep.value === "menuKeyDevice") {
+    chooseAiChatKeyDevice(text);
   } else if (aiChatStep.value === "menuKeyCell") {
     const num = Number((String(text).match(/\d+/) || [])[0] || 0);
     if (/화면/.test(text) && /다시|변경|바꿔/.test(text)) backAiChatKeyCell();
@@ -2869,7 +2983,7 @@ const AI_KEY_RESULT_TEXT = {
   EXISTS: "이미 있음",
   NOSCREEN: "화면 없음",
   FULL: "화면이 가득 참",
-  NOPOS: "포스 없음",
+  NOPOS: "기기 없음",
   ERROR: "오류",
 };
 const appendAiChatMenuKeys = async (item) => {
@@ -2879,9 +2993,9 @@ const appendAiChatMenuKeys = async (item) => {
   const cellLines = [];
   for (const t of item.menuKeyTargets.filter((x) => Number(x.cellSeq) > 0)) {
     try {
-      const res = await aiKeyPut(groupCd.value, String(t.storeCd), String(t.screenNo), [
+      const res = await aiKeyPut2(groupCd.value, String(t.storeCd), String(t.screenNo), [
         { MENU_CD: String(item.lngCode), KEY_NAME: item.strName, KEY_SEQ: String(t.cellSeq) },
-      ]);
+      ], t.device || "POS");
       if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "저장 실패");
       cellLines.push(`${aiChatKeyTargetText(t)}: ${String(res.data.SAVED) === "Y" ? "추가" : "넣지 못했습니다 (그 칸에 다른 버튼이 있습니다. 메뉴키 설정 화면에서 확인해 주세요)"}`);
     } catch (error) {
@@ -2890,19 +3004,22 @@ const appendAiChatMenuKeys = async (item) => {
   }
   const autoTargets = item.menuKeyTargets.filter((x) => !(Number(x.cellSeq) > 0));
   if (autoTargets.length === 0) return cellLines.join("\n");
-  try {
-    const res = await appendMenuKeys(
-      groupCd.value,
-      item.lngCode,
-      item.strName,
-      autoTargets.map((t) => ({ STORE_CD: t.storeCd, SCREEN_NO: t.screenNo }))
-    );
-    if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM);
-    const rows = res.data.List || [];
-    return cellLines
-      .concat(
-        autoTargets.map((t) => {
-        const mine = rows.filter((r) => String(r.STORE_CD) === t.storeCd);
+  // 마지막 위치 추가: 기기 종류(포스/키오스크)별로 나눠 부른다 (응답에 기기 종류가 없어 매장·종류별로 결과를 묶기 위해)
+  const autoLines = [];
+  for (const device of ["POS", "KIOSK"]) {
+    const group = autoTargets.filter((t) => (t.device || "POS") === device);
+    if (group.length === 0) continue;
+    try {
+      const res = await appendMenuKeys(
+        groupCd.value,
+        item.lngCode,
+        item.strName,
+        group.map((t) => ({ STORE_CD: t.storeCd, SCREEN_NO: t.screenNo, DEVICE: device }))
+      );
+      if (res.data.RESULT_CD !== "00") throw new Error(res.data.RESULT_NM);
+      const rows = res.data.List || [];
+      group.forEach((t) => {
+        const mine = rows.filter((r) => String(r.STORE_CD) === String(t.storeCd));
         const counts = {};
         mine.forEach((r) => {
           const k = AI_KEY_RESULT_TEXT[r.RESULT] || r.RESULT;
@@ -2911,13 +3028,13 @@ const appendAiChatMenuKeys = async (item) => {
         const detail = Object.entries(counts)
           .map(([k, v]) => `${k} ${v}대`)
           .join(", ");
-        return `${t.storeName}(${t.screenName}): ${detail || "결과 없음"}`;
-        })
-      )
-      .join("\n");
-  } catch (error) {
-    return cellLines.concat(["메뉴키를 추가하지 못했습니다. 메뉴키 설정 화면에서 확인해 주세요."]).join("\n");
+        autoLines.push(`${t.storeName}${t.deviceName ? ` ${t.deviceName}` : ""}(${t.screenName}): ${detail || "결과 없음"}`);
+      });
+    } catch (error) {
+      autoLines.push(`${AI_KEY_DEVICE_NAME[device]} 메뉴키를 추가하지 못했습니다. 메뉴키 설정 화면에서 확인해 주세요.`);
+    }
   }
+  return cellLines.concat(autoLines).join("\n");
 };
 
 const chooseAiChatOption = (chip) => {
@@ -4848,12 +4965,11 @@ const AI_KEY_PICK_MAX = 40;
 const AI_KEY_SAVE_MAX = 30;
 // 포스번호가 이 값 이상이면 테이블포스·QR ORDER 용이라 메뉴키 조회·추가·삭제에서 뺀다 (2026-12-09 요청)
 const AI_KEY_POS_LIMIT = 90;
-const AI_KEY_SCOPE_NOTE = "포스 메뉴키만 설정됩니다. 테이블포스·QR오더 메뉴키는 각 설정 화면에서 따로 작업해 주세요.";
-// 매장의 일반 포스 목록(포스번호 순)과, 화면 목록(가장 앞 번호 포스 기준)
-const aiKeyLoadPos = async (storeCd, withScreens) => {
-  const posRes = await getPosList(groupCd.value, storeCd);
+const AI_KEY_SCOPE_NOTE = "포스·키오스크 메뉴키를 설정합니다. 테이블포스·QR오더 메뉴키는 각 설정 화면에서 따로 작업해 주세요.";
+// 기기 목록 정리: 기기번호 1~89, 같은 구역·번호는 한 번만, 번호 순
+const aiKeyCleanDevices = (res) => {
   const seen = new Set();
-  const poses = (posRes?.data?.pos || [])
+  return (res?.data?.pos || [])
     .filter((p) => {
       const no = Number(p.lngCode);
       const key = `${p.lngAreaCode}|${p.lngCode}`;
@@ -4862,35 +4978,58 @@ const aiKeyLoadPos = async (storeCd, withScreens) => {
       return true;
     })
     .sort((a, b) => Number(a.lngCode) - Number(b.lngCode));
+};
+// 매장의 포스·키오스크 목록 (2026-12-30 키오스크 추가. 키오스크 목록은 MST44_052INS 와 같은 getKioskList)
+const aiKeyLoadDevices = async (storeCd) => {
+  const [posRes, kioskRes] = await Promise.all([getPosList(groupCd.value, storeCd), getKioskList(groupCd.value, storeCd)]);
+  return { poses: aiKeyCleanDevices(posRes), kiosks: aiKeyCleanDevices(kioskRes) };
+};
+const aiKeyDevName = (device) => (device === "KIOSK" ? "키오스크" : "포스");
+// 매장의 기기 목록(device = POS 포스 / KIOSK 키오스크)과, 화면 목록(화면이 있는 가장 앞 번호 기기 기준, 2026-12-30)
+const aiKeyLoadPos = async (storeCd, withScreens, device = "POS") => {
+  const poses = aiKeyCleanDevices(await (device === "KIOSK" ? getKioskList : getPosList)(groupCd.value, storeCd));
   let screens = [];
-  if (withScreens && poses.length > 0) {
-    const scrRes = await getScreenList(groupCd.value, storeCd, poses[0].lngAreaCode, poses[0].lngCode);
-    screens = (scrRes?.data?.ScreenList || [])
-      .map((x) => ({ SCREEN_NO: String(x.intScreenNo), SCREEN_NM: String(x.strScreenName ?? "") }))
-      .sort((a, b) => Number(a.SCREEN_NO) - Number(b.SCREEN_NO));
+  if (withScreens) {
+    for (const pos of poses) {
+      const scrRes = await getScreenList(groupCd.value, storeCd, pos.lngAreaCode, pos.lngCode);
+      screens = (scrRes?.data?.ScreenList || [])
+        .map((x) => ({ SCREEN_NO: String(x.intScreenNo), SCREEN_NM: String(x.strScreenName ?? "") }))
+        .sort((a, b) => Number(a.SCREEN_NO) - Number(b.SCREEN_NO));
+      if (screens.length > 0) break;
+    }
   }
   return { poses, screens };
 };
 const aiKeyNorm = (v) => String(v ?? "").replace(/\s+/g, "").replace(/화면$/, "").toLowerCase();
 // 한 메뉴가 놓인 자리: 포스마다 같으면 한 번만, 다르면 포스별로 쓴다
-const aiKeyPosText = (list, posTotal) => {
+// kioskSet: 키오스크인 "구역|기기번호" (없으면 모두 포스로 본다, 2026-12-30)
+const aiKeyPosText = (list, posTotal, kioskSet = null) => {
   if (list.length === 0) return "없음";
   const byPos = new Map();
+  const isKiosk = (k) => !!kioskSet && kioskSet.has(`${k.AREA_CD}|${k.POS_NO}`);
   list.forEach((k) => {
     const pos = `${k.AREA_CD}|${k.POS_NO}`;
-    if (!byPos.has(pos)) byPos.set(pos, { no: String(k.POS_NO), spots: [] });
+    if (!byPos.has(pos)) byPos.set(pos, { no: String(k.POS_NO), kiosk: isKiosk(k), spots: [] });
     byPos.get(pos).spots.push(`「${k.SCREEN_NM || `${k.SCREEN_NO}번 화면`}」 ${k.KEY_SEQ}번 칸`);
   });
   const groups = new Map();
   byPos.forEach((v) => {
     const sig = v.spots.join(", ");
     if (!groups.has(sig)) groups.set(sig, []);
-    groups.get(sig).push(v.no);
+    groups.get(sig).push(v);
   });
+  const hasKiosk = !!kioskSet && kioskSet.size > 0;
   if (groups.size === 1 && byPos.size >= posTotal) return [...groups.keys()][0];
+  const devText = (vs) =>
+    [
+      vs.filter((v) => !v.kiosk).length ? `포스 ${vs.filter((v) => !v.kiosk).map((v) => v.no).join("·")}` : "",
+      vs.filter((v) => v.kiosk).length ? `키오스크 ${vs.filter((v) => v.kiosk).map((v) => v.no).join("·")}` : "",
+    ]
+      .filter(Boolean)
+      .join(", ");
   return (
-    [...groups.entries()].map(([sig, nos]) => `포스 ${nos.join("·")}: ${sig}`).join("\n") +
-    (byPos.size < posTotal ? `\n(포스 ${posTotal}대 가운데 ${byPos.size}대에만 있음)` : "")
+    [...groups.entries()].map(([sig, vs]) => `${devText(vs)}: ${sig}`).join("\n") +
+    (byPos.size < posTotal ? `\n(${hasKiosk ? "포스·키오스크" : "포스"} ${posTotal}대 가운데 ${byPos.size}대에만 있음)` : "")
   );
 };
 const aiKeyActionName = (action) => (action === "add" ? "추가" : action === "remove" ? "삭제" : "조회");
@@ -4928,11 +5067,12 @@ const startAiKey = (editIn) => {
     if (!edit.keyIntroDone) {
       pushAiChatLocal(
         "assistant",
-        "메뉴키(포스 화면 버튼)에 이미 등록된 메뉴를 넣거나 뺄 수 있습니다.\n" +
+        "메뉴키(포스·키오스크 화면 버튼)에 이미 등록된 메뉴를 넣거나 뺄 수 있습니다.\n" +
           "- 넣기: 화면을 고른 뒤, 비어 있는 칸 번호를 골라 넣습니다.\n" +
           "- 빼기: 그 자리는 빈칸으로 남습니다.\n" +
           "- 자리 옮기기: 「마스터관리 > POS 마스터 > 메뉴키 설정」 화면에서 해 주세요.\n" +
-          "- 포스 메뉴키만 설정할 수 있습니다. 테이블포스·QR오더 메뉴키는 각 설정 화면에서 따로 작업해 주세요.",
+          "- 포스와 키오스크 메뉴키를 설정할 수 있습니다. 둘 다 있는 매장은 넣을 때 어느 기기인지 묻습니다.\n" +
+          "- 테이블포스·QR오더 메뉴키는 각 설정 화면에서 따로 작업해 주세요.",
         true
       );
       edit = { ...edit, keyIntroDone: true };
@@ -5026,18 +5166,50 @@ const startAiKey = (editIn) => {
   aiChatLoading.value = true;
   Promise.all([
     aiKeyGetPos(groupCd.value, storeCd, rows.map((r) => String(r.lngCode)).join(",")),
-    aiKeyLoadPos(storeCd, action === "add"),
+    aiKeyLoadDevices(storeCd),
   ])
-    .then(([res, posInfo]) => {
-      aiChatLoading.value = false;
+    .then(async ([res, devInfo]) => {
       if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "조회 실패");
-      if (posInfo.poses.length === 0) {
-        endAiSold("이 매장에는 일반 포스가 없어 메뉴키를 다룰 수 없습니다. (포스번호 90 이상인 테이블포스·QR ORDER 포스는 제외합니다)");
+      if (devInfo.poses.length === 0 && devInfo.kiosks.length === 0) {
+        aiChatLoading.value = false;
+        endAiSold("이 매장에는 메뉴키를 넣을 포스·키오스크가 없습니다. (포스번호 90 이상인 테이블포스·QR ORDER 포스는 제외합니다)");
         return;
       }
+      // (2026-12-30) 추가는 포스·키오스크 가운데 한 기기 종류에 넣는다. 둘 다 있으면 묻고, 하나만 있으면 그 기기로
+      let device = String(edit.keyDevice || "");
+      if (action === "add" && !device) {
+        if (devInfo.poses.length > 0 && devInfo.kiosks.length > 0) {
+          aiChatLoading.value = false;
+          aiSoldPickCtx = { kind: "info", storeCd };
+          aiSoldPickSeq.value += 1;
+          aiChatStep.value = "soldPick";
+          aiChatMessages.value.push({
+            role: "assistant",
+            content: "이 매장에는 포스와 키오스크가 모두 있습니다. 어느 기기의 메뉴키에 넣을까요?",
+            soldPick: ["POS", "KIOSK"].map((d) => ({
+              key: `d${d}`,
+              label: aiKeyDevName(d),
+              run: () => startAiKey({ ...edit, keyDevice: d }),
+            })),
+            soldSeq: aiSoldPickSeq.value,
+            soldStore: aiSoldStorePrefix(storeCd),
+            keyBack: aiKeyBackList(["menu", "store"]),
+            local: true,
+          });
+          scrollAiChatLog();
+          focusAiChatInput();
+          return;
+        }
+        device = devInfo.poses.length > 0 ? "POS" : "KIOSK";
+      }
+      let screens = [];
+      if (action === "add") {
+        screens = (await aiKeyLoadPos(storeCd, true, device)).screens;
+      }
+      aiChatLoading.value = false;
+      const kioskSet = new Set(devInfo.kiosks.map((k) => `${k.lngAreaCode}|${k.lngCode}`));
       const list = (res.data.List || []).filter((k) => Number(k.POS_NO) < AI_KEY_POS_LIMIT);
-      const screens = posInfo.screens;
-      const posTotal = posInfo.poses.length;
+      const posTotal = devInfo.poses.length + devInfo.kiosks.length;
       const items = rows.map((r) => {
         const keys = list.filter((k) => String(k.MENU_CD) === String(r.lngCode));
         return {
@@ -5046,10 +5218,10 @@ const startAiKey = (editIn) => {
           name: String(r.strName ?? ""),
           price: `${formatAiPrice(r.lngPrice)}원`,
           keys,
-          pos: aiKeyPosText(keys, posTotal),
+          pos: aiKeyPosText(keys, posTotal, kioskSet),
         };
       });
-      aiKeyProceed(edit, action, storeCd, items, screens, posTotal, total);
+      aiKeyProceed(action === "add" ? { ...edit, keyDevice: device } : edit, action, storeCd, items, screens, posTotal, total);
     })
     .catch((error) => {
       aiChatLoading.value = false;
@@ -5062,12 +5234,19 @@ const showAiKeyList = (storeCd, action) => {
   aiChatStep.value = "soldWait";
   aiChatLoading.value = true;
   (async () => {
-    const posInfo = await aiKeyLoadPos(storeCd, true);
-    if (posInfo.poses.length === 0) throw new Error("NOPOS");
+    // (2026-12-30) 포스·키오스크 화면을 모두 본다. 둘 다 있으면 화면 이름 앞에 기기 종류를 붙인다
+    const devInfo = await aiKeyLoadDevices(storeCd);
+    if (devInfo.poses.length === 0 && devInfo.kiosks.length === 0) throw new Error("NOPOS");
+    const both = devInfo.poses.length > 0 && devInfo.kiosks.length > 0;
+    const devScreens = [];
+    for (const d of ["POS", "KIOSK"]) {
+      if ((d === "POS" ? devInfo.poses : devInfo.kiosks).length === 0) continue;
+      (await aiKeyLoadPos(storeCd, true, d)).screens.forEach((sc) => devScreens.push({ ...sc, device: d }));
+    }
     const placed = new Set();
     const byScreen = [];
-    for (const sc of posInfo.screens) {
-      const res = await aiKeyGetScreen(groupCd.value, String(storeCd), String(sc.SCREEN_NO));
+    for (const sc of devScreens) {
+      const res = await aiKeyGetScreen2(groupCd.value, String(storeCd), String(sc.SCREEN_NO), sc.device);
       if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "조회 실패");
       const seen = new Map();
       (res.data.List || [])
@@ -5077,7 +5256,11 @@ const showAiKeyList = (storeCd, action) => {
           if (!seen.has(code)) seen.set(code, Number(k.KEY_SEQ));
           placed.add(code);
         });
-      byScreen.push({ name: `「${sc.SCREEN_NM || `${sc.SCREEN_NO}번 화면`}」`, no: String(sc.SCREEN_NO), keys: [...seen.entries()].sort((a, b) => a[1] - b[1]) });
+      byScreen.push({
+        name: `${both ? `${aiKeyDevName(sc.device)} ` : ""}「${sc.SCREEN_NM || `${sc.SCREEN_NO}번 화면`}」`,
+        no: `${sc.device}_${sc.SCREEN_NO}`,
+        keys: [...seen.entries()].sort((a, b) => a[1] - b[1]),
+      });
     }
     return { byScreen, placed };
   })()
@@ -5175,7 +5358,7 @@ const showAiKeyList = (storeCd, action) => {
       aiChatLoading.value = false;
       endAiSold(
         error?.message === "NOPOS"
-          ? "이 매장에는 일반 포스가 없어 메뉴키를 다룰 수 없습니다. (포스번호 90 이상인 테이블포스·QR ORDER 포스는 제외합니다)"
+          ? "이 매장에는 메뉴키를 넣을 포스·키오스크가 없습니다. (포스번호 90 이상인 테이블포스·QR ORDER 포스는 제외합니다)"
           : `메뉴키 배치를 확인하지 못했습니다. (${error?.message || "오류"}${aiErrWhere(error)}) 잠시 후 다시 말씀해 주세요.`
       );
     });
@@ -5231,7 +5414,7 @@ const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) =>
     aiChatStep.value = "intent";
     aiChatMessages.value.push({
       role: "assistant",
-      content: `메뉴키(포스 화면 버튼) 위치입니다.${more}`,
+      content: `메뉴키(포스·키오스크 화면 버튼) 위치입니다.${more}`,
       keyRows: items.map((i) => ({ code: i.code, name: i.name, price: i.price, pos: i.pos, act: i.keys.length > 0 ? "remove" : "add" })),
       keyRowAct: true,
       soldStore: aiSoldStorePrefix(storeCd),
@@ -5265,9 +5448,9 @@ const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) =>
     aiKeyConfirm(
       storeCd,
       { action, items: targets },
-      `메뉴 ${targets.length}개를 메뉴키에서 뺍니다. 저장을 누르면 이 매장의 포스 전체(테이블포스·QR ORDER 포스 제외)에서 바로 삭제됩니다.` +
+      `메뉴 ${targets.length}개를 메뉴키에서 뺍니다. 저장을 누르면 이 매장의 포스·키오스크 전체(테이블포스·QR ORDER 포스 제외)에서 바로 삭제됩니다.` +
         (placed.length < items.length ? ` 고른 메뉴 가운데 ${items.length - placed.length}개는 메뉴키에 없어 뺐습니다.` : ""),
-      ["확인: 삭제하면 포스 화면에서 이 버튼이 사라지고, 품절 관리 대상에서도 빠집니다. 다른 버튼의 자리는 바뀌지 않습니다."]
+      ["확인: 삭제하면 포스·키오스크 화면에서 이 버튼이 사라지고, 품절 관리 대상에서도 빠집니다. 다른 버튼의 자리는 바뀌지 않습니다."]
     );
     return;
   }
@@ -5281,8 +5464,12 @@ const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) =>
     );
     return;
   }
+  const device = edit.keyDevice === "KIOSK" ? "KIOSK" : "POS";
+  const devName = aiKeyDevName(device);
   if (screens.length === 0) {
-    endAiSold("이 매장에는 메뉴 화면이 없어 메뉴키를 넣을 수 없습니다. 「메뉴키 설정」 화면에서 화면을 먼저 만들어 주세요.");
+    endAiSold(
+      `이 매장에는 ${devName} 메뉴 화면이 없어 메뉴키를 넣을 수 없습니다. 「${device === "KIOSK" ? "메뉴키설정(kiosk)" : "메뉴키 설정"}」 화면에서 화면을 먼저 만들어 주세요.`
+    );
     return;
   }
   let screen = null;
@@ -5312,7 +5499,7 @@ const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) =>
       aiChatStep.value = "soldPick";
       aiChatMessages.value.push({
         role: "assistant",
-        content: `메뉴 ${items.length}개를 메뉴키에 넣습니다.`,
+        content: `메뉴 ${items.length}개를 ${devName} 메뉴키에 넣습니다.`,
         keyRows: items.map((i) => ({ code: i.code, name: i.name, price: i.price, pos: i.pos })),
         keyAsk: "넣을 화면을 골라 주세요." + (recNo ? " (주황 = 같은 소분류 메뉴가 가장 많은 화면)" : ""),
         keyScreens: options,
@@ -5338,11 +5525,11 @@ const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) =>
       });
     return;
   }
-  const screenName = `「${screen.SCREEN_NM || `${screen.SCREEN_NO}번 화면`}」`;
+  const screenName = `${devName} 「${screen.SCREEN_NM || `${screen.SCREEN_NO}번 화면`}」`;
   // 고른 화면의 버튼 배치를 읽어, 그 화면이 있는 모든 포스에서 비어 있는 칸만 번호로 고르게 한다
   aiChatStep.value = "soldWait";
   aiChatLoading.value = true;
-  aiKeyGetScreen(groupCd.value, String(storeCd), String(screen.SCREEN_NO))
+  aiKeyGetScreen2(groupCd.value, String(storeCd), String(screen.SCREEN_NO), device)
     .then((res) => {
       aiChatLoading.value = false;
       if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "조회 실패");
@@ -5387,23 +5574,25 @@ const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) =>
           seq += 1;
         }
         const warns = [];
-        if (posCnt > 1) warns.push(`확인: 이 화면이 있는 포스 ${posCnt}대 전체에 같은 칸으로 넣습니다.`);
+        if (posCnt > 1) warns.push(`확인: 이 화면이 있는 ${devName} ${posCnt}대 전체에 같은 칸으로 넣습니다.`);
         if (rowsOut.some((i) => i.keys.length > 0)) warns.push("확인: 이미 다른 자리에 놓인 메뉴입니다. 기존 버튼은 그대로 두고 하나 더 넣습니다.");
         aiKeyConfirm(
           storeCd,
-          { action, items: rowsOut, screenNo: String(screen.SCREEN_NO), screenName },
+          { action, items: rowsOut, screenNo: String(screen.SCREEN_NO), screenName, device },
           `메뉴 ${rowsOut.length}개를 ${screenName} 화면에 넣습니다. 저장을 누르면 바로 저장됩니다.`,
           warns
         );
         return;
       }
-      // 배치도: 마지막으로 쓰는 쪽까지(빈칸이 모자라면 한 쪽 더) 보여 준다. 한 쪽 = 5칸 x 6줄 (메뉴키 설정 화면과 같다)
+      // 배치도: 마지막으로 쓰는 쪽까지(빈칸이 모자라면 한 쪽 더) 보여 준다.
+      // 한 쪽 = 포스 5칸 x 6줄(메뉴키 설정 화면과 같다), 키오스크 4칸 x 4줄(메뉴키설정(kiosk) 화면과 같다)
+      const per = AI_KEY_PAGE_CELLS[device] || 30;
       const freeIn = (to) => Array.from({ length: to }, (_, n) => n + 1).filter(isFree).length;
-      let pages = Math.max(1, Math.ceil(maxUsed / 30));
-      if (freeIn(pages * 30) < targets.length) pages += 1;
+      let pages = Math.max(1, Math.ceil(maxUsed / per));
+      if (freeIn(pages * per) < targets.length) pages += 1;
       pages = Math.min(pages, 33);
       let rec = 0;
-      for (let seq = 1; seq <= pages * 30; seq += 1) {
+      for (let seq = 1; seq <= pages * per; seq += 1) {
         if (isFree(seq)) {
           rec = seq;
           break;
@@ -5413,7 +5602,7 @@ const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) =>
       const cells = [];
       for (let p = 1; p <= pages; p += 1) {
         const row = [];
-        for (let seq = (p - 1) * 30 + 1; seq <= p * 30; seq += 1) {
+        for (let seq = (p - 1) * per + 1; seq <= p * per; seq += 1) {
           const u = used.get(seq);
           if (!u) free.push(seq);
           row.push({ seq, free: !u, rec: seq === rec, name: u ? u.name : "", part: !!u && u.pos.size < posCnt });
@@ -5430,9 +5619,10 @@ const aiKeyProceed = (edit, action, storeCd, items, screens, posTotal, total) =>
         keyHideTable: true,
         keyAsk:
           "넣을 자리의 번호를 골라 주세요. 번호가 있는 칸만 고를 수 있습니다." +
-          (rec ? ` (주황 = 추천 ${rec}번: 모든 포스에서 비어 있는 가장 위쪽 칸)` : "") +
+          (rec ? ` (주황 = 추천 ${rec}번: 모든 ${devName}에서 비어 있는 가장 위쪽 칸)` : "") +
           (targets.length > 1 ? ` 메뉴 ${targets.length}개는 고른 칸부터 빈칸에 차례로 들어갑니다.` : ""),
         keyCells: cells,
+        keyCols: AI_KEY_PAGE_COLS[device] || 5,
         keySel: 0,
         keyBack: aiKeyBackList(["screen", "menu"]),
         soldSeq: aiSoldPickSeq.value,
@@ -5508,7 +5698,7 @@ const backAiKey = (b) => {
   else if (b.kind === "screen") next = { ...edit, keyScreenNo: "", keyScreen: "", keyCellSeq: 0 };
   else {
     if (b.kind === "store") aiSoldNamedStore = null;
-    next = { ...edit, keyAction: want || "ask", keyWant: want, target: "", keyCodes: [], keyScreenNo: "", keyScreen: "", keyCellSeq: 0, keyIntroDone: true };
+    next = { ...edit, keyAction: want || "ask", keyWant: want, target: "", keyCodes: [], keyScreenNo: "", keyScreen: "", keyCellSeq: 0, keyDevice: "", keyIntroDone: true };
   }
   const summary = startAiKey(next);
   aiAssistHistory.value = [
@@ -5543,11 +5733,12 @@ const saveAiKey = async () => {
         else fails.push(`[${it.code}] ${it.name}: ${r.RESULT === "NOTFOUND" ? "메뉴키에 없음" : r.MESSAGE || r.RESULT}`);
       });
     } else {
-      const res = await aiKeyPut(
+      const res = await aiKeyPut2(
         groupCd.value,
         key.storeCd,
         key.screenNo,
-        key.items.map((i) => ({ MENU_CD: i.code, KEY_NAME: i.name, KEY_SEQ: String(i.seq) }))
+        key.items.map((i) => ({ MENU_CD: i.code, KEY_NAME: i.name, KEY_SEQ: String(i.seq) })),
+        key.device || "POS"
       );
       if (String(res?.data?.RESULT_CD) !== "00") throw new Error(res?.data?.RESULT_NM || "저장 실패");
       const rows = res.data.List || [];
@@ -5558,13 +5749,13 @@ const saveAiKey = async () => {
           .forEach((r) => {
             const it = key.items.find((i) => i.code === String(r.MENU_CD));
             fails.push(
-              `포스 ${r.POS_NO} ${r.KEY_SEQ}번 칸` +
+              `${aiKeyDevName(key.device)} ${r.POS_NO} ${r.KEY_SEQ}번 칸` +
                 (r.RESULT === "OCCUPIED" ? `에 다른 버튼('${r.OTHER_KEY_NAME || "-"}')이 있습니다` : `: ${r.MESSAGE || r.RESULT}`) +
                 (it ? ` ([${it.code}] ${it.name})` : "")
             );
           });
         if (fails.length === 0) fails.push("넣을 수 없는 칸이 있습니다");
-        fails.unshift("한 포스라도 자리가 막혀 있으면 아무것도 넣지 않습니다");
+        fails.unshift(`한 ${aiKeyDevName(key.device)}라도 자리가 막혀 있으면 아무것도 넣지 않습니다`);
       } else {
         key.items.forEach((it) => {
           if (rows.some((r) => String(r.MENU_CD) === it.code && r.RESULT === "OK")) done.push(it);
@@ -5582,7 +5773,7 @@ const saveAiKey = async () => {
       "UPDATE",
       it.code,
       JSON.stringify({ menuKey: it.pos }),
-      `AI 메뉴키 ${what} (매장 ${key.storeCd}${key.action === "add" ? `, 화면 ${key.screenNo}, ${it.seq}번 칸` : ""})`
+      `AI 메뉴키 ${what} (매장 ${key.storeCd}${key.action === "add" ? `, ${aiKeyDevName(key.device)} 화면 ${key.screenNo}, ${it.seq}번 칸` : ""})`
     );
   }
   aiAssistHistory.value = [];
@@ -7716,7 +7907,7 @@ const sendAiChat = async () => {
     (aiChatStep.value === "newGroupName" && handleAiNewGroupNameInput(text)) ||
     (aiChatStep.value === "final" && handleAiChatFinalInput(text)) ||
     (aiChatStep.value === "settingRef" && handleAiChatSettingRefInput(text)) ||
-    (["menuKeyStore", "menuKeyScreen", "menuKeyCell"].includes(aiChatStep.value) && handleAiChatMenuKeyInput(text)))
+    (["menuKeyStore", "menuKeyDevice", "menuKeyScreen", "menuKeyCell"].includes(aiChatStep.value) && handleAiChatMenuKeyInput(text)))
   ) {
     aiChatText.value = "";
     scrollAiChatLog();
