@@ -50,9 +50,10 @@
           <div class="qr012-head-main">
             <div class="qr012-store">{{ cur.storeNm }} <span class="qr012-store-cd">{{ cur.storeCd }}</span></div>
             <div class="qr012-chips">
+              <span class="qr012-chips-lb">설정정보 요약 :</span>
               <span v-if="!cfg.blnExists" class="qr012-chip qr012-chip--gray">미설정 · 기본값으로 보여 줌</span>
-              <span class="qr012-chip" :class="cfg.blnUse ? 'qr012-chip--on' : 'qr012-chip--off'">QR 주문 {{ cfg.blnUse ? "사용" : "미사용" }}</span>
-              <span class="qr012-chip">주문 시간 {{ cfg.strOrderFromTime && cfg.strOrderToTime ? `${cfg.strOrderFromTime}~${cfg.strOrderToTime}` : "제한 없음" }}</span>
+              <span class="qr012-chip">QR 주문 {{ cfg.blnUse ? "사용" : "미사용" }}</span>
+              <span class="qr012-chip">주문 받는 시간 {{ cfg.strOrderFromTime && cfg.strOrderToTime ? `${cfg.strOrderFromTime}~${cfg.strOrderToTime}` : "제한 없음" }}</span>
               <span class="qr012-chip">언어 {{ langSummary }}</span>
               <span class="qr012-chip">배너 {{ cfg.blnUseBanner ? (cfg.lngBannerSize === 2 ? "띠 배너" : "큰 배너") : "미사용" }}</span>
               <span v-if="dirty" class="qr012-chip qr012-chip--dirty">수정 중 · [저장]을 눌러 주세요</span>
@@ -158,10 +159,10 @@
 
             <!-- 매장 문자 알림 -->
             <section class="qr012-card qr012-card--alert">
-              <h3 class="qr012-card-t"><span class="qr012-card-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="5.5" y="1.5" width="9" height="17" rx="1.5"/><path d="M8.5 15.5h3"/></svg></span><span class="qr012-card-tt">매장 문자 알림<small>POS 가 주문을 못 가져갈 때 휴대폰으로 알림</small></span></h3>
+              <h3 class="qr012-card-t"><span class="qr012-card-ic" aria-hidden="true"><svg viewBox="0 0 20 20"><rect x="5.5" y="1.5" width="9" height="17" rx="1.5"/><path d="M8.5 15.5h3"/></svg></span><span class="qr012-card-tt">매장 문자 알림<small>포스 연결 장애 시 안내 문자 발송</small></span></h3>
             <div class="qr012-tbl">
               <label class="qr012-item">
-                <span class="qr012-item-txt"><b>문자 알림 사용</b><small>POS 미수신 안내 시간({{ cfg.intPosWaitSec || 420 }}초)이 지나도 POS 가 주문을 안 가져가면 아래 번호로 문자를 보냅니다</small></span>
+                <span class="qr012-item-txt"><b>문자 알림 사용</b><small>POS 미수신 안내 시간({{ cfg.intPosWaitSec || 420 }}초) 초과 시에도 포스와 연동이 안 될 경우 문자를 발송합니다</small></span>
                 <span class="qr012-switch"><input v-model="cfg.blnUseAlert" type="checkbox" role="switch" /><i aria-hidden="true"></i></span>
               </label>
               <div class="qr012-item qr012-item--col">
@@ -744,36 +745,43 @@ const uploadLogo = async (e) => {
 .qr012-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  align-items: center;
+  row-gap: 0.25rem;
   margin-top: 0.375rem;
+  font-size: 0.9375rem;
+}
+/* 요약은 글자로만 (테두리·둥근 모양 없이), 사이는 옅은 세로선 */
+.qr012-chips-lb {
+  margin-left: 0.5rem;
+  margin-right: 0.5rem;
+  font-weight: 700;
+  color: #1f2937;
+}
+.qr012-chips-lb::before {
+  content: "•";
+  margin-right: 0.375rem;
+  color: #64748b;
 }
 .qr012-chip {
-  padding: 0.1rem 0.5rem;
-  border: 1px solid #cbd5e1;
-  border-radius: 999px;
-  background: #fff;
-  font-size: 0.875rem;
   font-weight: 600;
   color: #475569;
 }
-.qr012-chip--on {
-  border-color: #bbf7d0;
-  background: #f0fdf4;
-  color: #15803d;
+.qr012-chip + .qr012-chip::before {
+  content: "";
+  display: inline-block;
+  width: 1px;
+  height: 0.8125rem;
+  margin: 0 0.625rem;
+  background: #cbd5e1;
+  vertical-align: -0.0625rem;
 }
-.qr012-chip--off {
-  border-color: #fecaca;
-  background: #fef2f2;
-  color: #dc2626;
-}
+/* 요약 항목은 모두 같은 색 (사용·미사용도 글자로만 구분). 색은 [저장] 안내에만 */
 .qr012-chip--gray {
-  background: #f1f5f9;
   color: #64748b;
 }
 .qr012-chip--dirty {
-  border-color: #fdba74;
-  background: #fff7ed;
   color: #c2410c;
+  font-weight: 700;
 }
 .qr012-warn {
   padding: 0.5rem 0.75rem;

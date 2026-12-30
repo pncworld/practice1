@@ -93,22 +93,59 @@
             <label><input v-model="form.kind" type="radio" value="S" /> 세트 구성 (세트의 메인·음료 고르기)</label>
           </div>
 
+          <label class="qr011-flabel" for="qr011-seltype">선택 개수</label>
+          <select id="qr011-seltype" v-model="form.selType" class="qr011-input qr011-sel" @change="applyType">
+            <option value="">기존 방식 (최소~최대, 서로 다른 메뉴)</option>
+            <option value="N">단일</option>
+            <optgroup label="중복선택 (같은 메뉴 여러 개)">
+              <option value="Y">중복선택 2~20개</option>
+              <option value="M">중복선택 · 수량 제한 없음</option>
+              <option value="C">중복선택 · 객수만큼 선택 가능</option>
+              <option value="F">중복선택 · 4인 기준 1개</option>
+            </optgroup>
+            <option value="U">최대 인원수만큼 필수 선택</option>
+            <optgroup label="전체 자동 선택">
+              <option value="A">전체 자동 선택 (1개 해제 가능)</option>
+              <option value="AN">전체 자동 선택 (해제 불가)</option>
+              <option value="P">전체 자동 선택 (4인 기준 1개)</option>
+            </optgroup>
+          </select>
+
           <div class="qr011-flabel">선택 규칙</div>
           <div class="qr011-rule">
-            <label class="qr011-check"><input v-model="form.mustSel" type="checkbox" @change="onMustChange" /> 필수 선택</label>
+            <label class="qr011-check"><input v-model="form.mustSel" type="checkbox" :disabled="typeLock.must" @change="onMustChange" /> 필수 선택</label>
             <span>최소</span>
-            <input v-model="form.minSel" class="qr011-input qr011-num" inputmode="numeric" maxlength="2" v-on="minDigits" />
+            <input v-model="form.minSel" class="qr011-input qr011-num" inputmode="numeric" maxlength="2" :disabled="typeLock.min" v-on="minDigits" />
             <span>최대</span>
-            <input v-model="form.maxSel" class="qr011-input qr011-num" inputmode="numeric" maxlength="2" v-on="maxDigits" />
-            <span class="qr011-hint">개</span>
+            <input v-model="form.maxSel" class="qr011-input qr011-num" inputmode="numeric" maxlength="2" :disabled="typeLock.max" v-on="maxDigits" />
+            <span class="qr011-hint">{{ typeHint }}</span>
           </div>
 
-          <label class="qr011-flabel" for="qr011-en">영어 이름</label>
-          <input id="qr011-en" v-model="form.langs[1]" class="qr011-input" maxlength="100" placeholder="비우면 한국어 이름" />
-          <label class="qr011-flabel" for="qr011-cn">중국어 이름</label>
-          <input id="qr011-cn" v-model="form.langs[2]" class="qr011-input" maxlength="100" placeholder="비우면 한국어 이름" />
-          <label class="qr011-flabel" for="qr011-jp">일본어 이름</label>
-          <input id="qr011-jp" v-model="form.langs[4]" class="qr011-input" maxlength="100" placeholder="비우면 한국어 이름" />
+          <div class="qr011-flabel">디자인 스타일</div>
+          <div class="qr011-radio">
+            <label><input v-model="form.designType" type="radio" value="01" /> 이미지 버튼형</label>
+            <label><input v-model="form.designType" type="radio" value="02" /> 텍스트형</label>
+            <label><input v-model="form.designType" type="radio" value="03" /> 상품형 (이미지·가격)</label>
+          </div>
+
+          <label class="qr011-flabel" for="qr011-desc">옵션 설명</label>
+          <textarea id="qr011-desc" v-model="form.desc" class="qr011-input qr011-desc" maxlength="1000" rows="2" placeholder="손님 화면 (i) 버튼에 보일 설명. 비우면 버튼이 안 보입니다"></textarea>
+
+          <label class="qr011-flabel" for="qr011-en">영어</label>
+          <div class="qr011-lang">
+            <input id="qr011-en" v-model="form.langs[1]" class="qr011-input" maxlength="100" placeholder="이름 (비우면 한국어)" />
+            <input v-model="form.descLangs[1]" class="qr011-input" maxlength="1000" placeholder="설명 (비우면 한국어)" aria-label="영어 설명" />
+          </div>
+          <label class="qr011-flabel" for="qr011-cn">중국어</label>
+          <div class="qr011-lang">
+            <input id="qr011-cn" v-model="form.langs[2]" class="qr011-input" maxlength="100" placeholder="이름 (비우면 한국어)" />
+            <input v-model="form.descLangs[2]" class="qr011-input" maxlength="1000" placeholder="설명 (비우면 한국어)" aria-label="중국어 설명" />
+          </div>
+          <label class="qr011-flabel" for="qr011-jp">일본어</label>
+          <div class="qr011-lang">
+            <input id="qr011-jp" v-model="form.langs[4]" class="qr011-input" maxlength="100" placeholder="이름 (비우면 한국어)" />
+            <input v-model="form.descLangs[4]" class="qr011-input" maxlength="1000" placeholder="설명 (비우면 한국어)" aria-label="일본어 설명" />
+          </div>
         </div>
 
         <div class="qr011-subbar">
@@ -487,13 +524,30 @@ const groupSel = ref(-1);
 const groupFocus = ref(-1);
 
 const kindNm = (k) => (k === "S" ? "세트 구성" : "옵션");
+
+/* 옵션 선택 개수 유형 (탭오더 DUPL_YN 코드, 설계안 11-3). 빈 값 = 기존 최소~최대 방식 — 서버(options.js)와 같은 규칙 */
+const SEL_CAP = 20;
+const AUTO_ALL = ["A", "AN", "P"]; // 전체 자동 선택: 선택지 전부 미리 선택
+const MULTI = ["Y", "M", "C", "F", "U", "P"]; // 같은 메뉴 여러 개 → 최대가 선택지 수보다 커도 됨
+const ruleText = (type, min, max) =>
+  ({
+    N: "단일",
+    Y: `중복 ${max}개`,
+    M: "수량 제한 없음",
+    C: "객수만큼",
+    F: "4인 기준 1개",
+    U: "인원수만큼 필수",
+    A: "전체 자동(해제 가능)",
+    AN: "전체 자동(해제 불가)",
+    P: "전체 자동(4인 기준)",
+  })[type || ""] || `${min}~${max}`;
 const groupRows = computed(() =>
   groups.value.map((g) => ({
     lngOptGroupCode: g.lngOptGroupCode,
     strOptGroupName: g.strOptGroupName,
     strGroupKindNm: kindNm(g.strGroupKind),
     strMustNm: Number(g.blnMustSel) ? "필수" : "선택",
-    strSelRange: `${g.intMinSel}~${g.intMaxSel}`,
+    strSelRange: ruleText(g.strSelType, g.intMinSel, g.intMaxSel),
     intChoiceCnt: Number(g.intChoiceCnt) || 0,
     intAttachCnt: Number(g.intAttachCnt) || 0,
     strCheckNm: Number(g.intMissingCnt) > 0 ? `연결된 메뉴 없음 ${g.intMissingCnt}개` : "",
@@ -510,7 +564,19 @@ const loadGroups = async () => {
   groups.value = dataOf(res).groups || [];
 };
 
-const emptyForm = () => ({ optGroupCode: 0, name: "", kind: "O", mustSel: false, minSel: "0", maxSel: "1", langs: { 1: "", 2: "", 4: "" } });
+const emptyForm = () => ({
+  optGroupCode: 0,
+  name: "",
+  kind: "O",
+  mustSel: false,
+  minSel: "0",
+  maxSel: "1",
+  selType: "",
+  designType: "02",
+  desc: "",
+  langs: { 1: "", 2: "", 4: "" },
+  descLangs: { 1: "", 2: "", 4: "" },
+});
 const form = ref(emptyForm());
 const choices = ref([]); // { menuCode, menuName, price, isDefault, missing }
 const groupSnap = ref(JSON.stringify({ f: emptyForm(), c: [] }));
@@ -534,11 +600,70 @@ const resetForm = () => {
 };
 
 const minDigits = digitsOn((v) => (form.value.minSel = v));
-const maxDigits = digitsOn((v) => (form.value.maxSel = v));
-const onMustChange = () => {
-  if (form.value.mustSel && Number(form.value.minSel) < 1) form.value.minSel = "1";
-  if (!form.value.mustSel) form.value.minSel = "0";
+const maxDigits = digitsOn((v) => {
+  form.value.maxSel = v;
+  if (form.value.selType === "Y") applyType();
+});
+
+/** 유형마다 잠그는 칸: must 필수 / min 최소 / max 최대 / def 미리 선택 */
+const typeLock = computed(() => {
+  const t = form.value.selType;
+  if (!t) return { must: false, min: false, max: false, def: false };
+  return { must: t === "AN", min: true, max: t !== "Y", def: AUTO_ALL.includes(t) };
+});
+const typeHint = computed(() => {
+  const t = form.value.selType;
+  if (!t) return "개";
+  if (t === "Y") return `개 (2~${SEL_CAP}, 필수면 최소 = 최대)`;
+  if (["C", "F", "U", "P"].includes(t)) return "개수는 손님 인원수로 정해집니다";
+  if (AUTO_ALL.includes(t)) return "선택지 전부 미리 선택";
+  return "유형에 따라 자동";
+});
+/** 유형 규칙대로 필수·최소·최대·미리 선택을 다시 채움 (서버 applySelType 과 같은 규칙) */
+const applyType = () => {
+  const f = form.value;
+  const t = f.selType;
+  const n = choices.value.length;
+  const must01 = () => (f.mustSel ? "1" : "0");
+  if (!t) {
+    if (f.mustSel && Number(f.minSel) < 1) f.minSel = "1";
+    if (!f.mustSel) f.minSel = "0";
+    return;
+  }
+  if (t === "N") {
+    f.minSel = must01();
+    f.maxSel = "1";
+    if (choices.value.filter((c) => c.isDefault).length > 1) choices.value = choices.value.map((c) => ({ ...c, isDefault: false }));
+  } else if (t === "Y") {
+    if (!(Number(f.maxSel) >= 2)) f.maxSel = "2";
+    if (Number(f.maxSel) > SEL_CAP) f.maxSel = String(SEL_CAP);
+    f.minSel = f.mustSel ? f.maxSel : "0";
+  } else if (["M", "C", "F", "U", "P"].includes(t)) {
+    f.minSel = must01();
+    f.maxSel = String(SEL_CAP);
+  } else if (t === "A") {
+    f.maxSel = String(n);
+    f.minSel = f.mustSel ? String(n) : "0";
+  } else if (t === "AN") {
+    f.mustSel = true;
+    f.minSel = String(n);
+    f.maxSel = String(n);
+  }
+  if (AUTO_ALL.includes(t) && choices.value.some((c) => !c.isDefault)) {
+    choices.value = choices.value.map((c) => ({ ...c, isDefault: true }));
+  }
 };
+const onMustChange = () => applyType();
+// 선택지를 넣거나 빼면 A·AN 의 개수를 다시 계산
+// (그룹을 불러온 직후에는 저장된 값 그대로 둠 — 불러오자마자 "수정 중" 이 되지 않게)
+watch(
+  () => choices.value.length,
+  (len) => {
+    if (!form.value.selType) return;
+    if (len === JSON.parse(groupSnap.value).c.length) return;
+    applyType();
+  }
+);
 
 const choiceRows = computed(() =>
   choices.value.map((c, i) => ({
@@ -568,7 +693,11 @@ const selectGroupAt = async (index) => {
     mustSel: Number(g.blnMustSel) === 1,
     minSel: String(g.intMinSel),
     maxSel: String(g.intMaxSel),
+    selType: g.strSelType || "",
+    designType: g.strDesignType || "02",
+    desc: g.strGroupDesc || "",
     langs: { 1: g.langs?.[1] || "", 2: g.langs?.[2] || "", 4: g.langs?.[4] || "" },
+    descLangs: { 1: g.descLangs?.[1] || "", 2: g.descLangs?.[2] || "", 4: g.descLangs?.[4] || "" },
   };
   choices.value = (dataOf(res).choices || []).map((c) => ({
     menuCode: c.lngMenuCode,
@@ -603,15 +732,21 @@ const newGroup = async () => {
 const saveGroup = async () => {
   if (!(storeCd.value > 0)) return warn("매장을 골라 조회해 주세요.");
   const f = form.value;
-  const minSel = Number(f.minSel);
-  const maxSel = Number(f.maxSel);
   if (!f.name.trim()) return warn("그룹 이름을 입력해 주세요.");
   if (!choices.value.length) return warn("선택지를 하나 이상 넣어 주세요.");
+  if (f.selType === "Y" && !(Number(f.maxSel) >= 2 && Number(f.maxSel) <= SEL_CAP)) return warn(`중복선택 개수는 2~${SEL_CAP} 사이로 입력해 주세요.`);
+  applyType();
+  const minSel = Number(f.minSel);
+  const maxSel = Number(f.maxSel);
+  const defCnt = choices.value.filter((c) => c.isDefault).length;
   if (!(maxSel >= 1)) return warn("최대 선택 수를 1 이상으로 입력해 주세요.");
   if (minSel > maxSel) return warn("최소 선택 수가 최대 선택 수보다 큽니다.");
   if (f.mustSel && minSel < 1) return warn("필수 선택 그룹은 최소 선택 수가 1 이상이어야 합니다.");
-  if (maxSel > choices.value.length) return warn(`최대 선택 수(${maxSel})가 선택지 수(${choices.value.length})보다 큽니다.`);
-  if (choices.value.filter((c) => c.isDefault).length > maxSel) return warn("미리 선택된 선택지가 최대 선택 수보다 많습니다.");
+  if (!MULTI.includes(f.selType) && maxSel > choices.value.length) {
+    return warn(`최대 선택 수(${maxSel})가 선택지 수(${choices.value.length})보다 큽니다.`);
+  }
+  if (f.selType === "N" && defCnt > 1) return warn("단일 선택 그룹은 미리 선택을 1개만 할 수 있습니다.");
+  if (!AUTO_ALL.includes(f.selType) && defCnt > maxSel) return warn("미리 선택된 선택지가 최대 선택 수보다 많습니다.");
   if (!dirtyGroup.value && f.optGroupCode) return warn("바뀐 내용이 없습니다.");
   if (!(await ask("저장할까요? 저장하면 손님 화면에 바로 반영됩니다.", "저장", "취소"))) return;
 
@@ -626,7 +761,11 @@ const saveGroup = async () => {
         mustSel: f.mustSel ? 1 : 0,
         minSel,
         maxSel,
+        selType: f.selType,
+        designType: f.designType,
+        desc: f.desc.trim(),
         langs: f.langs,
+        descLangs: f.descLangs,
       },
       choices.value.map((c) => ({ menuCode: c.menuCode, isDefault: c.isDefault ? 1 : 0 }))
     )
@@ -674,6 +813,7 @@ const moveChoice = async (dir) => {
 const toggleDefault = async () => {
   const i = choiceSel.value;
   if (i < 0) return;
+  if (typeLock.value.def) return warn("전체 자동 선택 유형은 선택지가 모두 미리 선택됩니다.");
   const list = choices.value.map((c) => ({ ...c }));
   const on = !list[i].isDefault;
   if (on && Number(form.value.maxSel) === 1) list.forEach((c) => (c.isDefault = false));
@@ -739,7 +879,10 @@ const openMenuPick = async () => {
 const addChoiceFromPick = async () => {
   const m = pickList.value[pickSel.value];
   if (!m) return warn("추가할 메뉴를 골라 주세요.");
-  choices.value = [...choices.value, { menuCode: m.lngCode, menuName: m.strName, price: m.lngPrice, isDefault: false, missing: false }];
+  choices.value = [
+    ...choices.value,
+    { menuCode: m.lngCode, menuName: m.strName, price: m.lngPrice, isDefault: typeLock.value.def, missing: false },
+  ];
   pickSel.value = -1;
 };
 
@@ -786,7 +929,7 @@ const attachRows = computed(() =>
     lngOptGroupCode: a.optGroupCode,
     strOptGroupName: a.name || "(옵션 그룹 없음)",
     strGroupKindNm: kindNm(a.kind),
-    strRuleNm: `${Number(a.must) ? "필수" : "선택"} ${a.min}~${a.max}`,
+    strRuleNm: `${Number(a.must) ? "필수" : "선택"} ${ruleText(a.selType, a.min, a.max)}`,
   }))
 );
 
@@ -805,6 +948,7 @@ const loadAttaches = async (menu) => {
     must: a.blnMustSel,
     min: a.intMinSel,
     max: a.intMaxSel,
+    selType: a.strSelType || "",
   }));
   attachSnap.value = JSON.stringify(attaches.value);
   attachSel.value = -1;
@@ -864,7 +1008,15 @@ const addAttachFromPick = () => {
   if (!g) return warn("추가할 옵션 그룹을 골라 주세요.");
   attaches.value = [
     ...attaches.value,
-    { optGroupCode: g.lngOptGroupCode, name: g.strOptGroupName, kind: g.strGroupKind, must: g.blnMustSel, min: g.intMinSel, max: g.intMaxSel },
+    {
+      optGroupCode: g.lngOptGroupCode,
+      name: g.strOptGroupName,
+      kind: g.strGroupKind,
+      must: g.blnMustSel,
+      min: g.intMinSel,
+      max: g.intMaxSel,
+      selType: g.strSelType || "",
+    },
   ];
   groupPickSel.value = -1;
 };
@@ -1165,6 +1317,25 @@ const runCopy = async () => {
 .qr011-num {
   width: 3.5rem;
   text-align: right;
+}
+.qr011-num:disabled,
+.qr011-sel:disabled {
+  background: #f1f5f9;
+  color: #475569;
+}
+.qr011-desc {
+  height: auto;
+  min-height: 3.25rem;
+  padding: 0.4rem 0.6rem;
+  line-height: 1.4;
+  resize: vertical;
+}
+/* 다국어: 이름(짧게) + 설명(넓게) 한 줄 */
+.qr011-lang {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0.5rem;
+  min-width: 0;
 }
 .qr011-find {
   width: 14rem;

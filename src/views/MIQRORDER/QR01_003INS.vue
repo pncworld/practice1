@@ -13,7 +13,7 @@
       <PageName></PageName>
       <div class="flex justify-center space-x-2 pr-5">
         <button class="button search md:w-auto w-14" @click="searchButton">조회</button>
-        <button class="button new w-auto" @click="openAssign">QR 배정</button>
+        <button class="button new w-auto" @click="openAssign">QR 일괄배정</button>
         <button class="button search w-auto" @click="openCards">전체 보기</button>
         <button class="button print w-auto" @click="openPrint">인쇄</button>
         <button class="button excel w-auto" @click="exportExcel">엑셀</button>
@@ -83,18 +83,22 @@
         <div class="qr013-subbar">
           <div class="qr013-tabs" role="tablist">
             <button type="button" role="tab" class="qr013-tab" :class="{ 'qr013-tab--on': tab === 'table' }" :aria-selected="tab === 'table'" @click="setTab('table')">
-              테이블 QR <span class="qr013-tab-n">{{ tables.length }}</span>
+              테이블 QR 발급 <span class="qr013-tab-n">{{ tables.length }}</span>
             </button>
             <button type="button" role="tab" class="qr013-tab" :class="{ 'qr013-tab--on': tab === 'spare' }" :aria-selected="tab === 'spare'" @click="setTab('spare')">
-              SP(여분) QR <span class="qr013-tab-n">{{ spareLeft }}</span>
+              여분QR 발급 <span class="qr013-tab-n">{{ spareLeft }}</span>
             </button>
           </div>
           <div v-if="tab === 'table'" class="qr013-subbtns">
+            <button type="button" class="pnc-sub-btn qr013-btn-reg" :disabled="!checked.length" @click="assignChecked">
+              <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+              선택 배정
+            </button>
             <button type="button" class="pnc-sub-btn" :disabled="!checked.length" @click="setUse(1)">
               <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
               사용
             </button>
-            <button type="button" class="pnc-sub-btn pnc-sub-btn--gray" :disabled="!checked.length" @click="setUse(0)">
+            <button type="button" class="pnc-sub-btn qr013-btn-stop" :disabled="!checked.length" @click="setUse(0)">
               <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="1.4" /><path d="M5.5 5.5l5 5M10.5 5.5l-5 5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" /></svg>
               사용 중지
             </button>
@@ -201,13 +205,13 @@
                 <td>{{ sp.strIssueUser }}</td>
               </tr>
               <tr v-if="!spareRows.length">
-                <td colspan="7" class="qr013-sp-empty">SP(여분) QR 이 없습니다. [QR 배정]에서 만들 수 있습니다.</td>
+                <td colspan="7" class="qr013-sp-empty">SP(여분) QR 이 없습니다. [QR 일괄배정]에서 만들 수 있습니다.</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p v-if="tab === 'table'" class="qr013-hint mt-1">
-          체크한 테이블만 인쇄·내려받기 합니다. 체크하지 않으면 지금 목록에 보이는 테이블 중 QR 이 있는 테이블이 대상입니다. 테이블에 QR 을 만들려면 [QR 배정]을 누르세요.
+          체크한 테이블만 인쇄·내려받기 합니다. 체크하지 않으면 지금 목록에 보이는 테이블 중 QR 이 있는 테이블이 대상입니다. 테이블에 QR 을 만들려면 [QR 일괄배정]을 누르거나, 테이블을 체크하고 [선택 배정]을 누르세요.
         </p>
         <p v-else class="qr013-hint mt-1">
           SP(여분)는 테이블에 연결하지 않은 예비 QR 입니다. 스티커에는 SP 번호만 찍혀 손님은 예비인지 알 수 없습니다. 체크하지 않으면 보관 중인 SP 가 인쇄·내려받기 대상입니다.
@@ -254,7 +258,7 @@
                 <span v-if="cur.strTableName">표기명 {{ sc.name }}·{{ cur.strTableName }}</span>
               </li>
             </ul>
-            <p class="qr013-hint">이 테이블은 아직 QR 이 없습니다. [QR 배정]을 누르면 QR 이 없는 테이블에 QR 을 연결합니다.</p>
+            <p class="qr013-hint">이 테이블은 아직 QR 이 없습니다. [선택 배정] 또는 [QR 일괄배정]으로 QR 을 연결합니다.</p>
           </template>
           <p v-else class="qr013-hint">왼쪽에서 테이블을 누르면 QR 을 보여 줍니다.</p>
         </div>
@@ -268,9 +272,9 @@
   <!-- QR 배정: 매장에 QR 배정 → QR 없는 테이블 자동 매핑 → 남은 수는 SP(여분) -->
   <Teleport to="body">
     <div v-if="assignOpen" class="qr013-backdrop" @mousedown.self.prevent>
-      <div class="qr013-pop" role="dialog" aria-modal="true" aria-label="QR 배정" :style="assignPop.style" @mousedown.stop>
+      <div class="qr013-pop" role="dialog" aria-modal="true" aria-label="QR 일괄배정" :style="assignPop.style" @mousedown.stop>
         <div class="qr013-pop-head" @mousedown="assignPop.startDrag">
-          <h2 class="qr013-pop-title">QR 배정 · {{ loadedStore.nm }}</h2>
+          <h2 class="qr013-pop-title">QR 일괄배정 · {{ loadedStore.nm }}</h2>
           <div class="qr013-pop-actions" @mousedown.stop>
             <button type="button" class="pnc-sub-btn qr013-btn-reg" @click="runAssign">
               <svg class="pnc-sub-btn__icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -283,13 +287,14 @@
           </div>
         </div>
         <div class="qr013-assign">
+          <div class="qr013-as-tbl">
           <div class="qr013-as-row">
-            <div class="qr013-flabel">QR 대상 테이블</div>
-            <div>{{ targetCount }}개 <span class="qr013-hint">(POS 좌석 화면에 키로 배치되고 테이블명이 있는 테이블)</span></div>
+            <div class="qr013-as-lb">QR 대상 테이블</div>
+            <div class="qr013-as-val"><b>{{ targetCount }}개</b> <span class="qr013-hint">(POS 좌석 화면에 키로 배치되고 테이블명이 있는 테이블)</span></div>
           </div>
           <div class="qr013-as-row">
-            <div class="qr013-flabel">테이블 매핑</div>
-            <div>
+            <div class="qr013-as-lb">테이블 매핑</div>
+            <div class="qr013-as-val">
               <template v-if="todoCount > 0">
                 QR 이 없는 테이블 <b>{{ todoCount }}개</b>에 화면 → 키 순서대로 QR 을 연결합니다.
                 <label v-if="spareLeft > 0" class="qr013-as-opt">
@@ -301,8 +306,8 @@
             </div>
           </div>
           <div class="qr013-as-row">
-            <div class="qr013-flabel">SP(여분) 추가</div>
-            <div>
+            <div class="qr013-as-lb">SP(여분) 추가</div>
+            <div class="qr013-as-val">
               <input
                 v-model.number="assignSpare"
                 class="qr013-as-num"
@@ -318,11 +323,15 @@
               <p v-if="assignErr" class="qr013-as-err">{{ assignErr }}</p>
             </div>
           </div>
-          <div class="qr013-as-sum">
-            결과: 테이블 {{ todoCount }}개 연결<span v-if="assignUseSpare && spareLeft > 0 && todoCount > 0"> (SP {{ Math.min(spareLeft, todoCount) }}장 사용)</span>
-            · SP(여분) {{ spareAfterMap + (Number(assignSpare) || 0) }}장 보관
+          <div class="qr013-as-row qr013-as-row--sum">
+            <div class="qr013-as-lb">배정 결과</div>
+            <div class="qr013-as-val qr013-as-sum">
+              테이블 {{ todoCount }}개 연결<span v-if="assignUseSpare && spareLeft > 0 && todoCount > 0"> (SP {{ Math.min(spareLeft, todoCount) }}장 사용)</span>
+              · SP(여분) {{ spareAfterMap + (Number(assignSpare) || 0) }}장 보관
+            </div>
           </div>
-          <p class="qr013-hint">
+          </div>
+          <p class="qr013-as-note">
             SP 번호는 매장마다 SP-01 부터 이어서 붙고 바꿀 수 없습니다. 스티커에는 SP 번호만 찍혀 손님은 예비 QR 인지 알 수 없습니다. 배정한 뒤 [인쇄] 또는 PNG·SVG ZIP 으로 제작처에 넘기세요.
           </p>
         </div>
@@ -563,6 +572,15 @@ const onGridReady = (id) => {
   const gv = rgGetInstance(id)?.gridView;
   if (!gv) return;
   gv.setCheckBar({ width: 56, headText: "선택", checkLocation: "left", itemGap: 4 });
+  // 상태 칸: 사용 중지 = 빨강, 사용 = 초록 (gridReady 는 조회 때마다 오므로 매번 다시 걸어도 됨)
+  if (gv.columnByName?.("strStateNm")) {
+    gv.setColumnProperty("strStateNm", "styleCallback", (grid, cell) => {
+      const v = String(cell.value || "");
+      if (v.startsWith("사용 중지")) return { styleName: "qr013-grid-stop" };
+      if (v.startsWith("사용")) return { styleName: "qr013-grid-use" };
+      return {};
+    });
+  }
 };
 /** 화면명(POS 좌석 화면 = 테이블 AREA) 콤보: 매장을 고르면 불러옴, POS 화면 순서 그대로 */
 const screenSel = ref("");
@@ -759,7 +777,23 @@ const runAssign = async () => {
     html += `<br><br><b>아래 SP 스티커를 해당 테이블에 붙여 주세요.</b><br>${lines}`;
   }
   if (d.issued) html += "<br><br>새로 연결한 테이블은 [인쇄] 또는 PNG·SVG ZIP 으로 스티커를 만들어 주세요.";
-  Swal.fire({ icon: "success", title: "QR 배정 완료", html, confirmButtonText: "확인" });
+  Swal.fire({ icon: "success", title: "QR 일괄배정 완료", html, confirmButtonText: "확인" });
+};
+
+/** 선택 배정: 체크한 테이블 중 QR 이 없는 테이블에만 새 QR 을 연결 (이미 QR 이 있는 테이블은 그대로) */
+const assignChecked = async () => {
+  if (!(await needLoaded())) return;
+  const targets = checkedTables().filter((t) => !t.strQrCode && !Number(t.blnSrcMissing));
+  if (!targets.length) return warn("QR 이 없는 테이블을 체크해 주세요. 이미 QR 이 있는 테이블은 [재발급]을 쓰세요.");
+  const names = targets.slice(0, 5).map(tableLabel).join(", ") + (targets.length > 5 ? ` 외 ${targets.length - 5}개` : "");
+  if (!(await ask(`${names} (${targets.length}개) 테이블에 QR 을 새로 배정할까요?`, "배정", "취소"))) return;
+  const res = await run(() => qrIssueTableQr(groupCd.value, storeCd.value, targets.map((t) => t.lngTableCode), "new"));
+  if (!res) return;
+  if (!isOk(res)) return warn(msgOf(res));
+  const d = dataOf(res);
+  await loadTables();
+  const skip = d.skipped ? ` (${d.skipped}개는 테이블명이 없거나 이미 QR 이 있어 건너뜀)` : "";
+  done(`${d.issued || 0}개 테이블에 QR 을 배정했습니다.${skip} [인쇄] 또는 PNG·SVG ZIP 으로 스티커를 만들어 주세요.`);
 };
 
 const reissue = async () => {
@@ -810,7 +844,7 @@ const outputTargets = () => {
   return base.filter((t) => t.strUrl);
 };
 const noOutputMsg = () =>
-  tab.value === "spare" ? "보관 중인 SP(여분) QR 이 없습니다. [QR 배정]에서 만들 수 있습니다." : "QR 이 있는 테이블이 없습니다. 먼저 [QR 배정]을 해 주세요.";
+  tab.value === "spare" ? "보관 중인 SP(여분) QR 이 없습니다. [QR 일괄배정]에서 만들 수 있습니다." : "QR 이 있는 테이블이 없습니다. 먼저 [QR 일괄배정] 또는 [선택 배정]을 해 주세요.";
 
 const copyUrl = async (url) => {
   try {
@@ -1233,6 +1267,16 @@ const runPrint = async () => {
   flex-wrap: wrap;
 }
 /* 되돌릴 수 없는 재발급은 주의(호박색) */
+/* 사용 중지 = 빨강 (손님 주문을 막는 동작) */
+.qr013-btn-stop {
+  color: #b91c1c;
+  border-color: #fca5a5;
+  background-color: #fef2f2;
+}
+.qr013-btn-stop:hover:not(:disabled) {
+  background-color: #fee2e2;
+  border-color: #ef4444;
+}
 .qr013-btn-warn {
   color: #92400e;
   border-color: #fcd34d;
@@ -1308,7 +1352,7 @@ const runPrint = async () => {
   font-weight: 700;
 }
 .qr013-off {
-  color: #b45309;
+  color: #dc2626;
   font-weight: 700;
 }
 .qr013-prev-btns {
@@ -1458,32 +1502,39 @@ const runPrint = async () => {
   cursor: nwse-resize;
 }
 /* 탭: 테이블 QR / SP(여분) QR (선택 = 주황, 화면 색 규칙) */
+/* 탭: 폴더 탭 모양 (고른 탭은 흰 바탕으로 아래 내용과 이어짐) */
 .qr013-tabs {
   display: flex;
   align-items: flex-end;
   gap: 0.25rem;
-  border-bottom: 1px solid #e2e8f0;
+  padding-left: 0.25rem;
+  border-bottom: 1px solid #cbd5e1;
 }
 .qr013-tab {
   display: inline-flex;
   align-items: center;
   gap: 0.4rem;
-  height: 2.25rem;
-  padding: 0 0.875rem;
+  height: 2.375rem;
+  padding: 0 1.125rem;
   margin-bottom: -1px;
   font-size: 0.9375rem;
   font-weight: 600;
   color: #64748b;
-  border-bottom: 3px solid transparent;
-  transition: color 0.15s, border-color 0.15s;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem 0.5rem 0 0;
+  transition: color 0.15s, background-color 0.15s;
 }
 .qr013-tab:hover {
   color: #334155;
+  background: #e2e8f0;
 }
-.qr013-tab--on {
+.qr013-tab--on,
+.qr013-tab--on:hover {
   font-weight: 700;
   color: #c2410c;
-  border-bottom-color: #ea580c;
+  background: #fff;
+  border-bottom-color: #fff;
 }
 .qr013-tab-n {
   min-width: 1.5rem;
@@ -1623,43 +1674,97 @@ const runPrint = async () => {
   border-color: #84cc16;
   color: #3f6212;
 }
+/* QR 배정 팝업 본문: 메뉴 등록(MST01_003INS) 화면과 같은 표 형식 (이름 칸 회색 | 값 칸 흰색) */
 .qr013-assign {
   display: flex;
   flex-direction: column;
-  gap: 0.875rem;
-  padding: 1rem 1.25rem;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem 1.25rem;
   overflow: auto;
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
+  color: #1f2937;
+}
+.qr013-as-tbl {
+  border: 1px solid #d1d5db;
+  border-radius: 0.375rem;
+  overflow: hidden;
+  background: #fff;
 }
 .qr013-as-row {
   display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  gap: 0.75rem;
-  align-items: start;
+  grid-template-columns: 9rem minmax(0, 1fr);
+  min-height: 2.75rem;
+}
+.qr013-as-row + .qr013-as-row {
+  border-top: 1px solid #d1d5db;
+}
+.qr013-as-lb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 0.625rem;
+  background: #edf2f7;
+  border-right: 1px solid #d1d5db;
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #1f2937;
+  text-align: center;
+}
+.qr013-as-val {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.875rem;
+  line-height: 1.5;
+}
+.qr013-as-val .qr013-hint {
+  font-size: 0.875rem;
+  color: #475569;
 }
 .qr013-as-opt {
   display: flex;
+  flex-basis: 100%;
   gap: 0.375rem;
   align-items: center;
-  margin-top: 0.375rem;
+  margin-top: 0.125rem;
 }
 .qr013-as-num {
   width: 5rem;
-  height: 2rem;
+  height: 2.25rem;
   padding: 0 0.5rem;
   border: 1px solid #cbd5e1;
   border-radius: 0.25rem;
+  font-size: 0.9375rem;
   text-align: right;
 }
 .qr013-as-err {
-  margin-top: 0.25rem;
-  font-size: 0.8125rem;
+  flex-basis: 100%;
+  font-size: 0.875rem;
   color: #dc2626;
 }
+.qr013-as-row--sum .qr013-as-val {
+  background: #f8fafc;
+}
 .qr013-as-sum {
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.375rem;
-  background: #f1f5f9;
-  font-weight: 600;
+  font-weight: 700;
+}
+.qr013-as-note {
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: #475569;
+}
+</style>
+
+<style>
+/* QR01_003INS 그리드 상태 칸 (RealGrid 셀은 scoped 스타일이 닿지 않음) */
+.qr013-grid-stop {
+  color: #dc2626 !important;
+  font-weight: 700;
+}
+.qr013-grid-use {
+  color: #15803d !important;
+  font-weight: 700;
 }
 </style>
