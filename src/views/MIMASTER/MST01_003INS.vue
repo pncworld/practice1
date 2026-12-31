@@ -7460,8 +7460,33 @@ const hasAiUnsavedChanges = () =>
     (updateDeleteInsertrowIndex.value.created?.length ?? 0) +
     uploadImages.value.length >
   0;
-const AI_EDIT_BLOCK_TEXT =
-  "메뉴 목록에 저장하지 않은 변경이 있어 수정할 수 없습니다. 먼저 저장하거나 다시 조회한 뒤 말씀해 주세요.";
+// 막을 때 무엇이 남아 있는지 함께 알린다 (2026-12-31: 「저장하지 않은 변경」만 보고는 무엇인지 몰라 사용자가 멈춤, 로그 3889)
+//  신규·수정 행은 메뉴코드·메뉴명(최대 3개, 넘으면 「외 n개」), 삭제 표시 행·올린 이미지는 개수
+const aiEditBlockText = () => {
+  const st = updateDeleteInsertrowIndex.value || {};
+  const createdSet = new Set(st.created ?? []);
+  const rows = updateRow.value || [];
+  const idx = [...new Set([...getMenuCodeRowIndicesToSave(rows, st, confirmData.value), ...(st.created ?? [])])].sort((a, b) => a - b);
+  const names = idx.map((i) => {
+    const r = rows[i] || {};
+    const code = String(r.lngCode ?? "").trim();
+    const nm = String(r.strName ?? "").trim() || "메뉴명 없음";
+    return `${createdSet.has(i) ? "새 행 " : ""}${code ? `[${code}] ` : ""}${nm}`;
+  });
+  const lines = [];
+  if (names.length > 0) {
+    lines.push(`• 추가·수정한 메뉴 ${names.length}개 : ${names.slice(0, 3).join(" / ")}${names.length > 3 ? ` 외 ${names.length - 3}개` : ""}`);
+  }
+  const del = st.deleted?.length ?? 0;
+  if (del > 0) lines.push(`• 삭제 표시한 메뉴 ${del}개`);
+  const img = uploadImages.value?.length ?? 0;
+  if (img > 0) lines.push(`• 올리고 저장하지 않은 이미지 ${img}개`);
+  return [
+    "메뉴 목록에 저장하지 않은 변경이 있어 수정할 수 없습니다.",
+    ...lines,
+    "화면에서 [저장]하거나 다시 조회한 뒤 말씀해 주세요.",
+  ].join("\n");
+};
 
 // 한 문장에 메뉴 여러 개를 수정해 달라고 한 경우: 두 번째 메뉴부터의 문장(AI 가 메뉴 하나씩으로 나눠 준 것)을 여기에 두고,
 // 앞 메뉴를 저장·취소하면 그 문장을 하나씩 AI 로 다시 보낸다. 그래서 메뉴마다 첫 메뉴와 같은 확인을 거친다 (2026-12-09)
@@ -9357,7 +9382,7 @@ const startAiKdsBulk = (edit) => {
       "[KDS 일괄] 새 값 없음"
     );
   }
-  if (!listOnly && hasAiUnsavedChanges()) return endAiKdsBulk(AI_EDIT_BLOCK_TEXT, "[KDS 일괄] 저장하지 않은 변경이 있어 처리 불가");
+  if (!listOnly && hasAiUnsavedChanges()) return endAiKdsBulk(aiEditBlockText(), "[KDS 일괄] 저장하지 않은 변경이 있어 처리 불가");
   let rows = aiMenuRows();
   let what = "전체 메뉴";
   const t = normAiText(target);
@@ -9486,7 +9511,7 @@ const saveAiKdsBulk = async () => {
   if (aiStoreGuardFails()) return;
   pushAiChatLocal("user", "수정 저장");
   if (hasAiUnsavedChanges()) {
-    pushAiChatLocal("assistant", AI_EDIT_BLOCK_TEXT, true);
+    pushAiChatLocal("assistant", aiEditBlockText(), true);
     scrollAiChatLog();
     return;
   }
@@ -9571,7 +9596,7 @@ const startAiEdit = (edit) => {
   if (hasAiUnsavedChanges()) {
     aiEditPending.value = null;
     aiChatStep.value = "intent";
-    pushAiChatLocal("assistant", AI_EDIT_BLOCK_TEXT, true);
+    pushAiChatLocal("assistant", aiEditBlockText(), true);
     return "[수정] 저장하지 않은 변경이 있어 수정 불가";
   }
   let rows = findAiEditTargets(edit.target, edit.targetAliases || []);
@@ -9845,7 +9870,7 @@ const saveAiEdit = async () => {
   if (aiStoreGuardFails()) return;
   pushAiChatLocal("user", "수정 저장");
   if (hasAiUnsavedChanges()) {
-    pushAiChatLocal("assistant", AI_EDIT_BLOCK_TEXT, true);
+    pushAiChatLocal("assistant", aiEditBlockText(), true);
     scrollAiChatLog();
     return;
   }
