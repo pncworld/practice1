@@ -78,9 +78,19 @@ export const qrIssueTableQr = (groupCd, storeCd, tableCodes, mode) =>
   call("QR01_003INS", "issueTableQr", groupCd, storeCd, { tableCodes, mode });
 export const qrSetTableUse = (groupCd, storeCd, tableCodes, use) =>
   call("QR01_003INS", "setTableUse", groupCd, storeCd, { tableCodes, use });
-/** QR 배정 (2026-12-24): QR 없는 테이블 자동 매핑 + SP(여분) spareCount 장. useSpare = 보관 중인 SP 먼저 연결 */
-export const qrAssignQr = (groupCd, storeCd, spareCount, useSpare) =>
-  call("QR01_003INS", "assignQr", groupCd, storeCd, { spareCount, useSpare: useSpare ? 1 : 0 });
+/** QR 배정 (2026-12-24): QR 없는 테이블 자동 매핑 + SP(여분) spareCount 장. useSpare = 보관 중인 SP 먼저 연결
+ *  spareName (2026-12-31, 생략 가능): { name: 여분 QR명(기본 SP), fmt: 번호 방식 N|D|U|D3 }
+ *  tableCodes (2026-12-31, 생략 가능): 이번에 QR 을 만들 테이블만 (생략하면 QR 없는 대상 테이블 전체) */
+export const qrAssignQr = (groupCd, storeCd, spareCount, useSpare, spareName, tableCodes) =>
+  call("QR01_003INS", "assignQr", groupCd, storeCd, {
+    spareCount,
+    useSpare: useSpare ? 1 : 0,
+    ...(spareName ? { spareName: spareName.name, spareFmt: spareName.fmt } : {}),
+    ...(Array.isArray(tableCodes) ? { tableCodes } : {}),
+  });
+/** 여분 QR 좌석 지정 (2026-12-31): links = [{ spareNo, tableCode, replace(1 = 이미 QR 있는 좌석 바꿈) }]. ASMX 는 assignQr 그대로 */
+export const qrLinkSpares = (groupCd, storeCd, links) =>
+  call("QR01_003INS", "assignQr", groupCd, storeCd, { links });
 /** SP(여분) 메모 저장 (SP 번호는 스티커 글자라 고치지 않음) */
 export const qrSaveSpareMemo = (groupCd, storeCd, spareNo, memo) =>
   call("QR01_003INS", "saveSpareMemo", groupCd, storeCd, { spareNo, memo });
