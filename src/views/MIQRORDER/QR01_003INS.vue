@@ -4,7 +4,7 @@
 #   테이블(115 slsTable → QR DB 복사본)마다 QR 코드(mstQrTable) 발급·재발급·사용 중지 (발급한 코드는 모두 mstQrIssuedCode 대장에 남겨 다시 발급하지 않음, 2026-12-31)
 #   2026-12-24 QR 배정: 매장에 QR 배정 → 테이블 자동 매핑 → 남은 수는 SP(여분) (mstQrSpare, 스티커에는 SP-03 만 찍힘)
 #   QR 이미지는 브라우저에서 만듦 (qrcode). 인쇄 = 세움판 / A4 스티커 6칸·12칸 (인쇄 창에서 PDF 로 저장 가능)
-#   내려받기 = SVG·PNG ZIP (파일 이름: 테이블번호_테이블명), 엑셀 = 주소 목록
+#   내려받기 = SVG·PNG ZIP (파일 이름: QR명, 같은 이름은 뒤에 _2·_3), 엑셀 = 주소 목록
 # Date : 2026-12-23
 ################################################################################*/ -->
 <template>
@@ -1337,8 +1337,8 @@ const copyUrl = async (url) => {
 const safeName = (s) => String(s ?? "").replace(/[\\/:*?"<>|\s]+/g, "_").replace(/^_+|_+$/g, "");
 const fileBase = (t) => {
   if (t.isSpare) return safeName(t.strSpareNo);
-  const nm = safeName(tableLabel(t));
-  return nm ? `${t.lngTableCode}_${nm}` : String(t.lngTableCode);
+  // 사람은 테이블명으로 부르므로 파일 이름에 테이블번호(ID)를 넣지 않음 (12/31)
+  return safeName(tableLabel(t)) || `테이블_${t.lngTableCode}`;
 };
 const saveBlob = (blob, name) => {
   const a = document.createElement("a");
@@ -1365,8 +1365,9 @@ const downloadZip = async (type) => {
     const zip = new JSZip();
     const used = new Set();
     for (const t of targets) {
-      let name = fileBase(t);
-      while (used.has(name)) name += "_";
+      const base = fileBase(t);
+      let name = base;
+      for (let k = 2; used.has(name); k += 1) name = `${base}_${k}`;
       used.add(name);
       if (type === "svg") {
         zip.file(`${name}.svg`, await svgOf(t.strUrl));
@@ -1429,7 +1430,6 @@ const exportExcel = async () => {
       { h: "No", w: 6, align: "center" },
       { h: "매장명", w: 26 },
       { h: "화면명", w: 14, align: "center" },
-      { h: "테이블번호", w: 11, align: "center" },
       { h: "테이블명", w: 14, align: "center" },
       { h: "QR명 (스티커 글자)", w: 20, align: "center" },
       { h: "QR 주소", w: 46, link: true },
@@ -1442,7 +1442,6 @@ const exportExcel = async () => {
       i + 1,
       loadedStore.value.nm || "",
       t.strScreenName || "",
-      t.lngTableCode,
       t.strTableName || "",
       t.strUrl ? tableLabel(t) : "",
       t.strUrl || "",
